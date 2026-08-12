@@ -268,7 +268,12 @@ export function Api() {
                     onChange={(ev) => {
                       setItemId(ev.target.value);
                     }}
-                    placeholder={erstesItem === "" ? "VNDP77EV202504291" : erstesItem}
+                    /*
+                      Der Platzhalter zeigt die **erste echte** Item ID dieses Konnektors,
+                      solange es eine gibt. Ein erfundenes Muster wäre eine Einladung, es
+                      abzutippen, und der Aufruf liefe dann gegen ein Asset, das es nicht gibt.
+                    */
+                    placeholder={erstesItem === "" ? t("api.itemIdPlatzhalter") : erstesItem}
                     className="font-mono outline-none"
                     style={{ flex: 1, minWidth: 220, padding: "9px 11px", borderRadius: "var(--radius-knopf)", border: "1px solid var(--glas-rand)", background: "rgb(255 255 255 / 0.05)", color: "#fff", fontSize: 12.5 }}
                   />

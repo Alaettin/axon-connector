@@ -498,7 +498,7 @@ export function Datenmodell() {
                         setzen={(w) => {
                           aendere(e.propertyId, { semanticIds: w });
                         }}
-                        platzhalter="0173-1#02-AAO677#002"
+                        platzhalter={t("datenmodell.semantikPlatzhalter")}
                       />
 
                       <Filter

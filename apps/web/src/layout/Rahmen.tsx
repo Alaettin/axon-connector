@@ -400,7 +400,7 @@ function NeuDialog({
               if (e.key === "Enter" && gueltig) void anlegen(name);
               if (e.key === "Escape") abbrechen();
             }}
-            placeholder="vn-produktdaten-02"
+            placeholder={t("neu.platzhalter")}
             className="font-mono outline-none"
             style={{
               padding: "10px 12px",

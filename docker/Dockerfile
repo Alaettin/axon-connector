@@ -69,6 +69,17 @@ COPY --from=build /app/apps/web/dist ./apps/web/dist
 # SQLITE_CANTOPEN, was wie ein Treiberfehler aussieht.
 RUN mkdir -p /data/mandanten /data/ablage && chown -R node:node /data
 
+# **Ohne diese Zeile ist der mkdir darueber reine Zierde.**
+#
+# Die Vorgabe in env.ts ist `resolve("./data")`, aufgeloest gegen das WORKDIR, also
+# `/app/data`. Der Container schriebe damit am gemounteten Volume vorbei: `/data` bliebe leer,
+# und `/app` gehoert root, waehrend der Prozess als node laeuft. Der erste Schreibversuch
+# scheitert, das Volume sieht unbenutzt aus, und beides zusammen liest sich wie ein
+# Rechteproblem des Anbieters.
+#
+# Lokal faellt das nie auf: dort steht DATA_DIR in der .env daneben.
+ENV DATA_DIR=/data
+
 EXPOSE 3210
 USER node
 CMD ["node", "apps/server/dist/index.js"]

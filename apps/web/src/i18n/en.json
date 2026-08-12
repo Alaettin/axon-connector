@@ -44,7 +44,8 @@
     "regel": "Letters, digits, underscore and hyphen are allowed.",
     "verboten": "Not allowed: {{zeichen}}",
     "belegt": "That name is already taken.",
-    "frei": "The name is free."
+    "frei": "The name is free.",
+    "platzhalter": "Name"
   },
   "sprache": {
     "nachEn": "Switch to English",
@@ -79,7 +80,7 @@
     "konnektoren": "Connectors",
     "ablage": "of {{grenze}} storage",
     "suchen": "Search connector",
-    "namePlatzhalter": "name-of-the-connector",
+    "namePlatzhalter": "Name",
     "laedt": "Loading connectors.",
     "voll": "The quota is used up. Remove a connector first.",
     "leerTitel": "No connector yet",
@@ -156,7 +157,13 @@
     "laedt": "Loading files.",
     "herunterladen": "Download",
     "gross": "View larger",
-    "schliessen": "Close view"
+    "schliessen": "Close view",
+    "zuordnungen": "Assignments",
+    "zuordnungenLeer": "This file is not assigned to any data point yet. That happens in the grid under Assets and values: click a cell of type DOC there and pick the file.",
+    "spalteAsset": "Asset",
+    "spalteDatenpunkt": "Data point",
+    "spalteSprache": "Language",
+    "ohneSprache": "none"
   },
   "api": {
     "titel": "API",
@@ -184,7 +191,8 @@
       "values": "Takes a selection of property IDs and returns their values for the given asset. The language list is to be read as a preferred language with fallbacks; empty means every variant.",
       "documents": "Redeems documents that were previously delivered as a ticket only (needsResolve true). The ticket value here is the propertyId itself.",
       "ids": "Optional. Returns every itemId the connector knows. Can be switched off in the settings."
-    }
+    },
+    "itemIdPlatzhalter": "Item ID"
   },
   "datenmodell": {
     "titel": "Data model",
@@ -226,7 +234,8 @@
     "schluesselHinzu": "+ Key",
     "datenpunktAnlegen": "Create data point",
     "datenpunktPlus": "+ Data point",
-    "hierEinfuegen": "Insert a data point here"
+    "hierEinfuegen": "Insert a data point here",
+    "semantikPlatzhalter": "Semantic ID"
   },
   "einstellungen": {
     "titel": "Settings",
@@ -329,7 +338,7 @@
     "ebeneEinfuegen": "Insert a hierarchy level here",
     "neuesAssetTitel": "Insert asset",
     "neuesAssetSatz": "The item ID appears in every response of the interface and is the key by which the DTI finds the asset again. Letters, digits, hyphen and underscore are allowed.",
-    "neuesAssetPlatzhalter": "ASSET-0001",
+    "neuesAssetPlatzhalter": "Item ID",
     "neueEbeneTitel": "Insert hierarchy level",
     "neueEbeneSatz": "The label describes the level, not its contents: Main Group, not 27-05 Accumulator. Every path gets an empty entry at this position, the levels below move down one step.",
     "bezeichnung": "Label",

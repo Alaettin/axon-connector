@@ -33,7 +33,7 @@ import type { DateiEintrag } from "@/daten/typen";
 
 export function Dokumente() {
   const { t } = useTranslation();
-  const { konnektor, neuLaden } = useOutletContext<BereichKontext>();
+  const { konnektor, bestand, neuLaden } = useOutletContext<BereichKontext>();
   const [dateien, setDateien] = useState<DateiEintrag[]>([]);
   const [gewaehlt, setGewaehlt] = useState<string | null>(null);
   const [suche, setSuche] = useState("");
@@ -93,6 +93,12 @@ export function Dokumente() {
    * liefe ins Leere. Der Server leitet bereits so ab, hier wird es nur gezeigt.
    */
   const endung = aktiv === undefined ? "" : `.${aktiv.name.split(".").pop() ?? ""}`;
+  const zuordnungen =
+    aktiv === undefined
+      ? []
+      : (bestand?.werte ?? [])
+          .filter((w) => w.dateiId === aktiv.id)
+          .sort((a, b) => a.itemId.localeCompare(b.itemId) || a.propertyId.localeCompare(b.propertyId));
   const istBild = aktiv !== undefined && aktiv.mimeType.startsWith("image/") && !aktiv.mimeType.startsWith("image/vnd.");
 
   return (
@@ -290,6 +296,85 @@ export function Dokumente() {
                       {t("dokumente.herunterladen")}
                     </a>
                   </div>
+                </div>
+
+                {/*
+                  Wohin diese Datei zugeordnet ist.
+                  Die Kennzahl oben sagt nur **wie viele**; wer eine Datei ersetzen oder
+                  entfernen will, muss wissen **wo**. Die Zeilen kommen aus dem Bestand, den
+                  der Rahmen ohnehin geladen hat, es ist also kein zweiter Aufruf.
+                */}
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                  <span className="mikro">{t("dokumente.zuordnungen")}</span>
+                  {zuordnungen.length === 0 ? (
+                    <span
+                      style={{
+                        fontSize: "var(--t-ui)",
+                        lineHeight: 1.5,
+                        color: "var(--c-schrift-still)",
+                        maxWidth: "70ch",
+                        textWrap: "pretty",
+                      }}
+                    >
+                      {t("dokumente.zuordnungenLeer")}
+                    </span>
+                  ) : (
+                    <div
+                      style={{
+                        borderRadius: "var(--radius-feld)",
+                        border: "1px solid var(--glas-rand)",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "grid",
+                          gridTemplateColumns: "minmax(180px,1fr) minmax(180px,1fr) 88px",
+                          background: "rgb(255 255 255 / 0.04)",
+                          borderBottom: "1px solid var(--glas-rand)",
+                        }}
+                      >
+                        <span className="mikro" style={{ padding: "9px 12px" }}>
+                          {t("dokumente.spalteAsset")}
+                        </span>
+                        <span className="mikro" style={{ padding: "9px 12px" }}>
+                          {t("dokumente.spalteDatenpunkt")}
+                        </span>
+                        <span className="mikro" style={{ padding: "9px 12px" }}>
+                          {t("dokumente.spalteSprache")}
+                        </span>
+                      </div>
+                      {zuordnungen.map((z) => (
+                        <div
+                          key={`${z.itemId}|${z.propertyId}|${z.sprache}`}
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "minmax(180px,1fr) minmax(180px,1fr) 88px",
+                            borderBottom: "1px solid rgb(255 255 255 / 0.05)",
+                          }}
+                        >
+                          <span
+                            className="font-mono"
+                            style={{ padding: "9px 12px", fontSize: "var(--t-mono)", wordBreak: "break-all" }}
+                          >
+                            {z.itemId}
+                          </span>
+                          <span
+                            className="font-mono"
+                            style={{ padding: "9px 12px", fontSize: "var(--t-mono)", wordBreak: "break-all" }}
+                          >
+                            {z.propertyId}
+                          </span>
+                          <span
+                            className="font-mono"
+                            style={{ padding: "9px 12px", fontSize: "var(--t-mono)", opacity: 0.7 }}
+                          >
+                            {z.sprache === "" ? t("dokumente.ohneSprache") : z.sprache.toUpperCase()}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
               </div>

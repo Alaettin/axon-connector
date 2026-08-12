@@ -44,7 +44,8 @@
     "regel": "Erlaubt sind Buchstaben, Zahlen, Unterstrich und Minus.",
     "verboten": "Nicht erlaubt: {{zeichen}}",
     "belegt": "Dieser Name ist schon belegt.",
-    "frei": "Name ist frei."
+    "frei": "Name ist frei.",
+    "platzhalter": "Name"
   },
   "sprache": {
     "nachEn": "Switch to English",
@@ -79,7 +80,7 @@
     "konnektoren": "Konnektoren",
     "ablage": "von {{grenze}} Ablage",
     "suchen": "Konnektor suchen",
-    "namePlatzhalter": "name-des-konnektors",
+    "namePlatzhalter": "Name",
     "laedt": "Konnektoren werden geladen.",
     "voll": "Das Kontingent ist ausgeschöpft. Erst einen Konnektor entfernen.",
     "leerTitel": "Noch kein Konnektor",
@@ -156,7 +157,13 @@
     "laedt": "Dateien werden geladen.",
     "herunterladen": "Herunterladen",
     "gross": "Groß ansehen",
-    "schliessen": "Ansicht schließen"
+    "schliessen": "Ansicht schließen",
+    "zuordnungen": "Zuordnungen",
+    "zuordnungenLeer": "Diese Datei ist noch keinem Datenpunkt zugeordnet. Das geschieht im Raster unter Assets und Werte: dort auf eine Zelle vom Typ DOC klicken und die Datei wählen.",
+    "spalteAsset": "Asset",
+    "spalteDatenpunkt": "Datenpunkt",
+    "spalteSprache": "Sprache",
+    "ohneSprache": "ohne"
   },
   "api": {
     "titel": "API",
@@ -184,7 +191,8 @@
       "values": "Nimmt eine Auswahl von Eigenschafts-IDs entgegen und liefert deren Werte für das genannte Asset. Die Sprachliste ist als Wunschsprache samt Rückfällen zu lesen; leer heißt: alle Varianten.",
       "documents": "Löst Dokumente ein, die zuvor nur als Ticket geliefert wurden (needsResolve true). Der Ticketwert ist hier die propertyId selbst.",
       "ids": "Optional. Gibt alle itemIds zurück, die der Konnektor kennt. In den Einstellungen abschaltbar."
-    }
+    },
+    "itemIdPlatzhalter": "Item ID"
   },
   "datenmodell": {
     "titel": "Datenmodell",
@@ -226,7 +234,8 @@
     "schluesselHinzu": "+ Schlüssel",
     "datenpunktAnlegen": "Datenpunkt anlegen",
     "datenpunktPlus": "+ Datenpunkt",
-    "hierEinfuegen": "Datenpunkt hier einfügen"
+    "hierEinfuegen": "Datenpunkt hier einfügen",
+    "semantikPlatzhalter": "Semantic ID"
   },
   "einstellungen": {
     "titel": "Einstellungen",
@@ -329,7 +338,7 @@
     "ebeneEinfuegen": "Hierarchieebene hier einfügen",
     "neuesAssetTitel": "Asset einfügen",
     "neuesAssetSatz": "Die Item ID steht später in jeder Antwort der Schnittstelle und ist der Schlüssel, über den die DTI das Asset wiederfindet. Erlaubt sind Buchstaben, Ziffern, Bindestrich und Unterstrich.",
-    "neuesAssetPlatzhalter": "ASSET-0001",
+    "neuesAssetPlatzhalter": "Item ID",
     "neueEbeneTitel": "Hierarchieebene einfügen",
     "neueEbeneSatz": "Die Bezeichnung beschreibt die Stufe, nicht ihren Inhalt: Main Group, nicht 27-05 Accumulator. Jeder Pfad bekommt an dieser Stelle ein Leerfeld, die Stufen darunter rücken eine Ebene tiefer.",
     "bezeichnung": "Bezeichnung",
