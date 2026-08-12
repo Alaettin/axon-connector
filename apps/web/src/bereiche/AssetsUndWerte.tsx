@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { useOutletContext } from "react-router";
+import { useTranslation } from "react-i18next";
+import { useNavigate, useOutletContext } from "react-router";
 import {
   Aenderungszaehler,
   AnkerPopover,
@@ -9,6 +10,7 @@ import {
   Kippschalter,
   Knopf,
   Kreuz,
+  Ladeanzeige,
   Leerzustand,
   Segmentgruppe,
   Suchfeld,
@@ -43,10 +45,33 @@ const SPALTEN_VORGABE = 7;
 
 type Zeilenart = "alle" | "prop" | "dok";
 
-export function AssetsUndWerte() {
-  const { bestand, laedt, neuLaden, senden, konnektor } = useOutletContext<BereichKontext>();
+/**
+ * Was in einer Item-ID stehen darf.
+ *
+ * Dieselbe Regel wie im Dienst (`services/pruefungen.ts`, `KENNUNG_ERLAUBT`). Sie steht hier
+ * ein zweites Mal, und das ist Absicht: verbindlich ist der Dienst, aber eine Kennung, die
+ * erst beim Speichern zurückkommt, kostet den Nutzer den ganzen Sammelvorgang. Der Dienst
+ * bleibt die Prüfstelle, die Oberfläche ist die Warnung davor.
+ */
+const ITEMID_ERLAUBT = /^[A-Za-z0-9_-]+$/;
 
-  const [nurBelegt, setNurBelegt] = useState(true);
+/** Die verbotenen Zeichen einer Eingabe, ohne Wiederholungen. */
+function verboteneZeichen(text: string): string[] {
+  return [...new Set([...text].filter((z) => !/[A-Za-z0-9_-]/.test(z)))];
+}
+
+export function AssetsUndWerte() {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const { bestand, neuLaden, senden, konnektor } = useOutletContext<BereichKontext>();
+
+  /*
+   * **Voreingestellt aus.** Wer den Bildschirm öffnet, will sehen, was im Datenmodell steht,
+   * auch die leeren Zeilen: an einer leeren Zeile erkennt man, dass ein Datenpunkt noch
+   * gefüllt werden muss. Eingeschaltet versteckt der Filter genau das und der Bestand sieht
+   * vollständiger aus, als er ist.
+   */
+  const [nurBelegt, setNurBelegt] = useState(false);
   const [hierarchieAn, setHierarchieAn] = useState(true);
   const [zeilenart, setZeilenart] = useState<Zeilenart>("alle");
   const [sprache, setSprache] = useState<string>("alle");
@@ -224,7 +249,7 @@ export function AssetsUndWerte() {
       await senden(liste);
       await neuLaden();
     } catch (ursache) {
-      setFehler(ursache instanceof Error ? ursache.message : "Die Änderung ist gescheitert.");
+      setFehler(ursache instanceof Error ? ursache.message : t("assets.aenderungGescheitert"));
     } finally {
       setSpeichert(false);
     }
@@ -315,14 +340,19 @@ export function AssetsUndWerte() {
        * Die Entwürfe bleiben stehen. Der Server wendet alles oder nichts an, es ist also
        * nichts angekommen, und der Nutzer verliert nichts, während er den Fehler liest.
        */
-      setFehler(ursache instanceof Error ? ursache.message : "Speichern ist gescheitert.");
+      setFehler(ursache instanceof Error ? ursache.message : t("fehler.speichern"));
     } finally {
       setSpeichert(false);
     }
   }
 
-  if (laedt && bestand === null) {
-    return <div style={{ padding: 22, color: "var(--c-schrift-stiller)" }}>Bestand wird geladen.</div>;
+  if (bestand === null) {
+    /*
+     * **Auch ohne `laedt`.** Ein Bestand, der noch nicht da ist, ist kein leerer Bestand;
+     * beides gleich zu behandeln zeigt dem Nutzer einen Leerzustand über Daten, die eine
+     * Sekunde später dastehen.
+     */
+    return <Ladeanzeige text={t("assets.laedt")} />;
   }
 
   const leer = (bestand?.eigenschaften.length ?? 0) === 0 && (bestand?.items.length ?? 0) === 0;
@@ -339,13 +369,13 @@ export function AssetsUndWerte() {
       }}
     >
       <Bereichskopf
-        titel="Assets und Werte"
+        titel={t("assets.titel")}
         kennzahlen={[
-          { wert: String(bestand?.eigenschaften.length ?? 0), label: "Eigenschaften" },
-          { wert: String(bestand?.items.length ?? 0), label: "Assets" },
+          { wert: String(bestand?.eigenschaften.length ?? 0), label: t("assets.eigenschaften") },
+          { wert: String(bestand?.items.length ?? 0), label: t("assets.assets") },
           {
             wert: `${String(belegungInProzent(bestand?.eigenschaften.length ?? 0, spalten.length, werteNach))} %`,
-            label: "Zellen belegt",
+            label: t("assets.zellenBelegt"),
             farbe: "var(--c-akzent)",
           },
         ]}
@@ -354,15 +384,11 @@ export function AssetsUndWerte() {
       {leer ? (
         <Glaskarte style={{ flex: 1 }}>
           <Leerzustand
-            titel="Noch keine Daten"
-            text={
-              "Dieser Konnektor ist leer. Der schnellste Weg ist eine Excel-Datei im Format des " +
-              "Excel Connectors: Zeile 1 die Asset-IDs ab Spalte C, darunter der Hierarchieblock, " +
-              "danach die Datenpunkte. Von Hand anfangen geht auch, über das Datenmodell."
-            }
+            titel={t("assets.leerTitel")}
+            text={t("assets.leerText")}
             aktion={
-              <Knopf art="haupt" onClick={() => window.location.assign(`/k/${konnektor.id}/einstellungen`)}>
-                Excel importieren
+              <Knopf art="haupt" onClick={() => void navigate(`/k/${konnektor.id}/einstellungen`)}>
+                {t("assets.excelImportieren")}
               </Knopf>
             }
           />
@@ -370,33 +396,33 @@ export function AssetsUndWerte() {
       ) : (
         <>
           <Werkzeugleiste>
-            <Kippschalter an={nurBelegt} setzen={setNurBelegt} text="nur belegte Zeilen" />
-            <Kippschalter an={hierarchieAn} setzen={setHierarchieAn} text="Hierarchie" />
+            <Kippschalter an={nurBelegt} setzen={setNurBelegt} text={t("assets.nurBelegte")} />
+            <Kippschalter an={hierarchieAn} setzen={setHierarchieAn} text={t("assets.hierarchie")} />
             <Segmentgruppe
-              label="Zeilenart"
+              label={t("assets.zeilenart")}
               gewaehlt={zeilenart}
               setzen={setZeilenart}
               werte={[
-                { schluessel: "alle", text: "alle" },
+                { schluessel: "alle", text: t("assets.alle") },
                 { schluessel: "prop", text: "PROP" },
                 { schluessel: "dok", text: "DOC" },
               ]}
             />
             {sprachen.length > 0 && (
               <Segmentgruppe
-                label="Sprache"
+                label={t("assets.sprache")}
                 gewaehlt={sprache}
                 setzen={setSprache}
                 werte={[
                   ...sprachen.map((s) => ({ schluessel: s, text: s.toUpperCase() })),
-                  { schluessel: "alle", text: "nebeneinander" },
+                  { schluessel: "alle", text: t("assets.nebeneinander") },
                 ]}
               />
             )}
             <Suchfeld
               wert={suche}
               setzen={setSuche}
-              platzhalter="Eigenschaft suchen"
+              platzhalter={t("assets.suchen")}
               breite={{ flex: 1, minWidth: 150, maxWidth: 250 }}
             />
             {/*
@@ -408,9 +434,38 @@ export function AssetsUndWerte() {
                 setWaehlerOffen(true);
               }}
             >
-              Spalten wählen ({spalten.length})
+              {t("assets.spaltenWaehlen", { anzahl: spalten.length })}
             </Knopf>
             <div style={{ flex: 1 }} />
+
+            {/*
+              Excel-Export und -Import stehen im Entwurf ganz rechts in der Werkzeugleiste
+              (`Assets und Werte.dc.html:145-159`), und dort gehören sie hin: dieser Bildschirm
+              ist der, auf dem jemand mit einer Tabelle arbeitet.
+
+              **Der Import führt in die Einstellungen und lädt nicht sofort hoch.** Dort steht
+              die Vorschau mit den Beanstandungen, und die ist der ganze Fortschritt gegenüber
+              dem Vorgänger: eine verrutschte Hierarchie fällt vor dem Übernehmen auf und
+              nicht beim Kunden. Ein Dateidialog an dieser Stelle würde sie überspringen.
+            */}
+            <div style={{ display: "flex", alignItems: "center", gap: 6, flex: "none" }}>
+              <Austauschknopf
+                text={t("assets.excelExport")}
+                pfad="M7 1.6v7.2M4.2 6l2.8 2.8L9.8 6M1.8 11.2h10.4"
+                onClick={() => {
+                  window.location.assign(`/api/konnektoren/${konnektor.id}/excel`);
+                }}
+              />
+              <Austauschknopf
+                text={t("assets.excelImport")}
+                titel={t("assets.excelImportHinweis")}
+                pfad="M7 8.8V1.6M4.2 4.4L7 1.6l2.8 2.8M1.8 11.2h10.4"
+                onClick={() => {
+                  void navigate(`/k/${konnektor.id}/einstellungen`);
+                }}
+              />
+            </div>
+
             <Aenderungszaehler
               anzahl={offeneAenderungen}
               speichern={() => void speichern()}
@@ -420,7 +475,7 @@ export function AssetsUndWerte() {
 
           {fehler !== null && (
             <span role="alert" style={{ color: "var(--c-fehler-text)", fontSize: "var(--t-ui)" }}>
-              {fehler} Die Änderungen sind nicht verloren, sie stehen noch offen.
+              {fehler} {t("assets.fehlerNachsatz")}
             </span>
           )}
 
@@ -445,9 +500,9 @@ export function AssetsUndWerte() {
                 boxSizing: "border-box",
               }}
             >
-              <span className="mikro">Eigenschaft</span>
+              <span className="mikro">{t("assets.eigenschaft")}</span>
               <span className="font-mono" style={{ fontSize: 11, opacity: 0.64 }}>
-                {nurBelegt ? "belegte in dieser Auswahl" : "alle im Datenmodell"}
+                {t(nurBelegt ? "assets.belegteInAuswahl" : "assets.alleImModell")}
               </span>
             </div>
 
@@ -515,15 +570,12 @@ export function AssetsUndWerte() {
                         />
                       )}
                       <Kreuz
-                        titel={`Asset „${a}" entfernen`}
+                        titel={t("assets.assetEntfernenTitel", { id: a })}
                         onClick={(el) => {
                           setFrage({
                             anker: ankerVon(el, 340, 220),
-                            titel: `Asset „${a}" entfernen`,
-                            text:
-                              "Das Asset und alle seine Werte werden gelöscht, auch die " +
-                              "Zuordnungen zu Dokumenten. Das wirkt sofort, nicht erst beim " +
-                              "Speichern, und lässt sich nicht rückgängig machen.",
+                            titel: t("assets.assetEntfernenTitel", { id: a }),
+                            text: t("assets.assetEntfernenText"),
                             ja: () => {
                               setAuswahl((v) => (v ?? spalten).filter((x) => x !== a));
                               void sofort([{ art: "item-weg", itemId: a }]);
@@ -562,7 +614,7 @@ export function AssetsUndWerte() {
                 {Array.from({ length: spalten.length + 1 }, (_, k) => (
                   <Einfuegemarke
                     key={`asset-${String(k)}`}
-                    titel="Asset hier einfügen"
+                    titel={t("assets.assetEinfuegen")}
                     style={{ top: 9, left: Math.max(0, k * breite - 10) }}
                     onClick={() => {
                       setNeuesAsset({ stelle: k, name: "" });
@@ -674,15 +726,12 @@ export function AssetsUndWerte() {
                       */}
                       {istEbene && ebene !== undefined && ebenenZeilen.length > 1 && (
                         <Kreuz
-                          titel={`Ebene „${ebene.name}" entfernen`}
+                          titel={t("assets.ebeneEntfernenTitel", { name: ebene.name })}
                           onClick={(el) => {
                             setFrage({
                               anker: ankerVon(el, 340, 220),
-                              titel: `Ebene „${ebene.name}" entfernen`,
-                              text:
-                                "Die Stufe fällt aus dem Pfad jedes Assets heraus, die darunter " +
-                                "rücken auf. Das wirkt sofort, nicht erst beim Speichern, und " +
-                                "lässt sich nicht rückgängig machen.",
+                              titel: t("assets.ebeneEntfernenTitel", { name: ebene.name }),
+                              text: t("assets.ebeneEntfernenText"),
                               ja: () => {
                                 void sofort([{ art: "ebene-weg", level: ebene.level }]);
                               },
@@ -705,7 +754,7 @@ export function AssetsUndWerte() {
                   ebenenZeilen.map((ebene, n) => (
                     <Einfuegemarke
                       key={`ebene-${String(ebene.level)}`}
-                      titel="Hierarchieebene hier einfügen"
+                      titel={t("assets.ebeneEinfuegen")}
                       style={{ left: 12, top: (n + 1) * ZEILENHOEHE - 9 }}
                       onClick={() => {
                         setNeueEbene({ level: ebene.level + 1, name: "" });
@@ -898,13 +947,18 @@ export function AssetsUndWerte() {
 
       {neuesAsset !== null && (
         <Kennungsdialog
-          titel="Asset einfügen"
-          satz={
-            "Die Kennung steht später in jeder Antwort der Schnittstelle und ist der Schlüssel, " +
-            "über den die DTI das Asset wiederfindet. Erlaubt sind Buchstaben, Ziffern, " +
-            "Bindestrich und Unterstrich."
-          }
-          platzhalter="ASSET-0001"
+          titel={t("assets.neuesAssetTitel")}
+          satz={t("assets.neuesAssetSatz")}
+          platzhalter={t("assets.neuesAssetPlatzhalter")}
+          pruefen={(w) => {
+            if (w === "") return null;
+            const verboten = verboteneZeichen(w);
+            if (verboten.length > 0) {
+              return t("assets.itemIdVerboten", { zeichen: verboten.join(" ") });
+            }
+            if (alleAssets.includes(w)) return t("assets.itemIdBelegt");
+            return null;
+          }}
           wert={neuesAsset.name}
           setzen={(w) => {
             setNeuesAsset({ ...neuesAsset, name: w });
@@ -935,13 +989,9 @@ export function AssetsUndWerte() {
 
       {neueEbene !== null && (
         <Kennungsdialog
-          titel="Hierarchieebene einfügen"
-          satz={
-            "Die Bezeichnung beschreibt die Stufe, nicht ihren Inhalt: Main Group, nicht " +
-            "27-05 Accumulator. Jeder Pfad bekommt an dieser Stelle ein Leerfeld, die Stufen " +
-            "darunter rücken eine Ebene tiefer."
-          }
-          platzhalter="Bezeichnung"
+          titel={t("assets.neueEbeneTitel")}
+          satz={t("assets.neueEbeneSatz")}
+          platzhalter={t("assets.bezeichnung")}
           wert={neueEbene.name}
           setzen={(w) => {
             setNeueEbene({ ...neueEbene, name: w });
@@ -974,6 +1024,63 @@ export function AssetsUndWerte() {
         />
       )}
     </div>
+  );
+}
+
+/** Ein Knopf der Werkzeugleiste mit Pfeilsymbol, nach dem Entwurf. */
+function Austauschknopf({
+  text,
+  titel,
+  pfad,
+  onClick,
+}: {
+  text: string;
+  titel?: string;
+  pfad: string;
+  onClick: () => void;
+}) {
+  const [ueber, setUeber] = useState(false);
+  return (
+    <button
+      onClick={onClick}
+      onMouseEnter={() => {
+        setUeber(true);
+      }}
+      onMouseLeave={() => {
+        setUeber(false);
+      }}
+      title={titel}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 7,
+        padding: "8px 12px",
+        borderRadius: 5,
+        cursor: "pointer",
+        border: `1px solid ${ueber ? "rgb(255 255 255 / 0.36)" : "rgb(255 255 255 / 0.18)"}`,
+        background: "rgb(255 255 255 / 0.04)",
+        color: ueber ? "#fff" : "rgb(255 255 255 / 0.8)",
+        fontSize: "var(--t-ui)",
+        letterSpacing: "var(--tr-ui)",
+        transition: "color 130ms, border-color 130ms",
+      }}
+    >
+      <svg
+        aria-hidden
+        viewBox="0 0 14 14"
+        width="13"
+        height="13"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        style={{ flex: "none" }}
+      >
+        <path d={pfad} />
+      </svg>
+      <span>{text}</span>
+    </button>
   );
 }
 
@@ -1046,10 +1153,13 @@ function AssetName({
   geaendert: boolean;
   setzen: (w: string) => void;
 }) {
+  const { t } = useTranslation();
   const [bearbeitet, setBearbeitet] = useState(false);
   const [ueber, setUeber] = useState(false);
-  const hinweis =
-    "Kennung ändern. Die DTI findet das Asset danach unter der alten Kennung nicht mehr.";
+  const hinweis = t("assets.itemIdHinweis");
+  // Erlaubt sind nur Buchstaben, Ziffern, Bindestrich und Unterstrich. Der Rand färbt sich
+  // beim Tippen; abgewiesen wird trotzdem erst der Server, der die verbindliche Stelle ist.
+  const gueltig = id !== "" && ITEMID_ERLAUBT.test(id);
 
   if (bearbeitet) {
     return (
@@ -1065,8 +1175,10 @@ function AssetName({
         onBlur={() => {
           setBearbeitet(false);
         }}
-        title={hinweis}
-        placeholder="Item-ID"
+        title={
+          gueltig ? hinweis : `${hinweis} ${t("assets.itemIdRegel")}`
+        }
+        placeholder={t("assets.itemId")}
         className="font-mono outline-none"
         style={{
           flex: 1,
@@ -1075,8 +1187,8 @@ function AssetName({
           borderRadius: 3,
           padding: "2px 4px",
           margin: "-2px -4px",
-          background: "rgb(0 165 135 / 0.2)",
-          boxShadow: "inset 0 0 0 1px var(--c-akzent)",
+          background: gueltig ? "rgb(0 165 135 / 0.2)" : "rgb(247 112 57 / 0.22)",
+          boxShadow: `inset 0 0 0 1px ${gueltig ? "var(--c-akzent)" : "var(--c-warn)"}`,
           color: "#fff",
           fontSize: "var(--t-mono)",
         }}
@@ -1132,6 +1244,7 @@ function EbenenName({
   geaendert: boolean;
   setzen: (w: string) => void;
 }) {
+  const { t } = useTranslation();
   const [bearbeitet, setBearbeitet] = useState(false);
   const [ueber, setUeber] = useState(false);
 
@@ -1149,7 +1262,7 @@ function EbenenName({
         onBlur={() => {
           setBearbeitet(false);
         }}
-        placeholder="Bezeichnung"
+        placeholder={t("assets.bezeichnung")}
         className="font-mono outline-none"
         style={{
           flex: 1,
@@ -1178,7 +1291,7 @@ function EbenenName({
       onMouseLeave={() => {
         setUeber(false);
       }}
-      title="Bezeichnung ändern"
+      title={t("assets.bezeichnungAendern")}
       className="font-mono"
       style={{
         flex: 1,
@@ -1213,6 +1326,7 @@ function Kennungsdialog({
   setzen,
   bestaetigen,
   abbrechen,
+  pruefen,
 }: {
   titel: string;
   satz: string;
@@ -1221,7 +1335,12 @@ function Kennungsdialog({
   setzen: (w: string) => void;
   bestaetigen: () => void;
   abbrechen: () => void;
+  /** Gibt einen Fehlertext zurück oder `null`. Ohne Prüfung ist jede Eingabe zulässig. */
+  pruefen?: (w: string) => string | null;
 }) {
+  const { t } = useTranslation();
+  const fehler = pruefen?.(wert) ?? null;
+  const gueltig = wert.trim() !== "" && fehler === null;
   return (
     <div
       onClick={abbrechen}
@@ -1241,7 +1360,7 @@ function Kennungsdialog({
         }}
         onSubmit={(e) => {
           e.preventDefault();
-          bestaetigen();
+          if (gueltig) bestaetigen();
         }}
         style={{
           width: 420,
@@ -1283,18 +1402,31 @@ function Kennungsdialog({
           style={{
             padding: "9px 11px",
             borderRadius: "var(--radius-feld)",
-            border: "1px solid var(--glas-rand)",
+            border: `1px solid ${
+              wert === ""
+                ? "var(--glas-rand)"
+                : fehler === null
+                  ? "rgb(0 165 135 / 0.6)"
+                  : "rgb(247 112 57 / 0.7)"
+            }`,
             background: "rgb(255 255 255 / 0.05)",
             color: "var(--c-schrift)",
             fontSize: "var(--t-mono)",
           }}
         />
+        {/*
+          Der Hinweis steht **unter dem Feld und beim Tippen**, nicht als Fehler nach dem
+          Absenden: eine abgewiesene Kennung nach dem Speichern kostet den ganzen Vorgang.
+        */}
+        {fehler !== null && (
+          <span style={{ fontSize: 11, lineHeight: 1.4, color: "var(--c-warn)" }}>{fehler}</span>
+        )}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 2 }}>
           <Knopf art="still" onClick={abbrechen} style={{ color: "#fff" }}>
-            Abbrechen
+            {t("allgemein.abbrechen")}
           </Knopf>
-          <Knopf art="haupt" disabled={wert.trim() === ""}>
-            Einfügen
+          <Knopf art="haupt" typ="submit" disabled={!gueltig}>
+            {t("allgemein.einfuegen")}
           </Knopf>
         </div>
       </form>
@@ -1328,6 +1460,7 @@ function Dokumentwahl({
   waehlen: (id: string | null) => void;
   schliessen: () => void;
 }) {
+  const { t } = useTranslation();
   const suchtext = suche.trim().toLowerCase();
   const gefiltert =
     suchtext === "" ? dateien : dateien.filter((d) => d.name.toLowerCase().includes(suchtext));
@@ -1336,24 +1469,28 @@ function Dokumentwahl({
     <AnkerPopover anker={anker} breite={360} schliessen={schliessen}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
         <span className="mikro" style={{ flex: 1 }}>
-          Aus Dokumente wählen
+          {t("assets.ausDokumenten")}
         </span>
         <span className="font-mono" style={{ fontSize: 10.5, opacity: 0.64 }}>
           {name}
         </span>
       </div>
 
-      <Suchfeld wert={suche} setzen={setSuche} platzhalter="Dateiname" breite={{ width: "100%" }} />
+      <Suchfeld
+        wert={suche}
+        setzen={setSuche}
+        platzhalter={t("assets.dateiname")}
+        breite={{ width: "100%" }}
+      />
 
       <div style={{ maxHeight: 220, overflow: "auto", margin: "0 -4px" }}>
         {dateien.length === 0 ? (
           <p style={{ padding: "10px 6px", fontSize: "var(--t-ui)", color: "var(--c-schrift-still)", lineHeight: 1.5 }}>
-            Dieser Konnektor hat noch keine Dateien. Sie werden im Bereich Dokumente
-            hochgeladen und danach hier zugeordnet.
+            {t("assets.keineDateien")}
           </p>
         ) : gefiltert.length === 0 ? (
           <p style={{ padding: "10px 6px", fontSize: "var(--t-ui)", color: "var(--c-schrift-still)" }}>
-            Kein Dateiname passt zur Suche.
+            {t("assets.keinDateiname")}
           </p>
         ) : (
           gefiltert.map((d) => (
@@ -1384,7 +1521,7 @@ function Dokumentwahl({
           cursor: gewaehlt == null ? "default" : "pointer",
         }}
       >
-        Zuordnung entfernen
+        {t("assets.zuordnungEntfernen")}
       </button>
     </AnkerPopover>
   );
@@ -1461,9 +1598,6 @@ function Dateizeile({
         }}
       >
         {datei.name}
-      </span>
-      <span className="mikro" style={{ flex: "none" }}>
-        {datei.zuordnungen === 0 ? "frei" : `${String(datei.zuordnungen)}×`}
       </span>
     </button>
   );
@@ -1547,6 +1681,7 @@ function Teilfeld({
   setzen: (w: string) => void;
   fokusWaechter: React.RefObject<string | null>;
 }) {
+  const { t } = useTranslation();
   const text =
     entwurf ??
     wert?.wert ??
@@ -1579,10 +1714,14 @@ function Teilfeld({
       }
       title={
         istRueckfall
-          ? `Wert fehlt in ${sprache.toUpperCase()}, gezeigt wird ${rueckfall.toUpperCase()}`
+          ? t("assets.rueckfall", {
+              sprache: sprache.toUpperCase(),
+              andere: rueckfall.toUpperCase(),
+            })
           : undefined
       }
       style={{
+        position: "relative",
         flex: 1,
         display: "flex",
         alignItems: "center",
@@ -1608,6 +1747,15 @@ function Teilfeld({
       }}
     >
       {inBearbeitung && !istDokument ? (
+        /*
+         * **Das Feld wächst über die Zelle hinaus, solange es bearbeitet wird.**
+         *
+         * Eine Zelle ist 250 px breit, ein Wert wie
+         * „27-05-10-01 Electric vehicle battery (Traction battery)" ist doppelt so lang. Wer
+         * hineinklickt, sah bisher einen Ausschnitt und musste im Feld scrollen, um zu
+         * erkennen, was er gerade ändert. So legt sich das Feld über die Nachbarn, wie es
+         * eine Tabellenkalkulation auch tut, und die Nachbarzellen bleiben unangetastet.
+         */
         <input
           ref={(el) => {
             /*
@@ -1636,9 +1784,22 @@ function Teilfeld({
           }}
           className="font-mono outline-none"
           style={{
-            width: "100%",
+            position: "absolute",
+            top: 0,
+            left: 0,
+            zIndex: 6,
+            height: "100%",
+            width: `${String(Math.max(text.length + 6, 28))}ch`,
+            minWidth: "100%",
+            // 96 Zeichen: darüber liest sich eine Zeile nicht mehr, und das Feld deckte den
+            // halben Bildschirm zu.
+            maxWidth: "96ch",
+            boxSizing: "border-box",
+            padding: "0 13px",
             border: 0,
-            background: "transparent",
+            borderRadius: 3,
+            background: "var(--c-dialog)",
+            boxShadow: "inset 0 0 0 1px var(--c-akzent), 0 10px 28px rgb(4 14 32 / 0.5)",
             color: "#fff",
             fontSize: "var(--t-mono)",
           }}
@@ -1655,7 +1816,7 @@ function Teilfeld({
                 border: "1px dashed rgb(255 255 255 / 0.35)",
               }}
             />
-            <span style={{ fontSize: "var(--t-ui)" }}>Dokument wählen</span>
+            <span style={{ fontSize: "var(--t-ui)" }}>{t("assets.dokumentWaehlen")}</span>
           </span>
         ) : (
           <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
@@ -1731,6 +1892,7 @@ function Assetwaehler({
   setzen: (a: string[]) => void;
   schliessen: () => void;
 }) {
+  const { t } = useTranslation();
   const [ueberSchliessen, setUeberSchliessen] = useState(false);
 
   // Escape schließt. Ein Dialog, den nur die Maus wieder loswird, hält die Tastatur auf.
@@ -1792,8 +1954,8 @@ function Assetwaehler({
           */}
           <button
             onClick={schliessen}
-            title="Schließen"
-            aria-label="Schließen"
+            title={t("allgemein.schliessen")}
+            aria-label={t("allgemein.schliessen")}
             onMouseEnter={() => {
               setUeberSchliessen(true);
             }}
@@ -1820,9 +1982,9 @@ function Assetwaehler({
           >
             ×
           </button>
-          <span className="mikro">Sichtbare Spalten</span>
+          <span className="mikro">{t("assets.waehlerMikro")}</span>
           <span className="font-mark" style={{ fontSize: 26, fontWeight: 500, letterSpacing: "-.014em" }}>
-            Assets wählen
+            {t("assets.waehlerTitel")}
           </span>
           <span
             style={{
@@ -1841,11 +2003,11 @@ function Assetwaehler({
           <Suchfeld
             wert={suche}
             setzen={setSuche}
-            platzhalter="Item-ID oder Hierarchie"
+            platzhalter={t("assets.waehlerSuchen")}
             breite={{ flex: 1 }}
           />
           <span className="font-mono" style={{ fontSize: 11, opacity: 0.68 }}>
-            {gefiltert.length} von {alle.length}
+            {t("assets.waehlerVon", { gefiltert: gefiltert.length, gesamt: alle.length })}
           </span>
         </div>
 
@@ -1890,14 +2052,14 @@ function Assetwaehler({
                   {a.hierarchiePfad.at(-1) ?? ""}
                 </span>
                 <span className="font-mono" style={{ fontSize: 11, opacity: 0.68 }}>
-                  {a.werte} Werte
+                  {t("assets.waehlerWerte", { anzahl: a.werte })}
                 </span>
               </button>
             );
           })}
           {gefiltert.length > 60 && (
             <p style={{ padding: 12, fontSize: "var(--t-body)", opacity: 0.64, textAlign: "center" }}>
-              weitere {gefiltert.length - 60} Assets, Suche verengt die Liste
+              {t("assets.waehlerWeitere", { anzahl: gefiltert.length - 60 })}
             </p>
           )}
         </div>
@@ -1909,11 +2071,11 @@ function Assetwaehler({
             }}
             style={{ color: "#fff" }}
           >
-            Auswahl leeren
+            {t("assets.auswahlLeeren")}
           </Knopf>
           <div style={{ flex: 1 }} />
           <Knopf art="haupt" onClick={schliessen}>
-            Übernehmen
+            {t("allgemein.uebernehmen")}
           </Knopf>
         </div>
       </div>

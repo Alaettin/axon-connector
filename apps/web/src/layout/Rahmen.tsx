@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate, useParams } from "react-router";
 import { api, ApiError } from "@/api/client";
 import { AnkerPopover, ankerVon, Knopf } from "@/bausteine/Bausteine";
 import { Fussleiste } from "@/components/Fussleiste";
+import { Profilmenue } from "@/components/Profilmenue";
 import { Sprachknopf } from "@/components/Sprachknopf";
 import { Marke } from "@/components/Marke";
 import { useAnsicht } from "@/store/ansicht";
-import { useAuth } from "@/store/auth";
 import type { Konnektor } from "@/daten/typen";
 
 /**
@@ -19,23 +20,22 @@ import type { Konnektor } from "@/daten/typen";
  */
 
 const BEREICHE = [
-  { pfad: "assets", text: "Assets und Werte" },
-  { pfad: "datenmodell", text: "Datenmodell" },
-  { pfad: "dokumente", text: "Dokumente" },
-  { pfad: "api", text: "API" },
-  { pfad: "monitoring", text: "Monitoring" },
-  { pfad: "einstellungen", text: "Einstellungen" },
+  { pfad: "assets", schluessel: "bereich.assets" },
+  { pfad: "datenmodell", schluessel: "bereich.datenmodell" },
+  { pfad: "dokumente", schluessel: "bereich.dokumente" },
+  { pfad: "api", schluessel: "bereich.api" },
+  { pfad: "monitoring", schluessel: "bereich.monitoring" },
+  { pfad: "einstellungen", schluessel: "bereich.einstellungen" },
 ] as const;
 
-export function Rahmen({ children }: { children: ReactNode }) {
+export function Rahmen({ children, laeuft = false }: { children: ReactNode; laeuft?: boolean }) {
+  const { t } = useTranslation();
   const { konnektorId } = useParams();
   const navigate = useNavigate();
-  const { benutzer, abmelden } = useAuth();
   const sprache = useAnsicht((z) => z.sprache);
 
   const [liste, setListe] = useState<Konnektor[]>([]);
   const [wechselAnker, setWechselAnker] = useState<{ x: number; y: number } | null>(null);
-  const [profilAnker, setProfilAnker] = useState<{ x: number; y: number } | null>(null);
   const [neu, setNeu] = useState<string | null>(null);
   const [neuFehler, setNeuFehler] = useState<string | null>(null);
 
@@ -59,7 +59,7 @@ export function Rahmen({ children }: { children: ReactNode }) {
       setNeu(null);
       void navigate(`/k/${k.id}/assets`);
     } catch (ursache) {
-      setNeuFehler(ursache instanceof ApiError ? ursache.text : "Anlegen ist gescheitert.");
+      setNeuFehler(ursache instanceof ApiError ? ursache.text : t("fehler.anlegen"));
     }
   }
 
@@ -110,9 +110,9 @@ export function Rahmen({ children }: { children: ReactNode }) {
           }}
         >
           <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2 }}>
-            <span className="mikro">Konnektor</span>
+            <span className="mikro">{t("rahmen.konnektor")}</span>
             <span style={{ fontSize: "var(--t-body)", color: "#fff" }}>
-              {aktiv?.name ?? "keiner gewählt"}
+              {aktiv?.name ?? t("rahmen.keinerGewaehlt")}
             </span>
           </span>
           <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="#fff" strokeOpacity=".6" strokeWidth="1.4">
@@ -123,27 +123,7 @@ export function Rahmen({ children }: { children: ReactNode }) {
         <div style={{ flex: 1 }} />
 
         <Sprachknopf />
-
-        <button
-          onClick={(e) => {
-            setProfilAnker(profilAnker === null ? ankerVon(e.currentTarget, 260) : null);
-          }}
-          title={benutzer?.name}
-          style={{
-            display: "grid",
-            placeItems: "center",
-            width: 30,
-            height: 30,
-            borderRadius: "50%",
-            border: "1px solid rgb(255 255 255 / 0.3)",
-            background: "transparent",
-            color: "#fff",
-            fontSize: 11,
-            letterSpacing: ".06em",
-          }}
-        >
-          {(benutzer?.name ?? "?").slice(0, 2).toUpperCase()}
-        </button>
+        <Profilmenue />
       </header>
 
       <aside
@@ -158,6 +138,50 @@ export function Rahmen({ children }: { children: ReactNode }) {
           overflow: "auto",
         }}
       >
+        {/*
+          Der Weg zurück zur Übersicht, ganz oben und durch einen Strich abgesetzt.
+          Er gehört nicht zu den sechs Bereichen: die zeigen **diesen** Konnektor, dieser
+          Eintrag verlässt ihn. Ohne ihn führte der Rückweg nur über den Umschalter in der
+          Kopfzeile, und der wechselt zu einem anderen Konnektor, statt herauszugehen.
+        */}
+        <NavLink
+          to="/konnektoren"
+          style={{
+            fontSize: "var(--t-body)",
+            letterSpacing: ".02em",
+            padding: "9px 12px",
+            borderRadius: "var(--radius-knopf)",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            transition: "color 140ms",
+            color: "var(--c-schrift-still)",
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+          }}
+        >
+          <svg
+            aria-hidden
+            viewBox="0 0 12 12"
+            width="11"
+            height="11"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            style={{ flex: "none" }}
+          >
+            <path d="M7.2 2.4 3.6 6l3.6 3.6" />
+          </svg>
+          {t("liste.titel")}
+        </NavLink>
+        <div
+          aria-hidden
+          style={{ height: 1, background: "rgb(255 255 255 / 0.14)", margin: "6px 10px 8px" }}
+        />
+
         {BEREICHE.map((b) => (
           <NavLink
             key={b.pfad}
@@ -177,7 +201,7 @@ export function Rahmen({ children }: { children: ReactNode }) {
                 : "none",
             })}
           >
-            {b.text}
+            {t(b.schluessel)}
           </NavLink>
         ))}
       </aside>
@@ -186,7 +210,11 @@ export function Rahmen({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      <Fussleiste sprache={sprache === "en" ? "en-GB" : "de-DE"} />
+      <Fussleiste
+        sprache={sprache === "en" ? "en-GB" : "de-DE"}
+        laeuft={laeuft}
+        arbeitText={t("allgemein.arbeitet")}
+      />
 
       {wechselAnker !== null && (
         <AnkerPopover
@@ -197,11 +225,11 @@ export function Rahmen({ children }: { children: ReactNode }) {
           }}
         >
           <span className="mikro" style={{ padding: "4px 10px 8px" }}>
-            Konnektor wechseln
+            {t("rahmen.wechseln")}
           </span>
           {liste.length === 0 && (
             <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-stiller)", padding: "0 10px 8px" }}>
-              Noch keiner angelegt.
+              {t("rahmen.keinerAngelegt")}
             </span>
           )}
           {liste.map((k) => (
@@ -241,7 +269,7 @@ export function Rahmen({ children }: { children: ReactNode }) {
                   {k.name}
                 </span>
                 <span className="font-mono" style={{ fontSize: 10, opacity: 0.64 }}>
-                  {k.status === "entwurf" ? "Entwurf" : "aktiv"}
+                  {t(k.status === "entwurf" ? "rahmen.entwurf" : "rahmen.aktiv")}
                 </span>
               </span>
             </button>
@@ -262,35 +290,8 @@ export function Rahmen({ children }: { children: ReactNode }) {
               fontSize: "var(--t-body)",
             }}
           >
-            + Konnektor anlegen
+            {t("rahmen.neuerKonnektor")}
           </button>
-        </AnkerPopover>
-      )}
-
-      {profilAnker !== null && (
-        <AnkerPopover
-          anker={profilAnker}
-          breite={260}
-          schliessen={() => {
-            setProfilAnker(null);
-          }}
-        >
-          {/*
-            Das Profilmenü ist in den Entwürfen nicht vorhanden, der Avatar hat dort keinen
-            Klick. Ohne Abmelden bleibt aber jeder angemeldet, bis die Sitzung abläuft.
-          */}
-          <span className="mikro">Angemeldet als</span>
-          <span style={{ fontSize: "var(--t-body)" }}>{benutzer?.name}</span>
-          <div style={{ height: 1, background: "rgb(255 255 255 / 0.14)", margin: "6px 0" }} />
-          <Knopf
-            art="still"
-            onClick={() => {
-              void abmelden();
-            }}
-            style={{ color: "#fff", justifyContent: "center" }}
-          >
-            Abmelden
-          </Knopf>
         </AnkerPopover>
       )}
 
@@ -328,6 +329,7 @@ function NeuDialog({
   anlegen: (n: string) => Promise<void>;
   abbrechen: () => void;
 }) {
+  const { t } = useTranslation();
   const feld = useRef<HTMLInputElement>(null);
   useEffect(() => {
     feld.current?.focus();
@@ -339,12 +341,12 @@ function NeuDialog({
 
   const hinweis =
     name === ""
-      ? { text: "Erlaubt sind Buchstaben, Zahlen, Unterstrich und Minus.", farbe: "rgb(255 255 255 / 0.5)" }
+      ? { text: t("neu.regel"), farbe: "rgb(255 255 255 / 0.5)" }
       : verboten.length > 0
-        ? { text: `Nicht erlaubt: ${verboten.join(" ")}`, farbe: "var(--c-warn)" }
+        ? { text: t("neu.verboten", { zeichen: verboten.join(" ") }), farbe: "var(--c-warn)" }
         : istBelegt
-          ? { text: "Dieser Name ist schon belegt.", farbe: "var(--c-warn)" }
-          : { text: "Name ist frei.", farbe: "var(--c-akzent-hell)" };
+          ? { text: t("neu.belegt"), farbe: "var(--c-warn)" }
+          : { text: t("neu.frei"), farbe: "var(--c-akzent-hell)" };
 
   return (
     <div
@@ -377,17 +379,17 @@ function NeuDialog({
         }}
       >
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <span className="mikro">Neuer Konnektor</span>
+          <span className="mikro">{t("neu.mikro")}</span>
           <span
             className="font-mark"
             style={{ fontSize: 22, letterSpacing: "-.014em", lineHeight: 1.15, fontWeight: 500 }}
           >
-            Konnektor anlegen
+            {t("neu.titel")}
           </span>
         </div>
 
         <label style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-          <span className="mikro">Name</span>
+          <span className="mikro">{t("neu.name")}</span>
           <input
             ref={feld}
             value={name}
@@ -427,7 +429,7 @@ function NeuDialog({
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
           <Knopf art="still" onClick={abbrechen} style={{ color: "#fff" }}>
-            Abbrechen
+            {t("allgemein.abbrechen")}
           </Knopf>
           <Knopf
             art="haupt"
@@ -436,7 +438,7 @@ function NeuDialog({
               if (gueltig) void anlegen(name);
             }}
           >
-            Anlegen
+            {t("allgemein.anlegen")}
           </Knopf>
         </div>
       </div>

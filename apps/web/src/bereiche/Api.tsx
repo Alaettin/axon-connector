@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router";
 import { Bereichskopf, Glaskarte, Knopf, KopierKnopf } from "@/bausteine/Bausteine";
 import type { BereichKontext } from "@/daten/kontext";
@@ -13,11 +14,12 @@ import type { BereichKontext } from "@/daten/kontext";
  */
 
 interface Endpunkt {
+  /** Schlüssel der Gruppe im Wörterbuch, nicht ihr Text. */
   gruppe: string;
   verb: "GET" | "POST";
   pfad: string;
-  beschreibung: string;
-  optional?: boolean;
+  /** Schlüssel der Beschreibung im Wörterbuch. */
+  schluessel: string;
   rumpf?: string;
 }
 
@@ -32,86 +34,41 @@ const RUMPF_VALUES = `{
 const RUMPF_DOCUMENTS = `{ "languages": ["de"], "propertyIds": [] }`;
 
 const ENDPUNKTE: Endpunkt[] = [
+  { gruppe: "zustand", verb: "GET", pfad: "/health", schluessel: "health" },
+  { gruppe: "zustand", verb: "GET", pfad: "/versions", schluessel: "versions" },
+  { gruppe: "datenmodell", verb: "GET", pfad: "/model", schluessel: "model" },
   {
-    gruppe: "Zustand",
-    verb: "GET",
-    pfad: "/health",
-    beschreibung:
-      "Prüft, ob der Konnektor läuft und seine Datenhaltung erreichbar ist. Der Inhalt der " +
-      "Antwort wird nicht ausgewertet, nur der Statuscode.",
-  },
-  {
-    gruppe: "Zustand",
-    verb: "GET",
-    pfad: "/versions",
-    beschreibung:
-      "Gibt die Fassung der Konnektor-Spezifikation und die der Anwendung selbst zurück, " +
-      "beide nach Semantic Versioning.",
-  },
-  {
-    gruppe: "Datenmodell",
-    verb: "GET",
-    pfad: "/model",
-    beschreibung:
-      "Zählt alle Eigenschaften auf, die im Back Office auf die Zielstruktur abgebildet " +
-      "werden können. Jede trägt eine eindeutige, groß- und kleinschreibungsempfindliche ID, " +
-      "dazu Name, Beschreibung, Typ, Filter und Semantic IDs.",
-  },
-  {
-    gruppe: "Hierarchie",
+    gruppe: "hierarchie",
     verb: "GET",
     pfad: "/product/hierarchy/levels",
-    beschreibung:
-      "Beschreibt den Aufbau des Klassifikationssystems: wie viele Ebenen es hat und wie sie " +
-      "heißen.",
+    schluessel: "levels",
   },
+  { gruppe: "hierarchie", verb: "GET", pfad: "/product/hierarchies", schluessel: "hierarchies" },
   {
-    gruppe: "Hierarchie",
-    verb: "GET",
-    pfad: "/product/hierarchies",
-    beschreibung:
-      "Liefert den vollständigen Baum, in den Produkte eingeordnet sind. Der Vorgänger " +
-      "antwortet hier immer mit einer leeren Liste, dieser Konnektor baut den Baum.",
-  },
-  {
-    gruppe: "Hierarchie",
+    gruppe: "hierarchie",
     verb: "GET",
     pfad: "/product/{itemId}/hierarchy",
-    beschreibung:
-      "Gibt den Pfad zurück, an dem das genannte Asset im Klassifikationssystem hängt. " +
-      "404, wenn die itemId nicht bekannt ist.",
+    schluessel: "hierarchy",
   },
   {
-    gruppe: "Werte",
+    gruppe: "werte",
     verb: "POST",
     pfad: "/product/{itemId}/values",
-    beschreibung:
-      "Nimmt eine Auswahl von Eigenschafts-IDs entgegen und liefert deren Werte für das " +
-      "genannte Asset. Die Sprachliste ist als Wunschsprache samt Rückfällen zu lesen; leer " +
-      "heißt: alle Varianten.",
+    schluessel: "values",
     rumpf: RUMPF_VALUES,
   },
   {
-    gruppe: "Werte",
+    gruppe: "werte",
     verb: "POST",
     pfad: "/product/{itemId}/documents",
-    beschreibung:
-      "Löst Dokumente ein, die zuvor nur als Ticket geliefert wurden (needsResolve true). " +
-      "Der Ticketwert ist hier die propertyId selbst.",
+    schluessel: "documents",
     rumpf: RUMPF_DOCUMENTS,
   },
-  {
-    gruppe: "Werte",
-    verb: "GET",
-    pfad: "/product/ids",
-    beschreibung:
-      "Optional. Gibt alle itemIds zurück, die der Konnektor kennt. In den Einstellungen " +
-      "abschaltbar.",
-    optional: true,
-  },
+  { gruppe: "werte", verb: "GET", pfad: "/product/ids", schluessel: "ids" },
 ];
 
 export function Api() {
+  const { t } = useTranslation();
   const { konnektor, bestand } = useOutletContext<BereichKontext>();
   const [aktiv, setAktiv] = useState(6);
   const [itemId, setItemId] = useState("");
@@ -188,7 +145,7 @@ export function Api() {
         [aktiv]: {
           status: 0,
           dauer: Math.round(performance.now() - start),
-          text: ursache instanceof Error ? ursache.message : "Der Aufruf ist gescheitert.",
+          text: ursache instanceof Error ? ursache.message : t("api.gescheitert"),
         },
       }));
     } finally {
@@ -202,7 +159,7 @@ export function Api() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "22px 22px 14px", minHeight: 0, flex: 1 }}>
       <Bereichskopf
-        titel="API"
+        titel={t("api.titel")}
         rechts={
           <div
             style={{
@@ -216,7 +173,7 @@ export function Api() {
               maxWidth: "60%",
             }}
           >
-            <span className="mikro">Base URL</span>
+            <span className="mikro">{t("api.basisAdresse")}</span>
             <div aria-hidden style={{ width: 1, height: 13, background: "rgb(255 255 255 / 0.2)" }} />
             <span
               className="font-mono"
@@ -224,7 +181,7 @@ export function Api() {
             >
               {konnektor.basisAdresse}
             </span>
-            <KopierKnopf text={konnektor.basisAdresse} titel="Adresse kopieren" />
+            <KopierKnopf text={konnektor.basisAdresse} titel={t("api.adresseKopieren")} />
           </div>
         }
       />
@@ -234,7 +191,7 @@ export function Api() {
           <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "10px 8px" }}>
             {gruppen.map((g) => (
               <div key={g} style={{ paddingBottom: 12 }}>
-                <div className="mikro" style={{ padding: "6px 10px 7px" }}>{g}</div>
+                <div className="mikro" style={{ padding: "6px 10px 7px" }}>{t(`api.gruppe.${g}`)}</div>
                 {ENDPUNKTE.map((x, i) => (x.gruppe === g ? { x, i } : null))
                   .filter((v): v is { x: Endpunkt; i: number } => v !== null)
                   .map(({ x, i }) => (
@@ -269,11 +226,6 @@ export function Api() {
                       >
                         {x.pfad}
                       </span>
-                      {x.optional === true && (
-                        <span style={{ fontSize: 9, textTransform: "uppercase", letterSpacing: ".1em", opacity: 0.5 }}>
-                          opt
-                        </span>
-                      )}
                     </button>
                   ))}
               </div>
@@ -302,14 +254,14 @@ export function Api() {
               </span>
             </div>
             <p style={{ fontSize: "var(--t-body)", lineHeight: 1.55, color: "var(--c-schrift-still)", maxWidth: "66ch", textWrap: "pretty", margin: 0 }}>
-              {e.beschreibung}
+              {t(`api.endpunkt.${e.schluessel}`)}
             </p>
           </div>
 
           <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
             {brauchtItem && (
               <div style={{ padding: "16px 20px", borderBottom: "1px solid rgb(255 255 255 / 0.08)", display: "flex", flexDirection: "column", gap: 8 }}>
-                <span className="mikro">ItemID</span>
+                <span className="mikro">{t("api.itemId")}</span>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <input
                     value={itemId}
@@ -339,7 +291,7 @@ export function Api() {
             {e.rumpf !== undefined && (
               <div style={{ padding: "16px 20px", borderBottom: "1px solid rgb(255 255 255 / 0.08)", display: "flex", flexDirection: "column", gap: 8 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span className="mikro">Anfragerumpf</span>
+                  <span className="mikro">{t("api.anfragerumpf")}</span>
                   <Knopf
                     onClick={() => {
                       setRuempfe((r) => ({ ...r, [aktiv]: e.rumpf as string }));
@@ -378,7 +330,7 @@ export function Api() {
 
             <div style={{ padding: "16px 20px", borderBottom: "1px solid rgb(255 255 255 / 0.08)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               <Knopf art="haupt" disabled={!bereit} onClick={() => void aufrufen()}>
-                {laeuft ? "läuft" : "Aufrufen"}
+                {t(laeuft ? "api.laeuft" : "api.aufrufen")}
               </Knopf>
               <span className="font-mono" style={{ fontSize: 11.5, opacity: 0.64, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", flex: 1 }}>
                 {vollAdresse}
@@ -408,7 +360,7 @@ export function Api() {
                     {(ergebnis.text.length / 1024).toFixed(1).replace(".", ",")} kB
                   </span>
                   <div style={{ flex: 1 }} />
-                  <KopierKnopf text={ergebnis.text} titel="Antwort kopieren" />
+                  <KopierKnopf text={ergebnis.text} titel={t("api.antwortKopieren")} />
                 </div>
                 <pre
                   className="font-mono"

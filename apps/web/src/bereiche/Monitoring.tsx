@@ -1,7 +1,16 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router";
 import { api, ApiError } from "@/api/client";
-import { Bereichskopf, Glaskarte, Leerzustand, Segmentgruppe } from "@/bausteine/Bausteine";
+import {
+  Bereichskopf,
+  Glaskarte,
+  Hinweiszeichen,
+  Ladeanzeige,
+  Leerzustand,
+  Segmentgruppe,
+} from "@/bausteine/Bausteine";
+import { useAnsicht } from "@/store/ansicht";
 import type { BereichKontext } from "@/daten/kontext";
 import type { Monitoring as Zahlen } from "@/daten/typen";
 
@@ -17,6 +26,8 @@ import type { Monitoring as Zahlen } from "@/daten/typen";
 type Zeitraum = "24" | "168" | "720";
 
 export function Monitoring() {
+  const { t } = useTranslation();
+  const sprache = useAnsicht((z) => z.sprache);
   const { konnektor } = useOutletContext<BereichKontext>();
   const [zeitraum, setZeitraum] = useState<Zeitraum>("24");
   const [filter, setFilter] = useState<"alle" | "fehler" | "ok">("alle");
@@ -31,13 +42,15 @@ export function Monitoring() {
           await api<Zahlen>(`/api/konnektoren/${konnektor.id}/monitoring?stunden=${zeitraum}`),
         );
       } catch (ursache) {
-        setFehler(ursache instanceof ApiError ? ursache.text : "Die Zahlen ließen sich nicht laden.");
+        setFehler(ursache instanceof ApiError ? ursache.text : t("monitoring.fehlerLaden"));
       }
     })();
   }, [konnektor.id, zeitraum]);
 
   const quote = zahlen === null || zahlen.gesamt === 0 ? 0 : (zahlen.fehler / zahlen.gesamt) * 100;
   const gefaltet = zahlen?.gefaltet ?? 0;
+  // Tausendertrennung und Zeitformat folgen der Oberflächensprache.
+  const zahlenraum = sprache === "en" ? "en-GB" : "de-DE";
   const maxStunde = Math.max(1, ...(zahlen?.proStunde ?? []).map((s) => s.ok + s.fehler));
   const maxEndpunkt = Math.max(1, ...(zahlen?.jeEndpunkt ?? []).map((e) => e.anzahl));
 
@@ -45,20 +58,29 @@ export function Monitoring() {
     filter === "alle" ? true : filter === "fehler" ? a.status >= 400 : a.status < 400,
   );
 
-  const zeitraumText = zeitraum === "24" ? "24 Stunden" : zeitraum === "168" ? "7 Tagen" : "30 Tagen";
+  const zeitraumText = t(`monitoring.zeitraum${zeitraum}`);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "22px 22px 14px", overflow: "auto", flex: 1 }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 14,
+        padding: "22px 22px 14px",
+        minHeight: 0,
+        flex: 1,
+      }}
+    >
       <Bereichskopf
-        titel="Monitoring"
+        titel={t("monitoring.titel")}
         rechts={
           <Segmentgruppe
             gewaehlt={zeitraum}
             setzen={setZeitraum}
             werte={[
-              { schluessel: "24", text: "24 h" },
-              { schluessel: "168", text: "7 Tage" },
-              { schluessel: "720", text: "30 Tage" },
+              { schluessel: "24", text: t("monitoring.24h") },
+              { schluessel: "168", text: t("monitoring.7t") },
+              { schluessel: "720", text: t("monitoring.30t") },
             ]}
           />
         }
@@ -68,42 +90,48 @@ export function Monitoring() {
         <span role="alert" style={{ color: "var(--c-fehler-text)" }}>{fehler}</span>
       )}
 
-      {zahlen !== null && zahlen.gesamt === 0 ? (
+      {zahlen === null ? (
+        <Glaskarte style={{ flex: 1 }}>
+          <Ladeanzeige text={t("monitoring.laedt")} />
+        </Glaskarte>
+      ) : zahlen.gesamt === 0 ? (
         <Glaskarte style={{ flex: 1 }}>
           <Leerzustand
-            titel="Noch kein Abruf"
-            text={
-              `In den letzten ${zeitraumText} hat niemand diesen Konnektor abgefragt. Das ist ` +
-              "kein Fehler: solange die Basis-Adresse in keiner DTI-Instanz eingetragen ist, " +
-              "bleibt es so. Ein eigener Aufruf über den Bereich API erscheint hier ebenfalls."
-            }
+            titel={t("monitoring.leerTitel")}
+            text={t("monitoring.leerText", { zeitraum: zeitraumText })}
           />
         </Glaskarte>
       ) : (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14 }}>
-            <Kachel name="Aufrufe" wert={(zahlen?.gesamt ?? 0).toLocaleString("de-DE")} fuss={`in den letzten ${zeitraumText}`} />
             <Kachel
-              name="Fehlerquote"
+              name={t("monitoring.aufrufe")}
+              wert={(zahlen?.gesamt ?? 0).toLocaleString(zahlenraum)}
+              fuss={t("monitoring.inDenLetzten", { zeitraum: zeitraumText })}
+            />
+            <Kachel
+              name={t("monitoring.fehlerquote")}
               wert={quote.toFixed(2).replace(".", ",")}
               einheit="%"
               farbe={quote > 1 ? "var(--c-warn)" : "var(--c-akzent-hell)"}
-              fuss={`${String(zahlen?.fehler ?? 0)} von ${(zahlen?.gesamt ?? 0).toLocaleString("de-DE")} Aufrufen`}
+              fuss={t("monitoring.vonAufrufen", {
+                fehler: zahlen?.fehler ?? 0,
+                gesamt: (zahlen?.gesamt ?? 0).toLocaleString(zahlenraum),
+              })}
             />
             <Kachel
-              name="Antwortzeit p95"
+              hinweis={t("monitoring.p95Erklaerung")}
+              name={t("monitoring.antwortzeit")}
               wert={String(zahlen?.p95 ?? 0)}
               einheit="ms"
-              fuss={
-                gefaltet > 0
-                  ? `Median ${String(zahlen?.p50 ?? 0)} ms, nur Einzelabrufe`
-                  : `Median ${String(zahlen?.p50 ?? 0)} ms`
-              }
+              fuss={t(gefaltet > 0 ? "monitoring.medianNurEinzel" : "monitoring.median", {
+                ms: zahlen?.p50 ?? 0,
+              })}
             />
             <Kachel
-              name="Endpunkte"
+              name={t("monitoring.endpunkte")}
               wert={String(zahlen?.jeEndpunkt.length ?? 0)}
-              fuss="mit mindestens einem Abruf"
+              fuss={t("monitoring.mitAbruf")}
             />
           </div>
 
@@ -115,26 +143,32 @@ export function Monitoring() {
           */}
           {gefaltet > 0 && (
             <span className="mikro" style={{ opacity: 0.72, lineHeight: 1.5 }}>
-              {gefaltet.toLocaleString("de-DE")} dieser Aufrufe sind älter als 30 Tage und
-              liegen nur noch als Tageswert vor. Sie zählen oben mit, erscheinen aber nicht im
-              Diagramm, nicht je Endpunkt und nicht in der Liste. Ihre mittlere Antwortzeit lag
-              bei {Math.round((zahlen?.gefalteteDauerMs ?? 0) / gefaltet).toLocaleString("de-DE")} ms.
+              {t("monitoring.gefaltet", {
+                anzahl: gefaltet.toLocaleString(zahlenraum),
+                mittel: Math.round((zahlen?.gefalteteDauerMs ?? 0) / gefaltet).toLocaleString(
+                  zahlenraum,
+                ),
+              })}
             </span>
           )}
 
           <Glaskarte style={{ padding: "16px 18px 14px", display: "flex", flexDirection: "column", gap: 14 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span className="mikro">Aufrufe je Zeitabschnitt</span>
+              <span className="mikro">{t("monitoring.jeAbschnitt")}</span>
               <div style={{ display: "flex", gap: 16 }}>
-                <Legende farbe="var(--c-akzent)" text="beantwortet" />
-                <Legende farbe="var(--c-warn)" text="fehlgeschlagen" />
+                <Legende farbe="var(--c-akzent)" text={t("monitoring.beantwortet")} />
+                <Legende farbe="var(--c-warn)" text={t("monitoring.fehlgeschlagen")} />
               </div>
             </div>
             <div style={{ display: "flex", alignItems: "flex-end", gap: 3, height: 104 }}>
               {(zahlen?.proStunde ?? []).map((s, i) => (
                 <div
                   key={i}
-                  title={`Abschnitt ${String(i + 1)}: ${String(s.ok + s.fehler)} Aufrufe, ${String(s.fehler)} Fehler`}
+                  title={t("monitoring.abschnitt", {
+                    n: i + 1,
+                    aufrufe: s.ok + s.fehler,
+                    fehler: s.fehler,
+                  })}
                   style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 1, height: "100%", opacity: s.fehler > 0 ? 1 : 0.62 }}
                 >
                   {/* Ein einzelner Fehler bleibt sichtbar: mindestens zwei Prozent Höhe. */}
@@ -144,17 +178,32 @@ export function Monitoring() {
               ))}
             </div>
             <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <span className="font-mono" style={{ fontSize: 10, opacity: 0.64 }}>vor {zeitraumText}</span>
-              <span className="font-mono" style={{ fontSize: 10, opacity: 0.64 }}>jetzt</span>
+              <span className="font-mono" style={{ fontSize: 10, opacity: 0.64 }}>{t("monitoring.vorZeitraum", { zeitraum: zeitraumText })}</span>
+              <span className="font-mono" style={{ fontSize: 10, opacity: 0.64 }}>{t("monitoring.jetzt")}</span>
             </div>
           </Glaskarte>
 
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(430px,1fr) minmax(430px,1fr)", gap: 14, alignItems: "start" }}>
-            <Glaskarte style={{ overflow: "hidden" }}>
+          {/*
+            Die beiden unteren Karten füllen den Rest der Höhe und scrollen **in sich**.
+            Vorher endeten sie nach ihrem Inhalt und darunter blieb Leerraum bis zur Fußzeile;
+            die Liste der letzten Aufrufe war zugleich auf 340 px gedeckelt und zeigte
+            deshalb weniger, als Platz gewesen wäre.
+          */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "minmax(430px,1fr) minmax(430px,1fr)",
+              gap: 14,
+              alignItems: "stretch",
+              flex: 1,
+              minHeight: 0,
+            }}
+          >
+            <Glaskarte style={{ overflow: "auto", minHeight: 0 }}>
               <div style={{ display: "flex", gap: 12, padding: "14px 18px 12px", borderBottom: "1px solid rgb(255 255 255 / 0.1)" }}>
-                <span className="mikro" style={{ flex: 1 }}>Endpunkte</span>
-                <span className="mikro" style={{ width: 56, textAlign: "right" }}>Aufrufe</span>
-                <span className="mikro" style={{ width: 48, textAlign: "right" }}>Fehler</span>
+                <span className="mikro" style={{ flex: 1 }}>{t("monitoring.endpunkte")}</span>
+                <span className="mikro" style={{ width: 56, textAlign: "right" }}>{t("monitoring.spalteAufrufe")}</span>
+                <span className="mikro" style={{ width: 48, textAlign: "right" }}>{t("monitoring.spalteFehler")}</span>
                 <span className="mikro" style={{ width: 56, textAlign: "right" }}>p95</span>
               </div>
               {(zahlen?.jeEndpunkt ?? []).map((e) => (
@@ -180,26 +229,26 @@ export function Monitoring() {
               ))}
             </Glaskarte>
 
-            <Glaskarte style={{ overflow: "hidden" }}>
-              <div style={{ display: "flex", gap: 10, padding: "11px 14px 11px 18px", borderBottom: "1px solid rgb(255 255 255 / 0.1)", alignItems: "center" }}>
-                <span className="mikro" style={{ flex: 1 }}>Letzte Aufrufe</span>
+            <Glaskarte style={{ display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0 }}>
+              <div style={{ display: "flex", gap: 10, padding: "11px 14px 11px 18px", borderBottom: "1px solid rgb(255 255 255 / 0.1)", alignItems: "center", flex: "none" }}>
+                <span className="mikro" style={{ flex: 1 }}>{t("monitoring.letzteAufrufe")}</span>
                 <Segmentgruppe
                   klein
                   gewaehlt={filter}
                   setzen={setFilter}
                   werte={[
-                    { schluessel: "alle", text: "alle" },
-                    { schluessel: "fehler", text: "Fehler" },
-                    { schluessel: "ok", text: "erfolgreich" },
+                    { schluessel: "alle", text: t("monitoring.filterAlle") },
+                    { schluessel: "fehler", text: t("monitoring.filterFehler") },
+                    { schluessel: "ok", text: t("monitoring.filterOk") },
                   ]}
                 />
               </div>
-              <div style={{ maxHeight: 340, overflow: "auto" }}>
+              <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
                 {gefiltert.length === 0 ? (
                   /* Der Entwurf hat für diesen Fall nichts. Eine leere Liste ohne Satz
                      sieht aus, als sei das Laden hängengeblieben. */
                   <p style={{ padding: 22, fontSize: "var(--t-body)", opacity: 0.5, textAlign: "center" }}>
-                    Keine Aufrufe in dieser Auswahl.
+                    {t("monitoring.keineInAuswahl")}
                   </p>
                 ) : (
                   gefiltert.map((a) => (
@@ -248,16 +297,22 @@ function Kachel({
   einheit,
   fuss,
   farbe,
+  hinweis,
 }: {
   name: string;
   wert: string;
   einheit?: string;
   fuss: string;
   farbe?: string;
+  /** Erklärt eine Kennzahl, deren Name allein nicht reicht. Siehe p95. */
+  hinweis?: string;
 }) {
   return (
     <Glaskarte style={{ padding: "15px 17px", display: "flex", flexDirection: "column", gap: 8 }}>
-      <span className="mikro">{name}</span>
+      <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <span className="mikro">{name}</span>
+        {hinweis !== undefined && <Hinweiszeichen text={hinweis} />}
+      </span>
       <span style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
         <span className="font-mono" style={{ fontSize: 26, letterSpacing: "-.018em", lineHeight: 1, color: farbe ?? "#fff" }}>
           {wert}

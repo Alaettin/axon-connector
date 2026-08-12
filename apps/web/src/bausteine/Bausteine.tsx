@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 
 /**
  * Die Bauteile, die in mehr als einem Bereich vorkommen.
@@ -12,15 +13,19 @@ export function Glaskarte({
   children,
   style,
   className,
+  title,
 }: {
   children: ReactNode;
   style?: CSSProperties;
   className?: string;
+  /** Ein erklärender Hinweis beim Überfahren, etwa für eine Kennzahl wie p95. */
+  title?: string;
 }) {
   return (
     <div
       data-glas
       className={className}
+      title={title}
       style={{ borderRadius: "var(--radius-karte)", ...style }}
     >
       {children}
@@ -269,9 +274,19 @@ export function Knopf({
   disabled,
   titel,
   style,
+  typ = "button",
 }: {
   children: ReactNode;
   onClick?: () => void;
+  /**
+   * `submit` nur dort, wo der Knopf ein Formular absenden **soll**.
+   *
+   * Ein `<button>` ohne `type` ist in einem Formular ein Absendeknopf, und die Eingabetaste
+   * löst den **ersten** davon aus. In jedem Dialog steht links „Abbrechen": Enter hat also
+   * abgebrochen statt bestätigt, und zwar ohne eine Spur, weil der Dialog dabei ordentlich
+   * zuging. Gefunden am 12.08.2026.
+   */
+  typ?: "button" | "submit";
   /** `haupt` grün, `still` mit Rand, `gefahr` rot, `warn` orange. */
   art?: "haupt" | "still" | "gefahr" | "warn";
   disabled?: boolean;
@@ -305,6 +320,7 @@ export function Knopf({
   };
   return (
     <button
+      type={typ}
       onClick={onClick}
       disabled={disabled}
       title={titel}
@@ -399,7 +415,7 @@ export function Bestaetigung({
   anker,
   titel,
   text,
-  knopf = "Entfernen",
+  knopf,
   art = "gefahr",
   breite = 320,
   dunkeln = false,
@@ -416,6 +432,7 @@ export function Bestaetigung({
   ja: () => void;
   abbrechen: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <AnkerPopover anker={anker} breite={breite} schliessen={abbrechen} dunkeln={dunkeln}>
       <span style={{ fontSize: "var(--t-body)", fontWeight: 500 }}>{titel}</span>
@@ -435,13 +452,96 @@ export function Bestaetigung({
       </span>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 3 }}>
         <Knopf art="still" onClick={abbrechen} style={{ padding: "7px 13px", color: "#fff" }}>
-          Abbrechen
+          {t("allgemein.abbrechen")}
         </Knopf>
         <Knopf art={art} onClick={ja} style={{ padding: "7px 14px" }}>
-          {knopf}
+          {knopf ?? t("allgemein.entfernen")}
         </Knopf>
       </div>
     </AnkerPopover>
+  );
+}
+
+/**
+ * Ein winziges „i" mit einem Hinweis beim Überfahren.
+ *
+ * Für Kennzahlen, deren Name allein nicht reicht: p95 heißt niemandem etwas, der nicht
+ * ohnehin weiß, was ein Perzentil ist. Der Hinweis steht **neben** der Zahl und nicht darunter
+ * als Dauertext: er wird einmal gelesen und danach nie wieder gebraucht.
+ *
+ * Ein `title` und kein eigenes Fenster: der Browser platziert ihn, er überlebt jedes Layout,
+ * und er funktioniert auch dort, wo ein selbstgebautes Popover aus dem Bild rutschen würde.
+ */
+export function Hinweiszeichen({ text, breite = 300 }: { text: string; breite?: number }) {
+  const [anker, setAnker] = useState<{ x: number; y: number } | null>(null);
+
+  return (
+    <>
+      <span
+        aria-label={text}
+        role="note"
+        tabIndex={0}
+        onMouseEnter={(e) => {
+          setAnker(ankerVon(e.currentTarget, breite, 140));
+        }}
+        onMouseLeave={() => {
+          setAnker(null);
+        }}
+        onFocus={(e) => {
+          setAnker(ankerVon(e.currentTarget, breite, 140));
+        }}
+        onBlur={() => {
+          setAnker(null);
+        }}
+        style={{
+          display: "grid",
+          placeItems: "center",
+          width: 13,
+          height: 13,
+          flex: "none",
+          borderRadius: "50%",
+          border: `1px solid ${anker === null ? "rgb(255 255 255 / 0.3)" : "rgb(255 255 255 / 0.6)"}`,
+          color: anker === null ? "rgb(255 255 255 / 0.55)" : "#fff",
+          fontSize: 9,
+          lineHeight: 1,
+          cursor: "help",
+          transition: "color 130ms, border-color 130ms",
+        }}
+      >
+        i
+      </span>
+
+      {anker !== null && (
+        /*
+         * Kein `title` des Browsers: der sieht auf jedem Rechner anders aus, kommt mit einer
+         * Sekunde Verzögerung und trägt die Schrift des Betriebssystems mitten in eine
+         * Oberfläche, die sonst durchgestaltet ist. Dieselbe Fläche wie die Popover, nur
+         * kleiner und ohne Klickfang: ein Hinweis, den man wegklicken muss, ist keiner.
+         */
+        <div
+          role="tooltip"
+          style={{
+            position: "fixed",
+            top: anker.y,
+            left: anker.x,
+            width: breite,
+            zIndex: 10,
+            pointerEvents: "none",
+            borderRadius: "var(--radius-karte)",
+            background: "var(--c-dialog)",
+            border: "1px solid rgb(255 255 255 / 0.22)",
+            boxShadow: "0 18px 46px rgb(4 14 32 / 0.55)",
+            padding: "11px 13px",
+            fontSize: "var(--t-ui)",
+            lineHeight: 1.5,
+            color: "var(--c-schrift-still)",
+            textWrap: "pretty",
+          }}
+        >
+          {text}
+        </div>
+      )}
+    </>
   );
 }
 
@@ -511,8 +611,10 @@ export function Kreuz({
 }
 
 /** Der Kopierknopf, mit dem Hakenwechsel für 1400 ms. */
-export function KopierKnopf({ text, titel = "Kopieren" }: { text: string; titel?: string }) {
+export function KopierKnopf({ text, titel }: { text: string; titel?: string }) {
+  const { t } = useTranslation();
   const [kopiert, setKopiert] = useState(false);
+  const [ueber, setUeber] = useState(false);
   const uhr = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -532,17 +634,29 @@ export function KopierKnopf({ text, titel = "Kopieren" }: { text: string; titel?
           setKopiert(false);
         }, 1400);
       }}
-      title={kopiert ? "kopiert" : titel}
+      onMouseEnter={() => {
+        setUeber(true);
+      }}
+      onMouseLeave={() => {
+        setUeber(false);
+      }}
+      title={kopiert ? t("bausteine.kopiert") : (titel ?? t("bausteine.kopieren"))}
       style={{
         display: "grid",
         placeItems: "center",
         width: 30,
         height: 30,
         borderRadius: 4,
-        border: "1px solid var(--glas-rand)",
-        background: "rgb(255 255 255 / 0.05)",
-        color: kopiert ? "var(--c-akzent-hell)" : "var(--c-schrift-still)",
-        transition: "color 130ms",
+        cursor: "pointer",
+        /*
+         * Derselbe Überfahreffekt wie an den übrigen Knöpfen der Entwürfe:
+         * `color:#fff;border-color:rgba(255,255,255,.36)`. Ein Knopf ohne Rückmeldung sieht
+         * aus wie eine Anzeige, und dann probiert ihn niemand aus.
+         */
+        border: `1px solid ${ueber ? "rgb(255 255 255 / 0.36)" : "var(--glas-rand)"}`,
+        background: ueber ? "rgb(255 255 255 / 0.1)" : "rgb(255 255 255 / 0.05)",
+        color: kopiert ? "var(--c-akzent-hell)" : ueber ? "#fff" : "var(--c-schrift-still)",
+        transition: "color 130ms, border-color 130ms, background 130ms",
       }}
     >
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
@@ -556,6 +670,48 @@ export function KopierKnopf({ text, titel = "Kopieren" }: { text: string; titel?
         )}
       </svg>
     </button>
+  );
+}
+
+/**
+ * Der Ladehinweis: ein drehender Ring, mittig, mit einem Satz darunter.
+ *
+ * **Er ist nicht dasselbe wie ein leerer Zustand, und das war der Fehler.** Solange die
+ * Antwort noch unterwegs ist, sieht ein Bestand mit hundert Dateien genauso aus wie einer
+ * ohne, und der Leerzustand behauptet dann „noch keine Dokumente" über etwas, das gleich
+ * dasteht. Wer das einmal liest, glaubt beim zweiten Mal auch dem richtigen Leerzustand
+ * nicht mehr.
+ *
+ * `prefers-reduced-motion` schaltet die Drehung ab, das steht in `tokens.css` global.
+ */
+export function Ladeanzeige({ text }: { text?: string }) {
+  return (
+    <div
+      role="status"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 14,
+        padding: "64px 24px",
+      }}
+    >
+      <span
+        aria-hidden
+        style={{
+          width: 26,
+          height: 26,
+          borderRadius: "50%",
+          border: "2px solid rgb(255 255 255 / 0.16)",
+          borderTopColor: "var(--c-akzent)",
+          animation: "axon-dreh 780ms linear infinite",
+        }}
+      />
+      {text !== undefined && (
+        <span style={{ fontSize: "var(--t-body)", color: "var(--c-schrift-still)" }}>{text}</span>
+      )}
+    </div>
   );
 }
 
@@ -624,6 +780,7 @@ export function Aenderungszaehler({
   speichern: () => void;
   laeuft: boolean;
 }) {
+  const { t } = useTranslation();
   if (anzahl === 0) return null;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -632,10 +789,10 @@ export function Aenderungszaehler({
         style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--c-akzent)" }}
       />
       <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-still)" }}>
-        {anzahl === 1 ? "1 Änderung offen" : `${String(anzahl)} Änderungen offen`}
+        {t("bausteine.aenderungOffen", { count: anzahl })}
       </span>
       <Knopf art="haupt" onClick={speichern} disabled={laeuft}>
-        {laeuft ? "wird gespeichert" : "Speichern"}
+        {t(laeuft ? "bausteine.speichertLaeuft" : "allgemein.speichern")}
       </Knopf>
     </div>
   );

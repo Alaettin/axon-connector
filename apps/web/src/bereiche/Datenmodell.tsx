@@ -1,13 +1,14 @@
 import { useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router";
 import {
   Aenderungszaehler,
   Bereichskopf,
   Bestaetigung,
   Glaskarte,
-  Kippschalter,
   Knopf,
   Kreuz,
+  Ladeanzeige,
   Leerzustand,
   Segmentgruppe,
   Suchfeld,
@@ -44,14 +45,21 @@ interface Entwurf {
 }
 
 export function Datenmodell() {
-  const { bestand, laedt, neuLaden, senden } = useOutletContext<BereichKontext>();
+  const { t } = useTranslation();
+  const { bestand, neuLaden, senden } = useOutletContext<BereichKontext>();
 
   const [suche, setSuche] = useState("");
   const [typfilter, setTypfilter] = useState<Typfilter>("alle");
-  const [nurBelegt, setNurBelegt] = useState(false);
   const [entwuerfe, setEntwuerfe] = useState<Record<string, Entwurf>>({});
   const [weg, setWeg] = useState<Record<string, true>>({});
-  const [neue, setNeue] = useState<{ propertyId: string }[]>([]);
+  /**
+   * Neu angelegte Datenpunkte samt der Stelle, an der sie stehen sollen.
+   *
+   * **Die Stelle gehört dazu.** Ohne sie hängte eine neue Zeile hinten an, bei 236 Zeilen also
+   * weit außerhalb des Bildes: der Klick auf das Pluszeichen sah aus, als hätte er nichts
+   * getan. Der Entwurf schiebt sie an die geklickte Fuge (`Datenmodell.dc.html:607-614`).
+   */
+  const [neue, setNeue] = useState<{ propertyId: string; stelle: number }[]>([]);
   const [kennungEdit, setKennungEdit] = useState<string | null>(null);
   const [warnung, setWarnung] = useState<{ x: number; y: number; zeichen: string[] } | null>(null);
   const [frage, setFrage] = useState<{
@@ -65,24 +73,23 @@ export function Datenmodell() {
   const kennungFokus = useRef<string | null>(null);
   const warnUhr = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const alle = useMemo(
-    () => [
-      ...(bestand?.eigenschaften ?? []),
-      ...neue.map(
-        (n): BestandEigenschaft => ({
-          propertyId: n.propertyId,
-          name: "",
-          beschreibung: "",
-          typ: "property",
-          mlp: false,
-          filter: {},
-          semanticIds: [],
-          belegt: 0,
-        }),
-      ),
-    ],
-    [bestand, neue],
-  );
+  const alle = useMemo(() => {
+    const liste: BestandEigenschaft[] = [...(bestand?.eigenschaften ?? [])];
+    // Von hinten nach vorn einsetzen, sonst verschiebt jede Einfügung die Stellen danach.
+    for (const n of [...neue].sort((a, b) => b.stelle - a.stelle)) {
+      liste.splice(Math.min(n.stelle, liste.length), 0, {
+        propertyId: n.propertyId,
+        name: "",
+        beschreibung: "",
+        typ: "property",
+        mlp: false,
+        filter: {},
+        semanticIds: [],
+        belegt: 0,
+      });
+    }
+    return liste;
+  }, [bestand, neue]);
 
   const gefiltert = useMemo(() => {
     const s = suche.trim().toLowerCase();
@@ -91,7 +98,6 @@ export function Datenmodell() {
       const typ = entwuerfe[e.propertyId]?.typ ?? (e.typ === "document" ? "document" : "property");
       if (typfilter === "prop" && typ === "document") return false;
       if (typfilter === "dok" && typ !== "document") return false;
-      if (nurBelegt && e.belegt === 0) return false;
       if (s === "") return true;
       const kennung = entwuerfe[e.propertyId]?.kennung ?? e.propertyId;
       const name = entwuerfe[e.propertyId]?.name ?? e.name;
@@ -103,10 +109,18 @@ export function Datenmodell() {
         )
       );
     });
-  }, [alle, entwuerfe, weg, typfilter, nurBelegt, suche]);
+  }, [alle, entwuerfe, weg, typfilter, suche]);
 
   const offen =
     Object.keys(entwuerfe).length + Object.keys(weg).length + neue.length;
+
+  /** Ein freier Platzhaltername. Ein doppelter würde die Zeile mit einer anderen verwechseln. */
+  function naechsterName(): string {
+    for (let n = 1; ; n += 1) {
+      const name = `NeuerDatenpunkt${String(n)}`;
+      if (!alle.some((e) => e.propertyId === name)) return name;
+    }
+  }
 
   function aendere(propertyId: string, teil: Entwurf) {
     setEntwuerfe((e) => ({ ...e, [propertyId]: { ...e[propertyId], ...teil } }));
@@ -137,7 +151,7 @@ export function Datenmodell() {
       setKennungEdit(null);
       await neuLaden(true);
     } catch (ursache) {
-      setFehler(ursache instanceof Error ? ursache.message : "Speichern ist gescheitert.");
+      setFehler(ursache instanceof Error ? ursache.message : t("fehler.speichern"));
     } finally {
       setSpeichert(false);
     }
@@ -159,19 +173,19 @@ export function Datenmodell() {
     aendere(propertyId, { kennung: sauber });
   }
 
-  if (laedt && bestand === null) {
-    return <div style={{ padding: 22, color: "var(--c-schrift-stiller)" }}>Datenmodell wird geladen.</div>;
+  if (bestand === null) {
+    return <Ladeanzeige text={t("datenmodell.laedt")} />;
   }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "22px 22px 14px", minHeight: 0, flex: 1 }}>
       <Bereichskopf
-        titel="Datenmodell"
+        titel={t("datenmodell.titel")}
         kennzahlen={[
-          { wert: String(alle.length), label: "Eigenschaften" },
+          { wert: String(alle.length), label: t("datenmodell.eigenschaften") },
           {
             wert: String(alle.filter((e) => (entwuerfe[e.propertyId]?.typ ?? e.typ) === "document").length),
-            label: "davon Dokumente",
+            label: t("datenmodell.davonDokumente"),
           },
         ]}
       />
@@ -179,22 +193,18 @@ export function Datenmodell() {
       {alle.length === 0 ? (
         <Glaskarte style={{ flex: 1 }}>
           <Leerzustand
-            titel="Noch kein Datenmodell"
-            text={
-              "Ein Datenpunkt ist alles, was die DTI später abfragen kann: ein Herstellername, " +
-              "eine Seriennummer, ein Datenblatt. Beginne mit einem, oder importiere eine " +
-              "Excel-Datei, dann entsteht das Modell aus ihren Zeilen."
-            }
+            titel={t("datenmodell.leerTitel")}
+            text={t("datenmodell.leerText")}
             aktion={
               <Knopf
                 art="haupt"
                 onClick={() => {
-                  const name = `NeuerDatenpunkt${String(neue.length + 1)}`;
-                  setNeue([...neue, { propertyId: name }]);
+                  const name = naechsterName();
+                  setNeue([...neue, { propertyId: name, stelle: alle.length }]);
                   setKennungEdit(name);
                 }}
               >
-                Datenpunkt anlegen
+                {t("datenmodell.datenpunktAnlegen")}
               </Knopf>
             }
           />
@@ -203,24 +213,19 @@ export function Datenmodell() {
         <>
           <Werkzeugleiste>
             <Segmentgruppe
-              label="Typ"
+              label={t("datenmodell.typ")}
               gewaehlt={typfilter}
               setzen={setTypfilter}
               werte={[
-                { schluessel: "alle", text: "alle" },
+                { schluessel: "alle", text: t("datenmodell.alle") },
                 { schluessel: "prop", text: "PROP" },
                 { schluessel: "dok", text: "DOC" },
               ]}
             />
-            {/*
-              Der Schalter ist im Entwurf in der Logik vorhanden, aber an kein Bedienelement
-              gebunden. Ohne Auslöser wirkt er nie, also bekommt er einen.
-            */}
-            <Kippschalter an={nurBelegt} setzen={setNurBelegt} text="nur belegte" />
             <Suchfeld
               wert={suche}
               setzen={setSuche}
-              platzhalter="ID, Name oder Semantic ID suchen"
+              platzhalter={t("datenmodell.suchen")}
               breite={{ flex: 1, minWidth: 170, maxWidth: 280 }}
             />
             <div style={{ flex: 1 }} />
@@ -247,9 +252,9 @@ export function Datenmodell() {
                     borderBottom: "1px solid var(--glas-rand)",
                   }}
                 >
-                  {["ID", "Name", "Beschreibung", "Typ", "MLP", "Semantic ID", "Filter"].map((t) => (
+                  {["id", "name", "beschreibung", "typ", "mlp", "semantik", "filter"].map((sp) => (
                     <span
-                      key={t}
+                      key={sp}
                       className="mikro"
                       style={{
                         padding: "11px 14px",
@@ -257,39 +262,65 @@ export function Datenmodell() {
                         borderRight: "1px solid rgb(255 255 255 / 0.055)",
                       }}
                     >
-                      {t}
+                      {t(`datenmodell.spalte.${sp}`)}
                     </span>
                   ))}
                 </div>
 
-                {gefiltert.map((e) => {
+                {gefiltert.map((e, zeilennummer) => {
                   const ent = entwuerfe[e.propertyId] ?? {};
                   const kennung = ent.kennung ?? e.propertyId;
                   const umbenannt = ent.kennung !== undefined && ent.kennung !== e.propertyId;
+                  /*
+                   * Eine gerade erst angelegte Zeile kann nicht „umbenannt" sein. Die DTI hat
+                   * sie nie gesehen, es gibt also nichts, was danach nicht mehr gefunden
+                   * würde. Die Warnung an dieser Stelle erschreckt ohne Anlass, und eine
+                   * Warnung, die auch bei Harmlosem kommt, wird beim nächsten Mal überlesen.
+                   * Der Entwurf schließt neue Zeilen ausdrücklich aus (`:606`, `!r.neu`).
+                   */
+                  const istNeu = neue.some((n) => n.propertyId === e.propertyId);
                   const typ = ent.typ ?? (e.typ === "document" ? "document" : "property");
                   const mlp = ent.mlp ?? e.mlp;
                   const semantik = ent.semanticIds ?? e.semanticIds;
                   const filter = ent.filter ?? e.filter;
                   const kennungFehler =
                     kennung.length === 0
-                      ? "ID muss vergeben werden"
+                      ? t("datenmodell.idFehlt")
                       : kennung.length > 1000
-                        ? "Höchstens 1000 Zeichen"
+                        ? t("datenmodell.idZuLang")
                         : alle.some((x) => x.propertyId !== e.propertyId && (entwuerfe[x.propertyId]?.kennung ?? x.propertyId) === kennung)
-                          ? "ID bereits vergeben"
+                          ? t("datenmodell.idVergeben")
                           : null;
 
                   return (
                     <div
                       key={e.propertyId}
                       style={{
+                        position: "relative",
                         display: "grid",
                         gridTemplateColumns: RASTER,
                         alignItems: "stretch",
                         borderBottom: "1px solid rgb(255 255 255 / 0.05)",
-                        background: umbenannt ? "rgb(247 112 57 / 0.07)" : "transparent",
+                        background: umbenannt && !istNeu ? "rgb(247 112 57 / 0.07)" : "transparent",
                       }}
                     >
+                      {/*
+                        Die Einfügemarke an der oberen Zeilenfuge, nach dem Entwurf
+                        (`Datenmodell.dc.html:151`): unsichtbar, bis man sie überfährt. Der neue
+                        Datenpunkt hängt in der Liste hinten an; die Reihenfolge im Datenmodell
+                        ist keine fachliche Aussage, sie folgt der Reihenfolge der Anlage.
+                      */}
+                      <Einfuegemarke
+                        titel={t("datenmodell.hierEinfuegen")}
+                        onClick={() => {
+                          const name = naechsterName();
+                          setNeue([
+                            ...neue.map((n) => (n.stelle >= zeilennummer ? { ...n, stelle: n.stelle + 1 } : n)),
+                            { propertyId: name, stelle: zeilennummer },
+                          ]);
+                          setKennungEdit(name);
+                        }}
+                      />
                       {/* ID */}
                       <div style={{ padding: "11px 14px", display: "flex", flexDirection: "column", gap: 5, borderRight: "1px solid rgb(255 255 255 / 0.055)" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -355,13 +386,13 @@ export function Datenmodell() {
                             </span>
                           )}
                           <Kreuz
-                            titel="Zeile entfernen"
+                            titel={t("datenmodell.zeileEntfernen")}
                             style={{ padding: "2px 5px" }}
                             onClick={(el) => {
                               setFrage({
                                 anker: ankerVon(el, 320, 190),
-                                titel: "Datenpunkt entfernen",
-                                text: `${kennung} wird aus dem Datenmodell entfernt, mit allen Werten in den Assets.`,
+                                titel: t("datenmodell.entfernenTitel"),
+                                text: t("datenmodell.entfernenText", { kennung }),
                                 ja: () => {
                                   setWeg((w) => ({ ...w, [e.propertyId]: true }));
                                 },
@@ -370,7 +401,7 @@ export function Datenmodell() {
                           />
                         </div>
 
-                        {umbenannt && kennungFehler === null && (
+                        {umbenannt && !istNeu && kennungFehler === null && (
                           /*
                            * Es gibt keinen Änderungsverlauf. Diese Warnung ist die einzige
                            * Stelle, an der jemand erfährt, dass auf der DTI-Seite gleich
@@ -389,9 +420,7 @@ export function Datenmodell() {
                           >
                             <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--c-warn)", marginTop: 4, flex: "none" }} />
                             <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.4 }}>
-                              Umbenannt von {e.propertyId}. Die DTI hat ihre Zuordnungsregeln auf
-                              den alten Datenpunkt gebaut und findet die Eigenschaft nach dem
-                              Speichern nicht mehr.
+                              {t("datenmodell.umbenanntWarnung", { vorher: e.propertyId })}
                             </span>
                           </div>
                         )}
@@ -407,16 +436,16 @@ export function Datenmodell() {
                         setzen={(w) => {
                           aendere(e.propertyId, { name: w });
                         }}
-                        platzhalter="Name eintragen"
-                        gefuellt={(ent.name ?? e.name) !== ""}
+                        platzhalter={t("datenmodell.namePlatzhalter")}
+                        geaendert={ent.name !== undefined && ent.name !== e.name}
                       />
                       <Feld
                         wert={ent.beschreibung ?? e.beschreibung}
                         setzen={(w) => {
                           aendere(e.propertyId, { beschreibung: w });
                         }}
-                        platzhalter="Beschreibung eintragen"
-                        gefuellt={(ent.beschreibung ?? e.beschreibung) !== ""}
+                        platzhalter={t("datenmodell.beschreibungPlatzhalter")}
+                        geaendert={ent.beschreibung !== undefined && ent.beschreibung !== e.beschreibung}
                       />
 
                       {/* Typ */}
@@ -454,13 +483,13 @@ export function Datenmodell() {
                           onClick={() => {
                             aendere(e.propertyId, { mlp: !mlp });
                           }}
-                          title={mlp ? "MultiLanguageProperty, Werte je Sprache" : "Ein Wert, keiner Sprache zugeordnet"}
+                          title={t(mlp ? "datenmodell.mlpJa" : "datenmodell.mlpNein")}
                           style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 6px", border: 0, borderRadius: 4, background: "transparent", color: mlp ? "#fff" : "var(--c-schrift-still)" }}
                         >
                           <span aria-hidden style={{ position: "relative", width: 26, height: 15, borderRadius: 8, background: mlp ? "var(--c-akzent)" : "rgb(255 255 255 / 0.2)", transition: "background 180ms" }}>
                             <span style={{ position: "absolute", top: 2, left: mlp ? 13 : 2, width: 11, height: 11, borderRadius: "50%", background: "#fff", transition: "left 180ms cubic-bezier(.2,.7,.3,1)" }} />
                           </span>
-                          <span className="font-mono" style={{ fontSize: 11 }}>{mlp ? "ja" : "nein"}</span>
+                          <span className="font-mono" style={{ fontSize: 11 }}>{t(mlp ? "datenmodell.ja" : "datenmodell.nein")}</span>
                         </button>
                       </div>
 
@@ -485,12 +514,12 @@ export function Datenmodell() {
                 <div style={{ display: "flex", alignItems: "center", padding: "10px 14px" }}>
                   <Knopf
                     onClick={() => {
-                      const name = `NeuerDatenpunkt${String(alle.length + 1)}`;
-                      setNeue([...neue, { propertyId: name }]);
+                      const name = naechsterName();
+                      setNeue([...neue, { propertyId: name, stelle: alle.length }]);
                       setKennungEdit(name);
                     }}
                   >
-                    + Datenpunkt
+                    {t("datenmodell.datenpunktPlus")}
                   </Knopf>
                 </div>
               </div>
@@ -553,12 +582,19 @@ function Feld({
   wert,
   setzen,
   platzhalter,
-  gefuellt,
+  geaendert,
 }: {
   wert: string;
   setzen: (w: string) => void;
   platzhalter: string;
-  gefuellt: boolean;
+  /**
+   * Trägt das Feld eine **offene Änderung**?
+   *
+   * Bis zum 12.08.2026 war hier `gefuellt` gefragt, also ob überhaupt etwas drinsteht. Damit
+   * waren zwei ganze Spalten dauerhaft grün, und Grün heißt in dieser Anwendung überall
+   * sonst „noch nicht gespeichert". Eine Farbe, die immer leuchtet, sagt nichts mehr.
+   */
+  geaendert: boolean;
 }) {
   return (
     <div style={{ padding: "11px 14px", borderRight: "1px solid rgb(255 255 255 / 0.055)" }}>
@@ -575,12 +611,59 @@ function Feld({
           margin: "-4px -6px",
           borderRadius: 3,
           border: 0,
-          background: gefuellt ? "rgb(0 165 135 / 0.12)" : "transparent",
+          background: geaendert ? "rgb(0 165 135 / 0.12)" : "transparent",
+          boxShadow: geaendert ? "inset 2px 0 0 0 var(--c-akzent)" : "none",
           color: "#fff",
           fontSize: "var(--t-body)",
         }}
       />
     </div>
+  );
+}
+
+/**
+ * Die Einfügemarke an einer Zeilenfuge.
+ *
+ * Dieselbe wie im Raster: 20 x 20, unsichtbar bis zum Überfahren, dann grün. Der Entwurf
+ * benutzt sie an allen drei Stellen gleich (`Datenmodell.dc.html:151`).
+ */
+function Einfuegemarke({ titel, onClick }: { titel: string; onClick: () => void }) {
+  const [ueber, setUeber] = useState(false);
+  return (
+    <button
+      onClick={onClick}
+      onMouseEnter={() => {
+        setUeber(true);
+      }}
+      onMouseLeave={() => {
+        setUeber(false);
+      }}
+      title={titel}
+      aria-label={titel}
+      style={{
+        position: "absolute",
+        top: -10,
+        left: 6,
+        width: 20,
+        height: 20,
+        padding: 0,
+        boxSizing: "border-box",
+        borderRadius: 5,
+        display: "grid",
+        placeItems: "center",
+        fontSize: 13,
+        fontWeight: 600,
+        lineHeight: 1,
+        zIndex: 3,
+        cursor: "pointer",
+        transition: "background 120ms, color 120ms, border-color 120ms",
+        border: `1px solid ${ueber ? "rgb(255 255 255 / 0.45)" : "transparent"}`,
+        background: ueber ? "var(--c-akzent)" : "transparent",
+        color: ueber ? "#fff" : "transparent",
+      }}
+    >
+      +
+    </button>
   );
 }
 
@@ -656,6 +739,7 @@ function Filter({
   filter: Record<string, string[]>;
   setzen: (f: Record<string, string[]>) => void;
 }) {
+  const { t } = useTranslation();
   const [neuerSchluessel, setNeuerSchluessel] = useState<string | null>(null);
   const [neuerWert, setNeuerWert] = useState<{ schluessel: string; text: string } | null>(null);
 
@@ -667,7 +751,7 @@ function Filter({
             <span className="mikro" style={{ color: "var(--c-akzent-hell)" }}>{schluessel}</span>
             <Kreuz
               gross={false}
-              titel="Schlüssel entfernen"
+              titel={t("datenmodell.schluesselEntfernen")}
               onClick={() => {
                 const { [schluessel]: _weg, ...rest } = filter;
                 setzen(rest);
@@ -703,7 +787,7 @@ function Filter({
                 onBlur={() => {
                   setNeuerWert(null);
                 }}
-                placeholder="Wert, Enter"
+                placeholder={t("datenmodell.wertEnter")}
                 className="font-mono outline-none"
                 style={{ width: 96, padding: "3px 7px", borderRadius: 3, border: 0, background: "var(--c-filterwert)", boxShadow: "inset 0 0 0 1px rgb(226 183 228 / 0.7)", color: "#fff", fontSize: 11 }}
               />
@@ -715,7 +799,7 @@ function Filter({
                 className="mikro"
                 style={{ padding: "3px 7px", borderRadius: 3, border: "1px solid rgb(226 183 228 / 0.4)", background: "transparent", color: "rgb(226 183 228 / 0.8)" }}
               >
-                Wert
+                {t("datenmodell.wertHinzu")}
               </button>
             )}
           </div>
@@ -730,7 +814,7 @@ function Filter({
           className="mikro"
           style={{ alignSelf: "flex-start", padding: "4px 8px", borderRadius: 3, border: "1px solid rgb(0 165 135 / 0.5)", background: "transparent", color: "var(--c-akzent-hell)" }}
         >
-          Schlüssel
+          {t("datenmodell.schluesselHinzu")}
         </button>
       ) : (
         <input
@@ -748,7 +832,7 @@ function Filter({
           onBlur={() => {
             setNeuerSchluessel(null);
           }}
-          placeholder="Schlüssel, Enter"
+          placeholder={t("datenmodell.schluesselEnter")}
           className="font-mono outline-none"
           style={{ width: 126, padding: "4px 8px", borderRadius: 3, border: 0, background: "rgb(0 165 135 / 0.16)", boxShadow: "inset 0 0 0 1px rgb(0 165 135 / 0.7)", color: "#fff", fontSize: 11 }}
         />

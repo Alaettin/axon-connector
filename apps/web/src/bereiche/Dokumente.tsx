@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router";
 import { api, apiUpload, ApiError } from "@/api/client";
 import {
@@ -7,6 +8,7 @@ import {
   Glaskarte,
   Knopf,
   Kreuz,
+  Ladeanzeige,
   Leerzustand,
   Suchfeld,
   ankerVon,
@@ -30,12 +32,20 @@ import type { DateiEintrag } from "@/daten/typen";
  */
 
 export function Dokumente() {
+  const { t } = useTranslation();
   const { konnektor, neuLaden } = useOutletContext<BereichKontext>();
   const [dateien, setDateien] = useState<DateiEintrag[]>([]);
   const [gewaehlt, setGewaehlt] = useState<string | null>(null);
   const [suche, setSuche] = useState("");
   const [frage, setFrage] = useState<{ anker: { x: number; y: number }; datei: DateiEintrag } | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
+  /*
+   * `null` heißt „noch nicht gefragt". Ohne diesen dritten Zustand ist eine leere Liste vor
+   * der ersten Antwort von einem wirklich leeren Bestand nicht zu unterscheiden, und der
+   * Leerzustand behauptet dann etwas Falsches über etwas, das gleich dasteht.
+   */
+  const [geladen, setGeladen] = useState(false);
+  const [gross, setGross] = useState<DateiEintrag | null>(null);
   const feld = useRef<HTMLInputElement>(null);
 
   const laden = async () => {
@@ -45,7 +55,9 @@ export function Dokumente() {
       );
       setDateien(antwort.dateien);
     } catch (ursache) {
-      setFehler(ursache instanceof ApiError ? ursache.text : "Die Dateien ließen sich nicht laden.");
+      setFehler(ursache instanceof ApiError ? ursache.text : t("dokumente.fehlerLaden"));
+    } finally {
+      setGeladen(true);
     }
   };
 
@@ -62,7 +74,7 @@ export function Dokumente() {
       try {
         await apiUpload(`/api/konnektoren/${konnektor.id}/dateien`, form);
       } catch (ursache) {
-        setFehler(ursache instanceof ApiError ? ursache.text : "Hochladen ist gescheitert.");
+        setFehler(ursache instanceof ApiError ? ursache.text : t("dokumente.fehlerHochladen"));
       }
     }
     await laden();
@@ -86,10 +98,10 @@ export function Dokumente() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "22px 22px 14px", minHeight: 0, flex: 1 }}>
       <Bereichskopf
-        titel="Dokumente"
+        titel={t("dokumente.titel")}
         kennzahlen={[
-          { wert: String(dateien.length), label: "Dateien" },
-          { wert: String(zugeordnet), label: "zugeordnet", farbe: "var(--c-akzent)" },
+          { wert: String(dateien.length), label: t("dokumente.dateien") },
+          { wert: String(zugeordnet), label: t("dokumente.zugeordnet"), farbe: "var(--c-akzent)" },
         ]}
       />
 
@@ -97,18 +109,18 @@ export function Dokumente() {
         <span role="alert" style={{ color: "var(--c-fehler-text)", fontSize: "var(--t-ui)" }}>{fehler}</span>
       )}
 
-      {dateien.length === 0 ? (
+      {!geladen ? (
+        <Glaskarte style={{ flex: 1 }}>
+          <Ladeanzeige text={t("dokumente.laedt")} />
+        </Glaskarte>
+      ) : dateien.length === 0 ? (
         <Glaskarte style={{ flex: 1 }}>
           <Leerzustand
-            titel="Noch keine Dokumente"
-            text={
-              "Datenblätter, Zeichnungen, Vorschaubilder: alles, was die DTI als Dokument " +
-              "ausliefern soll. Nach dem Hochladen wird jede Datei im Raster einem Datenpunkt " +
-              "zugeordnet."
-            }
+            titel={t("dokumente.leerTitel")}
+            text={t("dokumente.leerText")}
             aktion={
               <Knopf art="haupt" onClick={() => feld.current?.click()}>
-                Dateien wählen
+                {t("dokumente.dateienWaehlen")}
               </Knopf>
             }
           />
@@ -126,7 +138,7 @@ export function Dokumente() {
         <div style={{ display: "grid", gridTemplateColumns: "320px minmax(560px,1fr)", gap: 14, flex: 1, minHeight: 0 }}>
           <Glaskarte style={{ display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0 }}>
             <div style={{ display: "flex", gap: 8, padding: "11px 12px", borderBottom: "1px solid var(--glas-rand)" }}>
-              <Suchfeld wert={suche} setzen={setSuche} platzhalter="Dateiname" breite={{ flex: 1 }} />
+              <Suchfeld wert={suche} setzen={setSuche} platzhalter={t("dokumente.suchen")} breite={{ flex: 1 }} />
               <label
                 style={{
                   display: "flex",
@@ -140,7 +152,7 @@ export function Dokumente() {
                   fontSize: "var(--t-ui)",
                 }}
               >
-                <span style={{ fontSize: 13, fontWeight: 600 }}>+</span> Datei
+                <span style={{ fontSize: 13, fontWeight: 600 }}>+</span> {t("dokumente.datei")}
                 <input
                   type="file"
                   multiple
@@ -180,7 +192,7 @@ export function Dokumente() {
                     {groesseLesbar(d.groesse)}
                   </span>
                   <Kreuz
-                    titel="Datei entfernen"
+                    titel={t("dokumente.entfernenTitel")}
                     onClick={(el) => {
                       setFrage({ anker: ankerVon(el, 320, 190), datei: d });
                     }}
@@ -192,7 +204,10 @@ export function Dokumente() {
 
           <Glaskarte style={{ minHeight: 0, overflow: "auto" }}>
             {aktiv === undefined ? (
-              <Leerzustand titel="Keine Datei gewählt" text="Wähle links eine Datei, um sie anzusehen." />
+              <Leerzustand
+                titel={t("dokumente.keineGewaehlt")}
+                text={t("dokumente.keineGewaehltText")}
+              />
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 20, padding: "20px 22px 24px" }}>
                 <div style={{ display: "flex", alignItems: "flex-start", flexWrap: "wrap", gap: 20 }}>
@@ -214,19 +229,66 @@ export function Dokumente() {
                       /*
                        * Der Entwurf zeigt hier immer nur die Schraffur, auch bei Bildern.
                        * Eine Vorschau, die nie etwas vorzeigt, ist keine.
+                       *
+                       * 300 x 220 reichen, um eine Datei wiederzuerkennen, nicht um zu
+                       * prüfen, ob das richtige Bild zugeordnet ist. Deshalb der Klick auf
+                       * die große Ansicht; die Lupe erscheint beim Überfahren, damit die
+                       * Vorschau selbst ruhig bleibt.
                        */
-                      <img
-                        src={`/api/konnektoren/${konnektor.id}/dateien/${aktiv.id}`}
-                        alt={aktiv.name}
-                        style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }}
+                      <Vorschau
+                        quelle={`/api/konnektoren/${konnektor.id}/dateien/${aktiv.id}`}
+                        name={aktiv.name}
+                        titel={t("dokumente.gross")}
+                        oeffnen={() => {
+                          setGross(aktiv);
+                        }}
                       />
                     )}
                   </div>
 
                   <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1, minWidth: 240 }}>
-                    <Angabe label="Dateiname" wert={aktiv.name} mono />
-                    <Angabe label={`MIME-Typ, aus der Endung ${endung}`} wert={aktiv.mimeType} mono />
-                    <Angabe label="Größe" wert={groesseLesbar(aktiv.groesse)} mono />
+                    <Angabe label={t("dokumente.dateiname")} wert={aktiv.name} mono />
+                    <Angabe label={t("dokumente.mimeTyp", { endung })} wert={aktiv.mimeType} mono />
+                    <Angabe label={t("dokumente.groesse")} wert={groesseLesbar(aktiv.groesse)} mono />
+
+                    {/*
+                      Herunterladen als Verweis und nicht als Knopf mit `fetch`: der Browser
+                      kennt seinen Downloadordner, und `download` nimmt den Dateinamen aus
+                      dem Bestand statt der Kennung aus der Adresse.
+                    */}
+                    <a
+                      href={`/api/konnektoren/${konnektor.id}/dateien/${aktiv.id}`}
+                      download={aktiv.name}
+                      style={{
+                        alignSelf: "flex-start",
+                        marginTop: 4,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        padding: "8px 13px",
+                        borderRadius: "var(--radius-knopf)",
+                        border: "1px solid var(--glas-rand)",
+                        background: "rgb(255 255 255 / 0.04)",
+                        color: "var(--c-schrift-still)",
+                        fontSize: "var(--t-ui)",
+                        textDecoration: "none",
+                      }}
+                    >
+                      <svg
+                        aria-hidden
+                        viewBox="0 0 14 14"
+                        width="13"
+                        height="13"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      >
+                        <path d="M7 1.6v7.2M4.2 6l2.8 2.8L9.8 6M1.8 11.2h10.4" />
+                      </svg>
+                      {t("dokumente.herunterladen")}
+                    </a>
                   </div>
                 </div>
 
@@ -236,11 +298,22 @@ export function Dokumente() {
         </div>
       )}
 
+      {gross !== null && (
+        <Grossansicht
+          quelle={`/api/konnektoren/${konnektor.id}/dateien/${gross.id}`}
+          name={gross.name}
+          schliessenTitel={t("dokumente.schliessen")}
+          schliessen={() => {
+            setGross(null);
+          }}
+        />
+      )}
+
       {frage !== null && (
         <Bestaetigung
           anker={frage.anker}
-          titel="Datei entfernen"
-          text={`${frage.datei.name} wird aus den Dokumenten entfernt, samt allen Zuordnungen in den Assets.`}
+          titel={t("dokumente.entfernenTitel")}
+          text={t("dokumente.entfernenText", { name: frage.datei.name })}
           ja={() => {
             void (async () => {
               await api(`/api/konnektoren/${konnektor.id}/dateien/${frage.datei.id}`, {
@@ -268,6 +341,194 @@ function Angabe({ label, wert, mono = false }: { label: string; wert: string; mo
       <span className={mono ? "font-mono" : undefined} style={{ fontSize: mono ? 14 : "var(--t-body)" }}>
         {wert}
       </span>
+    </div>
+  );
+}
+
+/**
+ * Die Bildvorschau: ruhig, bis die Maus darüber liegt, dann eine Lupe.
+ *
+ * Die Lupe erscheint erst beim Überfahren, weil sie sonst dauerhaft im Bild läge, und das
+ * Bild ist hier die Hauptsache. Ein Klick öffnet die große Ansicht.
+ */
+function Vorschau({
+  quelle,
+  name,
+  titel,
+  oeffnen,
+}: {
+  quelle: string;
+  name: string;
+  titel: string;
+  oeffnen: () => void;
+}) {
+  const [ueber, setUeber] = useState(false);
+  return (
+    <button
+      onClick={oeffnen}
+      onMouseEnter={() => {
+        setUeber(true);
+      }}
+      onMouseLeave={() => {
+        setUeber(false);
+      }}
+      title={titel}
+      aria-label={titel}
+      style={{
+        position: "relative",
+        display: "grid",
+        placeItems: "center",
+        width: "100%",
+        height: "100%",
+        padding: 0,
+        border: 0,
+        background: "transparent",
+        cursor: "zoom-in",
+      }}
+    >
+      <img src={quelle} alt={name} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />
+      <span
+        aria-hidden
+        style={{
+          position: "absolute",
+          inset: 0,
+          display: "grid",
+          placeItems: "center",
+          background: ueber ? "rgb(4 14 32 / 0.45)" : "transparent",
+          opacity: ueber ? 1 : 0,
+          transition: "opacity 130ms, background 130ms",
+        }}
+      >
+        <span
+          style={{
+            display: "grid",
+            placeItems: "center",
+            width: 40,
+            height: 40,
+            borderRadius: "50%",
+            background: "rgb(7 31 69 / 0.8)",
+            border: "1px solid rgb(255 255 255 / 0.35)",
+          }}
+        >
+          <svg
+            viewBox="0 0 18 18"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="#fff"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          >
+            <circle cx="7.6" cy="7.6" r="5.2" />
+            <path d="M11.4 11.4 15.6 15.6M5.4 7.6h4.4M7.6 5.4v4.4" />
+          </svg>
+        </span>
+      </span>
+    </button>
+  );
+}
+
+/**
+ * Die große Ansicht eines Bildes.
+ *
+ * Sie füllt das Fenster, statt in einem Kasten fester Größe zu sitzen: der Zweck ist, ein
+ * Detail zu erkennen, und dafür zählt jeder Pixel. Escape und ein Klick daneben schließen;
+ * ein Fenster, das nur ein Kreuz wieder loswird, hält die Tastatur auf.
+ */
+function Grossansicht({
+  quelle,
+  name,
+  schliessenTitel,
+  schliessen,
+}: {
+  quelle: string;
+  name: string;
+  schliessenTitel: string;
+  schliessen: () => void;
+}) {
+  const [ueber, setUeber] = useState(false);
+
+  useEffect(() => {
+    const beiTaste = (e: KeyboardEvent) => {
+      if (e.key === "Escape") schliessen();
+    };
+    window.addEventListener("keydown", beiTaste);
+    return () => {
+      window.removeEventListener("keydown", beiTaste);
+    };
+  }, [schliessen]);
+
+  return (
+    <div
+      onClick={schliessen}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 11,
+        background: "rgb(4 14 32 / 0.86)",
+        display: "grid",
+        placeItems: "center",
+        padding: 48,
+      }}
+    >
+      <img
+        onClick={(e) => {
+          e.stopPropagation();
+        }}
+        src={quelle}
+        alt={name}
+        style={{
+          maxWidth: "100%",
+          maxHeight: "100%",
+          objectFit: "contain",
+          borderRadius: 6,
+          boxShadow: "0 30px 90px rgb(2 10 26 / 0.7)",
+        }}
+      />
+      <span
+        className="font-mono"
+        style={{
+          position: "fixed",
+          left: 0,
+          right: 0,
+          bottom: 40,
+          textAlign: "center",
+          fontSize: "var(--t-mono)",
+          color: "rgb(255 255 255 / 0.7)",
+        }}
+      >
+        {name}
+      </span>
+      <button
+        onClick={schliessen}
+        onMouseEnter={() => {
+          setUeber(true);
+        }}
+        onMouseLeave={() => {
+          setUeber(false);
+        }}
+        title={schliessenTitel}
+        aria-label={schliessenTitel}
+        style={{
+          position: "fixed",
+          top: 22,
+          right: 26,
+          width: 34,
+          height: 34,
+          display: "grid",
+          placeItems: "center",
+          borderRadius: 6,
+          border: `1px solid ${ueber ? "rgb(255 255 255 / 0.45)" : "rgb(255 255 255 / 0.2)"}`,
+          background: ueber ? "rgb(255 255 255 / 0.12)" : "transparent",
+          color: ueber ? "#fff" : "rgb(255 255 255 / 0.6)",
+          fontSize: 17,
+          lineHeight: 1,
+          cursor: "pointer",
+          transition: "background 130ms, color 130ms, border-color 130ms",
+        }}
+      >
+        ×
+      </button>
     </div>
   );
 }

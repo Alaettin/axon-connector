@@ -267,3 +267,24 @@
     transition-duration: 0.001ms !important;
   }
 }
+
+/*
+  Die Drehung des Ladehinweises. Eine einzige Bewegung im ganzen Bestand; der Block weiter
+  oben schaltet sie bei `prefers-reduced-motion` mit ab.
+*/
+@keyframes axon-dreh {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Der unbestimmte Ladebalken auf der Fusszeile: er laeuft durch, weil niemand weiss, wie
+   lange die Anfrage dauert. Ein Balken, der eine Prozentzahl vortaeuscht, waere gelogen. */
+@keyframes axon-balken {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(390%);
+  }
+}

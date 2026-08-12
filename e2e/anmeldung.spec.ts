@@ -58,10 +58,11 @@ test("ein falsches Passwort nennt den Grund, das richtige fuehrt hinein", async 
   /*
    * Abmelden raeumt sie weg: der naechste Aufruf landet wieder auf der Maske.
    *
-   * Die Konnektorliste traegt den Abmeldeknopf direkt im Kopf; das Profilmenue mit dem
-   * Avatar gibt es erst im Rahmen eines geoeffneten Konnektors. Zweimal zu klicken, wie es
-   * dort noetig waere, meldet hier ab und greift danach ins Leere.
+   * Es liegt seit dem 12.08.2026 im Profilmenue am Avatar, in **beiden** Kopfzeilen gleich.
+   * Vorher trug die Konnektorliste einen sichtbaren Knopf und der Avatar daneben tat nichts.
    */
+  await page.locator("header button").last().click();
+  await expect(page.getByText("Angemeldet als")).toBeVisible();
   await page.getByRole("button", { name: "Abmelden" }).click();
   await page.waitForURL("**/anmeldung", { timeout: 15_000 });
   await page.goto("/konnektoren");

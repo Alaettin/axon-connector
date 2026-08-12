@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useAnsicht } from "@/store/ansicht";
 
 /**
@@ -13,6 +14,7 @@ import { useAnsicht } from "@/store/ansicht";
  * es nicht ausprobieren muss.
  */
 export function Sprachknopf() {
+  const { t } = useTranslation();
   const { sprache, setzeSprache } = useAnsicht();
   const [ueber, setUeber] = useState(false);
   const ziel = sprache === "de" ? "en" : "de";
@@ -28,8 +30,8 @@ export function Sprachknopf() {
       onMouseLeave={() => {
         setUeber(false);
       }}
-      title={ziel === "en" ? "Switch to English" : "Auf Deutsch umstellen"}
-      aria-label={ziel === "en" ? "Switch to English" : "Auf Deutsch umstellen"}
+      title={t(ziel === "en" ? "sprache.nachEn" : "sprache.nachDe")}
+      aria-label={t(ziel === "en" ? "sprache.nachEn" : "sprache.nachDe")}
       style={{
         display: "flex",
         alignItems: "center",

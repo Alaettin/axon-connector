@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
 import { api, ApiError } from "@/api/client";
 import {
@@ -7,16 +8,17 @@ import {
   Glaskarte,
   Knopf,
   KopierKnopf,
+  Ladeanzeige,
   Leerzustand,
   Suchfeld,
   ankerVon,
 } from "@/bausteine/Bausteine";
 import { Fussleiste } from "@/components/Fussleiste";
 import { Marke } from "@/components/Marke";
+import { Profilmenue } from "@/components/Profilmenue";
 import { Sprachknopf } from "@/components/Sprachknopf";
 import { groesseLesbar } from "@/lib/utils";
 import { useAnsicht } from "@/store/ansicht";
-import { useAuth } from "@/store/auth";
 
 interface Konnektor {
   readonly id: string;
@@ -53,7 +55,7 @@ interface Kontingente {
  * jetzt der Weg hinein.
  */
 export function KonnektorenRoute() {
-  const { benutzer, abmelden } = useAuth();
+  const { t } = useTranslation();
   const sprache = useAnsicht((z) => z.sprache);
   const navigate = useNavigate();
   const [liste, setListe] = useState<Konnektor[]>([]);
@@ -82,7 +84,7 @@ export function KonnektorenRoute() {
       setListe(antwort.konnektoren);
       setKontingente(antwort.kontingente);
     } catch (ursache) {
-      setFehler(ursache instanceof ApiError ? ursache.text : "Die Liste ließ sich nicht laden.");
+      setFehler(ursache instanceof ApiError ? ursache.text : t("liste.listeFehler"));
     } finally {
       setLaedtErstmals(false);
     }
@@ -114,7 +116,7 @@ export function KonnektorenRoute() {
       // wäre ein Schritt, den niemand braucht.
       void navigate(`/k/${neu.id}/assets`);
     } catch (ursache) {
-      setFehler(ursache instanceof ApiError ? ursache.text : "Anlegen ist gescheitert.");
+      setFehler(ursache instanceof ApiError ? ursache.text : t("fehler.anlegen"));
     }
   }
 
@@ -125,7 +127,7 @@ export function KonnektorenRoute() {
       await api(`/api/konnektoren/${k.id}`, { method: "DELETE" });
       await neuLaden(true);
     } catch (ursache) {
-      setFehler(ursache instanceof ApiError ? ursache.text : "Löschen ist gescheitert.");
+      setFehler(ursache instanceof ApiError ? ursache.text : t("fehler.loeschen"));
     }
   }
 
@@ -151,26 +153,14 @@ export function KonnektorenRoute() {
         }}
       >
         <Marke />
+        {/*
+          Dieselbe Kopfzeile wie im Rahmen eines Konnektors: Sprache, dann der Avatar mit dem
+          Abmelden darin. Ein sichtbarer Abmeldeknopf **neben** einem Avatar ohne Funktion war
+          die einzige Stelle, an der sich die beiden Kopfzeilen verschieden bedienen ließen.
+        */}
         <div className="ml-auto flex items-center gap-4">
           <Sprachknopf />
-          <Knopf art="still" onClick={() => void abmelden()} style={{ padding: "6px 12px" }}>
-            Abmelden
-          </Knopf>
-          <span
-            title={benutzer?.name}
-            className="flex items-center justify-center"
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: "50%",
-              border: "1px solid var(--glas-rand)",
-              fontSize: "11px",
-              letterSpacing: ".06em",
-              flex: "none",
-            }}
-          >
-            {(benutzer?.name ?? "?").slice(0, 2).toUpperCase()}
-          </span>
+          <Profilmenue />
         </div>
       </header>
 
@@ -206,19 +196,21 @@ export function KonnektorenRoute() {
           }}
         >
           <Bereichskopf
-            titel="Konnektoren"
+            titel={t("liste.titel")}
             kennzahlen={
               kontingente === null
                 ? []
                 : [
                     {
                       wert: `${String(kontingente.konnektoren.belegt)} / ${String(kontingente.konnektoren.grenze)}`,
-                      label: "Konnektoren",
+                      label: t("liste.konnektoren"),
                       farbe: voll ? "var(--c-warn)" : undefined,
                     },
                     {
                       wert: groesseLesbar(kontingente.ablageBytes.belegt),
-                      label: `von ${groesseLesbar(kontingente.ablageBytes.grenze)} Ablage`,
+                      label: t("liste.ablage", {
+                        grenze: groesseLesbar(kontingente.ablageBytes.grenze),
+                      }),
                     },
                   ]
             }
@@ -245,7 +237,7 @@ export function KonnektorenRoute() {
               <Suchfeld
                 wert={suche}
                 setzen={setSuche}
-                platzhalter="Konnektor suchen"
+                platzhalter={t("liste.suchen")}
                 breite={{ width: 260, flex: "none" }}
               />
               <div style={{ flex: 1 }} />
@@ -254,7 +246,7 @@ export function KonnektorenRoute() {
                 onChange={(e) => {
                   setName(e.target.value);
                 }}
-                placeholder="name-des-konnektors"
+                placeholder={t("liste.namePlatzhalter")}
                 className="font-mono outline-none"
                 style={{
                   width: 240,
@@ -268,35 +260,26 @@ export function KonnektorenRoute() {
               />
               <Knopf
                 art="haupt"
+                typ="submit"
                 disabled={name.trim() === "" || voll}
-                titel={
-                  voll
-                    ? "Das Kontingent ist ausgeschöpft. Erst einen Konnektor entfernen."
-                    : undefined
-                }
+                titel={voll ? t("liste.voll") : undefined}
                 style={{ padding: "7px 14px" }}
               >
-                Anlegen
+                {t("allgemein.anlegen")}
               </Knopf>
             </form>
 
             {laedtErstmals ? (
-              <p style={{ padding: "18px 14px", color: "var(--c-schrift-stiller)" }}>
-                Konnektoren werden geladen.
-              </p>
+              <Ladeanzeige text={t("liste.laedt")} />
             ) : liste.length === 0 ? (
               <Leerzustand
-                titel="Noch kein Konnektor"
-                text={
-                  "Ein Konnektor bündelt ein Datenmodell, seine Assets und die Dokumente dazu " +
-                  "unter einer Adresse. Der erste entsteht über das Feld oben rechts; danach " +
-                  "führt der Weg über Einstellungen und eine Excel-Datei oder direkt ins Raster."
-                }
+                titel={t("liste.leerTitel")}
+                text={t("liste.leerText")}
               />
             ) : gefiltert.length === 0 ? (
               <Leerzustand
-                titel="Kein Treffer"
-                text={`Kein Konnektor trägt „${suche}" im Namen. Die Suche greift nur auf den Namen, nicht auf den Inhalt.`}
+                titel={t("liste.keinTreffer")}
+                text={t("liste.keinTrefferText")}
               />
             ) : (
               gefiltert.map((k) => (
@@ -317,12 +300,8 @@ export function KonnektorenRoute() {
       {frage !== null && (
         <Bestaetigung
           anker={frage.anker}
-          titel={`„${frage.k.name}" entfernen`}
-          text={
-            "Datenmodell, Assets, Werte und alle Dokumente dieses Konnektors werden gelöscht. " +
-            "Die Adresse antwortet danach mit 401, auch wenn sie in einer DTI-Instanz noch " +
-            "eingetragen ist. Das lässt sich nicht rückgängig machen."
-          }
+          titel={t("liste.entfernenTitel", { name: frage.k.name })}
+          text={t("liste.entfernenText")}
           ja={() => void entfernen(frage.k)}
           abbrechen={() => {
             setFrage(null);
@@ -352,6 +331,7 @@ function Zeile({
   oeffnen: () => void;
   fragen: (el: HTMLElement) => void;
 }) {
+  const { t } = useTranslation();
   const [ueber, setUeber] = useState(false);
 
   return (
@@ -403,7 +383,7 @@ function Zeile({
         }}
         style={{ display: "flex", alignItems: "center", gap: 8, flex: "none" }}
       >
-        <KopierKnopf text={k.basisAdresse} titel="Adresse kopieren" />
+        <KopierKnopf text={k.basisAdresse} titel={t("liste.adresseKopieren")} />
         <button
           onClick={(e) => {
             fragen(e.currentTarget);
@@ -418,7 +398,7 @@ function Zeile({
             cursor: "pointer",
           }}
         >
-          Entfernen
+          {t("allgemein.entfernen")}
         </button>
       </span>
     </div>

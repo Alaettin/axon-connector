@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
 import { ApiError } from "@/api/client";
 import { Fussleiste } from "@/components/Fussleiste";
@@ -12,18 +13,19 @@ import { useAuth } from "@/store/auth";
  * Nutzer raten, ob er selbst abgebrochen hat oder ob der Dienst falsch eingerichtet ist,
  * und das sind zwei sehr verschiedene naechste Schritte.
  */
-const RUECKWEG_GRUENDE: Readonly<Record<string, string>> = {
-  abgelehnt: "Die Anmeldung wurde in AXON Studio abgebrochen.",
-  hub: "AXON Studio hat die Anmeldung abgelehnt.",
-  unvollstaendig: "Der Rückweg von AXON Studio war unvollständig.",
-  abgelaufen: "Der Anmeldeversuch ist abgelaufen. Bitte noch einmal.",
-  state: "Der Rückweg gehört nicht zu diesem Anmeldeversuch.",
-  token: "Das Token von AXON Studio ließ sich nicht prüfen.",
-  "kein-hub": "Dieser Dienst meldet mit einem Passwort an.",
-  unbekannt: "Die Anmeldung ist gescheitert. Einzelheiten stehen im Protokoll des Dienstes.",
-};
+const RUECKWEG_GRUENDE = [
+  "abgelehnt",
+  "hub",
+  "unvollstaendig",
+  "abgelaufen",
+  "state",
+  "token",
+  "kein-hub",
+  "unbekannt",
+] as const;
 
 export function AnmeldungRoute() {
+  const { t } = useTranslation();
   const { modus, benutzer, geprueft, anmelden, pruefe } = useAuth();
   const navigate = useNavigate();
   const [suche] = useSearchParams();
@@ -59,7 +61,7 @@ export function AnmeldungRoute() {
       await anmelden(name, passwort);
       void navigate("/konnektoren", { replace: true });
     } catch (ursache) {
-      setFehler(ursache instanceof ApiError ? ursache.text : "Die Anmeldung ist gescheitert.");
+      setFehler(ursache instanceof ApiError ? ursache.text : t("anmeldung.gescheitert"));
     } finally {
       setLaeuft(false);
     }
@@ -96,8 +98,7 @@ export function AnmeldungRoute() {
                   className="mb-5"
                   style={{ color: "var(--c-schrift-still)", lineHeight: 1.5, textWrap: "pretty" }}
                 >
-                  Die Anmeldung läuft über AXON Studio. Du wirst dorthin geleitet und kommst
-                  danach zurück.
+{t("anmeldung.hubSatz")}
                 </p>
                 <a
                   href="/api/auth/anmelden"
@@ -114,22 +115,22 @@ export function AnmeldungRoute() {
                     letterSpacing: "var(--tr-ui)",
                   }}
                 >
-                  {laeuft ? "Weiterleitung läuft" : "Mit AXON Studio anmelden"}
+                  {t(laeuft ? "anmeldung.hubLaeuft" : "anmeldung.hubKnopf")}
                 </a>
               </>
             ) : (
               <form onSubmit={abschicken} className="flex flex-col gap-4">
                 <p style={{ color: "var(--c-schrift-still)", lineHeight: 1.5 }}>
-                  AXON Studio ist nicht eingerichtet. Melde dich mit dem lokalen Zugang an.
+                  {t("anmeldung.passwortSatz")}
                 </p>
                 <Feld
-                  beschriftung="Benutzername"
+                  beschriftung={t("anmeldung.benutzername")}
                   wert={name}
                   setzen={setName}
                   autoComplete="username"
                 />
                 <Feld
-                  beschriftung="Passwort"
+                  beschriftung={t("anmeldung.passwort")}
                   wert={passwort}
                   setzen={setPasswort}
                   typ="password"
@@ -147,7 +148,7 @@ export function AnmeldungRoute() {
                     fontSize: "var(--t-ui)",
                   }}
                 >
-                  {laeuft ? "Anmeldung läuft" : "Anmelden"}
+                  {t(laeuft ? "anmeldung.laeuft" : "anmeldung.anmelden")}
                 </button>
               </form>
             )}
@@ -159,15 +160,16 @@ export function AnmeldungRoute() {
                 style={{ color: "var(--c-fehler-text)", fontSize: "var(--t-ui)", lineHeight: 1.45 }}
               >
                 {fehler ??
-                  RUECKWEG_GRUENDE[rueckwegGrund as string] ??
-                  "Die Anmeldung ist gescheitert."}
+                  (RUECKWEG_GRUENDE.includes(rueckwegGrund as (typeof RUECKWEG_GRUENDE)[number])
+                    ? t(`anmeldung.grund.${rueckwegGrund ?? ""}`)
+                    : t("anmeldung.gescheitert"))}
               </p>
             )}
 
             <div className="my-5" style={{ height: 1, background: "var(--glas-rand)" }} />
 
             <div className="flex items-center justify-between">
-              <span className="mikro">Fassung {__APP_VERSION__}</span>
+              <span className="mikro">{t("anmeldung.fassung", { fassung: __APP_VERSION__ })}</span>
             </div>
           </div>
         </div>
@@ -185,7 +187,7 @@ export function AnmeldungRoute() {
                 background: modus === null ? "var(--c-warn)" : "var(--c-akzent)",
               }}
             />
-            {modus === null ? "Schnittstelle antwortet nicht" : "Schnittstelle erreichbar"}
+            {t(modus === null ? "anmeldung.unerreichbar" : "anmeldung.erreichbar")}
           </span>
         }
       />

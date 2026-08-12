@@ -41,6 +41,14 @@ export default defineConfig({
     baseURL: "http://localhost:3210",
     viewport: { width: 1600, height: 1000 },
     trace: "off",
+    /*
+     * **Die Sprache wird festgenagelt.** Seit dem 12.08.2026 richtet sich die Oberflaeche
+     * nach `navigator.language`, und Chromium meldet ohne diese Zeile `en-US`: die ganze
+     * Abnahme liefe auf Englisch und jeder Selektor auf deutschen Text ginge ins Leere, ohne
+     * dass am Programm etwas falsch waere. Die englische Fassung prueft `sprache.spec.ts`
+     * eigens, dort wird umgeschaltet statt vorausgesetzt.
+     */
+    locale: "de-DE",
   },
   projects: [
     {

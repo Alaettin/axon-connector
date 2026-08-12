@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Outlet, useParams } from "react-router";
 import { api, ApiError } from "@/api/client";
 import { Rahmen } from "@/layout/Rahmen";
@@ -12,10 +13,17 @@ import type { BereichKontext } from "@/daten/kontext";
  * bauen. Und der Bestand ist der Teil, den alle Bereiche teilen.
  */
 export function KonnektorRahmen() {
+  const { t } = useTranslation();
   const { konnektorId } = useParams();
   const [konnektor, setKonnektor] = useState<Konnektor | null>(null);
   const [bestand, setBestand] = useState<Bestand | null>(null);
   const [laedt, setLaedt] = useState(true);
+  /*
+   * Läuft gerade eine Anfrage, die den Bestand verändert? Das ist etwas anderes als `laedt`:
+   * `laedt` bedeutet „die Seite hat noch nichts zu zeigen", `laeuft` bedeutet „es steht schon
+   * etwas da, aber es arbeitet". Ersteres verlangt einen Ladehinweis, letzteres einen Balken.
+   */
+  const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
   const [assetauswahl, setAssetauswahl] = useState<string[] | null>(null);
 
@@ -30,6 +38,8 @@ export function KonnektorRahmen() {
     async (still = false) => {
       if (konnektorId === undefined) return;
       if (!still) setLaedt(true);
+      // Auch das Nachladen zählt: für den Nutzer ist „Asset anlegen" ein Vorgang, nicht zwei.
+      setLaeuft(true);
       try {
         const k = await api<Konnektor>(`/api/konnektoren/${konnektorId}`);
         setKonnektor(k);
@@ -40,9 +50,10 @@ export function KonnektorRahmen() {
         setBestand(await api<Bestand>(`/api/konnektoren/${konnektorId}/bestand${suffix}`));
         setFehler(null);
       } catch (ursache) {
-        setFehler(ursache instanceof ApiError ? ursache.text : "Der Bestand ließ sich nicht laden.");
+        setFehler(ursache instanceof ApiError ? ursache.text : t("fehler.bestand"));
       } finally {
         setLaedt(false);
+        setLaeuft(false);
       }
     },
     [konnektorId, assetauswahl],
@@ -55,6 +66,7 @@ export function KonnektorRahmen() {
   const senden = useCallback(
     async (aenderungen: Aenderung[]) => {
       if (konnektorId === undefined) return;
+      setLaeuft(true);
       try {
         await api(`/api/konnektoren/${konnektorId}/aenderungen`, {
           method: "POST",
@@ -63,9 +75,11 @@ export function KonnektorRahmen() {
       } catch (ursache) {
         // Der Server wendet alles oder nichts an. Der Fehler geht deshalb unverändert an
         // den Bereich zurück, der seine Entwürfe stehen lässt.
-        throw new Error(ursache instanceof ApiError ? ursache.text : "Speichern ist gescheitert.", {
+        throw new Error(ursache instanceof ApiError ? ursache.text : t("fehler.speichern"), {
           cause: ursache,
         });
+      } finally {
+        setLaeuft(false);
       }
     },
     [konnektorId],
@@ -89,7 +103,7 @@ export function KonnektorRahmen() {
   };
 
   return (
-    <Rahmen>
+    <Rahmen laeuft={laeuft}>
       {fehler !== null ? (
         <div role="alert" style={{ padding: 22, color: "var(--c-fehler-text)" }}>
           {fehler}

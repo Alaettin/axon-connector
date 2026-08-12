@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useNavigate, useOutletContext } from "react-router";
 import { api, apiUpload, ApiError } from "@/api/client";
 import {
@@ -12,6 +13,7 @@ import {
   ankerVon,
 } from "@/bausteine/Bausteine";
 import { groesseLesbar } from "@/lib/utils";
+import { useAnsicht } from "@/store/ansicht";
 import type { BereichKontext } from "@/daten/kontext";
 import type { Beanstandung, Einstellungen as Schalter, ExcelVorschau } from "@/daten/typen";
 
@@ -24,9 +26,11 @@ import type { Beanstandung, Einstellungen as Schalter, ExcelVorschau } from "@/d
  * gegenüber dem Vorgänger.
  */
 export function Einstellungen() {
+  const { t } = useTranslation();
   const { konnektor, bestand, neuLaden } = useOutletContext<BereichKontext>();
   const navigate = useNavigate();
 
+  const sprache = useAnsicht((z) => z.sprache);
   const [schalter, setSchalter] = useState<Schalter | null>(null);
   const [schluesselSichtbar, setSchluesselSichtbar] = useState(false);
   const [frage, setFrage] = useState<{ anker: { x: number; y: number } } | null>(null);
@@ -44,7 +48,7 @@ export function Einstellungen() {
       try {
         setSchalter(await api<Schalter>(`/api/konnektoren/${konnektor.id}/einstellungen`));
       } catch (ursache) {
-        setFehler(ursache instanceof ApiError ? ursache.text : "Die Einstellungen fehlen.");
+        setFehler(ursache instanceof ApiError ? ursache.text : t("einstellungen.fehlerSchalter"));
       }
     })();
   }, [konnektor.id]);
@@ -59,7 +63,7 @@ export function Einstellungen() {
         }),
       );
     } catch (ursache) {
-      setFehler(ursache instanceof ApiError ? ursache.text : "Speichern ist gescheitert.");
+      setFehler(ursache instanceof ApiError ? ursache.text : t("fehler.speichern"));
     }
   }
 
@@ -75,7 +79,7 @@ export function Einstellungen() {
       );
       setVorschau({ datei, ergebnis });
     } catch (ursache) {
-      setFehler(ursache instanceof ApiError ? ursache.text : "Die Datei ließ sich nicht lesen.");
+      setFehler(ursache instanceof ApiError ? ursache.text : t("einstellungen.fehlerLesen"));
     }
   }
 
@@ -88,10 +92,10 @@ export function Einstellungen() {
     try {
       await apiUpload(`/api/konnektoren/${konnektor.id}/excel`, form);
       setVorschau(null);
-      setMeldung("Die Tabelle ist übernommen.");
+      setMeldung(t("einstellungen.tabelleUebernommen"));
       await neuLaden(true);
     } catch (ursache) {
-      setFehler(ursache instanceof ApiError ? ursache.text : "Die Übernahme ist gescheitert.");
+      setFehler(ursache instanceof ApiError ? ursache.text : t("einstellungen.fehlerUebernahme"));
     } finally {
       setLaeuft(false);
     }
@@ -101,17 +105,16 @@ export function Einstellungen() {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "22px 22px 14px", overflow: "auto", flex: 1 }}>
-      <Bereichskopf titel="Einstellungen" />
+      <Bereichskopf titel={t("einstellungen.titel")} />
 
       {fehler !== null && <span role="alert" style={{ color: "var(--c-fehler-text)" }}>{fehler}</span>}
       {meldung !== null && <span style={{ color: "var(--c-akzent-hell)" }}>{meldung}</span>}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 820, paddingBottom: 8 }}>
-        <Karte titel="Basis-Adresse und Zugang">
+        <Karte titel={t("einstellungen.zugangTitel")}>
           <div style={{ padding: "16px 20px 18px", display: "flex", flexDirection: "column", gap: 12 }}>
             <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.5, color: "var(--c-schrift-still)", textWrap: "pretty" }}>
-              Diese Adresse wird in der DTI-Instanz eingetragen. Sie enthält den Schlüssel und
-              ist damit zugleich der Zugang: wer sie weitergibt, gibt den Zugriff mit.
+              {t("einstellungen.zugangSatz")}
             </span>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <span
@@ -141,9 +144,9 @@ export function Einstellungen() {
                   setSchluesselSichtbar(!schluesselSichtbar);
                 }}
               >
-                {schluesselSichtbar ? "Verbergen" : "Anzeigen"}
+                {t(schluesselSichtbar ? "einstellungen.verbergen" : "einstellungen.anzeigen")}
               </Knopf>
-              <KopierKnopf text={konnektor.basisAdresse} titel="Adresse kopieren" />
+              <KopierKnopf text={konnektor.basisAdresse} titel={t("einstellungen.adresseKopieren")} />
             </div>
             <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
               <button
@@ -162,15 +165,15 @@ export function Einstellungen() {
                   fontSize: "var(--t-ui)",
                 }}
               >
-                Neuen Schlüssel erzeugen
+                {t("einstellungen.neuerSchluessel")}
               </button>
               <span className="font-mono" style={{ fontSize: 11, opacity: 0.64 }}>
-                zuletzt geändert am{" "}
-                {new Date(konnektor.geaendertAm).toLocaleDateString("de-DE", {
-                  day: "numeric",
-                  month: "long",
-                  year: "numeric",
-                })}
+                {t("einstellungen.geaendertAm", {
+              datum: new Date(konnektor.geaendertAm).toLocaleDateString(
+                sprache === "en" ? "en-GB" : "de-DE",
+                { day: "numeric", month: "long", year: "numeric" },
+              ),
+            })}
               </span>
             </div>
           </div>
@@ -183,41 +186,41 @@ export function Einstellungen() {
 
         {schalter !== null && (
           <Karte
-            titel="Verhalten der Schnittstelle"
-            satz="Jeder Schalter ändert, was die DTI zurückbekommt. Die Vorgaben sind so gesetzt, dass ein neuer Konnektor ohne Zutun funktioniert."
+            titel={t("einstellungen.verhaltenTitel")}
+            satz={t("einstellungen.verhaltenSatz")}
           >
             <div style={{ padding: "16px 20px 18px", display: "flex", flexDirection: "column", gap: 16 }}>
               <Zeile
-                titel="Format von PropertyType"
-                folge="Die OpenAPI führt Zeichenketten, der Guide und der bestehende Excel Connector senden Zahlen. Die Zahl ist die Vorgabe, weil sie bei der DTI nachweislich angenommen wird."
+                titel={t("einstellungen.propertyTypeTitel")}
+                folge={t("einstellungen.propertyTypeFolge")}
               >
                 <Segmentgruppe
                   gewaehlt={schalter.propertyTypeFormat}
                   setzen={(w) => void setzeSchalter({ propertyTypeFormat: w })}
                   werte={[
-                    { schluessel: "zahl" as const, text: "0 und 1" },
-                    { schluessel: "zeichenkette" as const, text: "Property, Document" },
+                    { schluessel: "zahl" as const, text: t("einstellungen.propertyTypeZahl") },
+                    { schluessel: "zeichenkette" as const, text: t("einstellungen.propertyTypeText") },
                   ]}
                 />
               </Zeile>
 
               <Zeile
-                titel="Verhalten, wenn keine Sprache passt"
-                folge="Auslassen heißt: die Eigenschaft fehlt in der Antwort. Der Rückfall auf Englisch zeigt im Viewer eine Sprache, die niemand angefragt hat."
+                titel={t("einstellungen.sprachTitel")}
+                folge={t("einstellungen.sprachFolge")}
               >
                 <Segmentgruppe
                   gewaehlt={schalter.sprachRueckfall}
                   setzen={(w) => void setzeSchalter({ sprachRueckfall: w })}
                   werte={[
-                    { schluessel: "auslassen" as const, text: "auslassen" },
-                    { schluessel: "en" as const, text: "auf en zurückfallen" },
+                    { schluessel: "auslassen" as const, text: t("einstellungen.sprachAuslassen") },
+                    { schluessel: "en" as const, text: t("einstellungen.sprachEn") },
                   ]}
                 />
               </Zeile>
 
               <Zeile
-                titel="GET /product/ids bereitstellen"
-                folge="Der Endpunkt ist laut Spec freiwillig. Abgeschaltet gibt er 404 und die vollständige Liste der Assets bleibt unter Verschluss."
+                titel={t("einstellungen.idsTitel")}
+                folge={t("einstellungen.idsFolge")}
               >
                 <Kippschalter
                   an={schalter.idsBereitstellen}
@@ -227,8 +230,8 @@ export function Einstellungen() {
               </Zeile>
 
               <Zeile
-                titel="Felder in den Antworten"
-                folge="mimeType und filename sind laut Spec freiwillig. Wer sie abschaltet, spart Bytes und nimmt der Gegenseite die Information, wie die Datei heißt."
+                titel={t("einstellungen.felderTitel")}
+                folge={t("einstellungen.felderFolge")}
               >
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   {(
@@ -253,13 +256,13 @@ export function Einstellungen() {
         )}
 
         <Karte
-          titel="Excel"
-          satz="Das Blattformat des Excel Connectors, unverändert: Zeile 1 die Asset-IDs ab Spalte C, darunter der Hierarchieblock, dann die Datenpunkte."
+          titel={t("einstellungen.excelTitel")}
+          satz={t("einstellungen.excelSatz")}
         >
           <div style={{ padding: "16px 20px 18px", display: "flex", flexDirection: "column", gap: 14 }}>
             <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
               <Knopf art="haupt" onClick={() => excelFeld.current?.click()}>
-                Excel einlesen
+                {t("einstellungen.excelEinlesen")}
               </Knopf>
               <Knopf
                 onClick={() => {
@@ -267,7 +270,7 @@ export function Einstellungen() {
                 }}
                 style={{ color: "#fff" }}
               >
-                Excel-Export
+                {t("einstellungen.excelExport")}
               </Knopf>
               <input
                 ref={excelFeld}
@@ -286,21 +289,21 @@ export function Einstellungen() {
               <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 14, borderRadius: "var(--radius-feld)", border: "1px solid var(--glas-rand)", background: "rgb(255 255 255 / 0.03)" }}>
                 <span className="mikro">Was gelesen wurde, Blatt „{vorschau.ergebnis.ueberblick.blatt}"</span>
                 <div style={{ display: "flex", gap: 22, flexWrap: "wrap" }}>
-                  <Zahl wert={vorschau.ergebnis.ueberblick.ebenen} text="Hierarchieebenen" />
-                  <Zahl wert={vorschau.ergebnis.ueberblick.assets} text="Assets" />
-                  <Zahl wert={vorschau.ergebnis.ueberblick.eigenschaften} text="Eigenschaften" />
-                  <Zahl wert={vorschau.ergebnis.ueberblick.werte} text="Werte" />
+                  <Zahl wert={vorschau.ergebnis.ueberblick.ebenen} text={t("einstellungen.ebenen")} />
+                  <Zahl wert={vorschau.ergebnis.ueberblick.assets} text={t("einstellungen.assets")} />
+                  <Zahl wert={vorschau.ergebnis.ueberblick.eigenschaften} text={t("einstellungen.eigenschaften")} />
+                  <Zahl wert={vorschau.ergebnis.ueberblick.werte} text={t("einstellungen.werte")} />
                   <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                     <span className="font-mono" style={{ fontSize: 18 }}>
                       {vorschau.ergebnis.ueberblick.sprachen.map((s) => s.toUpperCase()).join(" ") || "—"}
                     </span>
-                    <span className="mikro">Sprachen</span>
+                    <span className="mikro">{t("einstellungen.sprachen")}</span>
                   </div>
                 </div>
 
                 {vorschau.ergebnis.beanstandungen.length > 0 && (
                   <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    <span className="mikro">Beanstandungen</span>
+                    <span className="mikro">{t("einstellungen.beanstandungen")}</span>
                     {vorschau.ergebnis.beanstandungen.map((b, i) => (
                       <Beanstandungszeile key={i} b={b} />
                     ))}
@@ -313,7 +316,7 @@ export function Einstellungen() {
                     disabled={blockierend.length > 0 || laeuft}
                     onClick={() => void excelUebernehmen()}
                   >
-                    {laeuft ? "wird übernommen" : "Übernehmen"}
+                    {t(laeuft ? "einstellungen.uebernimmt" : "allgemein.uebernehmen")}
                   </Knopf>
                   <Knopf
                     onClick={() => {
@@ -321,12 +324,12 @@ export function Einstellungen() {
                     }}
                     style={{ color: "#fff" }}
                   >
-                    Verwerfen
+                    {t("allgemein.verwerfen")}
                   </Knopf>
                   <span style={{ fontSize: "var(--t-ui)", color: "var(--c-warn-text)" }}>
                     {blockierend.length > 0
-                      ? "Solange Fehler stehen, wird nichts übernommen."
-                      : "Ersetzt den bisherigen Bestand dieses Konnektors."}
+                      ? t("einstellungen.fehlerBlockieren")
+                      : t("einstellungen.ersetztBestand")}
                   </span>
                 </div>
               </div>
@@ -335,8 +338,8 @@ export function Einstellungen() {
         </Karte>
 
         <Karte
-          titel="Paket"
-          satz="Sichert den Stand des Konnektors als ZIP: Daten, Dokumente und Einstellungen. Es gibt keine automatische Sicherung, das hier ist der Ersatz."
+          titel={t("einstellungen.paketTitel")}
+          satz={t("einstellungen.paketSatz")}
         >
           <div style={{ padding: "16px 20px 18px", display: "flex", flexDirection: "column", gap: 14 }}>
             <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
@@ -346,7 +349,7 @@ export function Einstellungen() {
                   window.location.assign(`/api/konnektoren/${konnektor.id}/paket`);
                 }}
               >
-                Exportieren
+                {t("einstellungen.exportieren")}
               </Knopf>
               <span className="font-mono" style={{ fontSize: 11, opacity: 0.68 }}>
                 {konnektor.name}-{new Date().toISOString().slice(0, 10)}.zip
@@ -377,7 +380,7 @@ export function Einstellungen() {
             >
               <span style={{ display: "flex", flexDirection: "column", gap: 3, flex: 1, minWidth: 0 }}>
                 <span style={{ fontSize: "var(--t-body)", color: paketDatei === null ? "rgb(255 255 255 / 0.72)" : "#fff" }}>
-                  {paketDatei?.name ?? "ZIP-Datei wählen oder hierher ziehen"}
+                  {paketDatei?.name ?? t("einstellungen.zipWaehlen")}
                 </span>
                 {paketDatei !== null && (
                   <span style={{ fontSize: "var(--t-ui)", opacity: 0.64 }}>
@@ -411,12 +414,12 @@ export function Einstellungen() {
                         setPaketDatei(null);
                         void navigate(`/k/${bericht.konnektorId}/assets`);
                       } catch (ursache) {
-                        setFehler(ursache instanceof ApiError ? ursache.text : "Der Import ist gescheitert.");
+                        setFehler(ursache instanceof ApiError ? ursache.text : t("einstellungen.fehlerImport"));
                       }
                     })();
                   }}
                 >
-                  Als neuen Konnektor einlesen
+                  {t("einstellungen.alsNeuenEinlesen")}
                 </Knopf>
                 <Knopf
                   onClick={() => {
@@ -424,11 +427,11 @@ export function Einstellungen() {
                   }}
                   style={{ color: "#fff" }}
                 >
-                  Verwerfen
+                  {t("allgemein.verwerfen")}
                 </Knopf>
                 <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--t-ui)", color: "var(--c-warn-text)" }}>
                   <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--c-warn)" }} />
-                  Es entsteht ein neuer Konnektor, der bestehende bleibt unberührt.
+                  {t("einstellungen.neuerKonnektorHinweis")}
                 </span>
               </div>
             )}
@@ -442,13 +445,12 @@ export function Einstellungen() {
           loswerden wollte, musste erst wieder hinaus.
         */}
         <Karte
-          titel="Konnektor entfernen"
-          satz="Der letzte Schritt, und der einzige ohne Rückweg."
+          titel={t("einstellungen.entfernenTitel")}
+          satz={t("einstellungen.entfernenSatz")}
         >
           <div style={{ padding: "16px 20px 18px", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
             <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.5, color: "var(--c-schrift-still)", flex: 1, minWidth: 280, textWrap: "pretty" }}>
-              Datenmodell, Assets, Werte und alle hochgeladenen Dokumente werden gelöscht. Vorher
-              lohnt ein Paket: es sichert genau diesen Stand.
+              {t("einstellungen.entfernenErklaerung")}
             </span>
             <button
               onClick={(e) => {
@@ -465,7 +467,7 @@ export function Einstellungen() {
                 flex: "none",
               }}
             >
-              Konnektor entfernen
+              {t("einstellungen.entfernenKnopf")}
             </button>
           </div>
         </Karte>
@@ -477,13 +479,9 @@ export function Einstellungen() {
           breite={380}
           dunkeln
           art="gefahr"
-          knopf="Endgültig entfernen"
-          titel={`„${konnektor.name}" entfernen`}
-          text={
-            "Datenmodell, Assets, Werte und alle Dokumente werden gelöscht. Die Basis-Adresse " +
-            "antwortet danach mit 401, auch wenn sie in einer DTI-Instanz noch eingetragen ist. " +
-            "Das lässt sich nicht rückgängig machen."
-          }
+          knopf={t("einstellungen.entfernenEndgueltig")}
+          titel={t("einstellungen.entfernenFrageTitel", { name: konnektor.name })}
+          text={t("einstellungen.entfernenFrageText")}
           ja={() => {
             void (async () => {
               try {
@@ -492,7 +490,7 @@ export function Einstellungen() {
               } catch (ursache) {
                 setLoeschFrage(null);
                 setFehler(
-                  ursache instanceof ApiError ? ursache.text : "Löschen ist gescheitert.",
+                  ursache instanceof ApiError ? ursache.text : t("fehler.loeschen"),
                 );
               }
             })();
@@ -509,9 +507,9 @@ export function Einstellungen() {
           breite={360}
           dunkeln
           art="warn"
-          knopf="Erzeugen"
-          titel="Neuen Schlüssel erzeugen"
-          text="Der bisherige Schlüssel wird sofort ungültig. Die DTI kann die Schnittstelle erst wieder abfragen, wenn sie den neuen Schlüssel hat."
+          knopf={t("einstellungen.erzeugen")}
+          titel={t("einstellungen.schluesselFrageTitel")}
+          text={t("einstellungen.schluesselFrageText")}
           ja={() => {
             void (async () => {
               await api(`/api/konnektoren/${konnektor.id}/schluessel`, { method: "POST" });
@@ -575,6 +573,7 @@ function Kundenanleitung({
   adresse: string;
   eigenschaften: number | null;
 }) {
+  const { t } = useTranslation();
   /*
    * `curl -i` statt `curl`: `/health` antwortet ohne Rumpf, ein blankes `curl` zeigt also
    * gar nichts, und "nichts" ist auf einer fremden Kommandozeile nicht von "hängt" zu
@@ -585,43 +584,33 @@ function Kundenanleitung({
 
   return (
     <Karte
-      titel="Was der Kunde eintragen muss"
-      satz="Zum Weitergeben. Alle Werte stehen schon eingesetzt, nichts ist ein Platzhalter."
+      titel={t("einstellungen.anleitungTitel")}
+      satz={t("einstellungen.anleitungSatz")}
     >
       <div style={{ padding: "16px 20px 18px", display: "flex", flexDirection: "column", gap: 16 }}>
-        <Schritt nummer={1} titel="Die Basis-Adresse in der DTI-Instanz eintragen">
+        <Schritt nummer={1} titel={t("einstellungen.anleitung1Titel")}>
           <p style={{ margin: 0 }}>
-            In der DTI wird ein Connector vom Typ „Custom" angelegt und dort genau diese
-            Adresse als Basis eingetragen. Ein Benutzername oder ein Passwort wird nicht
-            gebraucht: der Schlüssel steckt in der Adresse und ist zugleich der Zugang. Wer
-            die Adresse weitergibt, gibt den Zugriff mit.
+            {t("einstellungen.anleitung1Text")}
           </p>
           <Befehl text={adresse} />
         </Schritt>
 
-        <Schritt nummer={2} titel="Vom eigenen Rechner aus prüfen, bevor etwas weitergeht">
+        <Schritt nummer={2} titel={t("einstellungen.anleitung2Titel")}>
           <p style={{ margin: 0 }}>
-            Beide Befehle laufen in jeder Kommandozeile. Der erste muss{" "}
-            <code className="font-mono">HTTP/1.1 200</code> zeigen und sonst nichts, der zweite
-            das Datenmodell dieses Konnektors mit{" "}
-            {eigenschaften === null ? "den geführten Eigenschaften" : (
-              <>
-                <b>{eigenschaften}</b> {eigenschaften === 1 ? "Eigenschaft" : "Eigenschaften"}
-              </>
-            )}
-            .
+            {t("einstellungen.anleitung2Text", {
+              anzahl:
+                eigenschaften === null
+                  ? t("einstellungen.anleitung2Unbekannt")
+                  : t("einstellungen.anleitung2Zahl", { count: eigenschaften }),
+            })}
           </p>
           <Befehl text={gesundheit} />
           <Befehl text={modell} />
         </Schritt>
 
-        <Schritt nummer={3} titel="Wenn nichts ankommt">
+        <Schritt nummer={3} titel={t("einstellungen.anleitung3Titel")}>
           <p style={{ margin: 0 }}>
-            Im Bereich Monitoring erscheint <b>jeder</b> Abruf von außen, samt Status und
-            Grund, auch die abgewiesenen. Steht dort nach einem Versuch nichts, hat die
-            Anfrage diesen Dienst nie erreicht: dann liegt es an der Adresse, am Netz oder an
-            einem Rand davor, nicht am Konnektor. Steht dort ein Abruf mit einem Fehlercode,
-            nennt die Spalte Grund den Auslöser.
+            {t("einstellungen.anleitung3Text")}
           </p>
         </Schritt>
       </div>
@@ -679,6 +668,7 @@ function Schritt({
 
 /** Eine Zeile zum Kopieren. Umbruch an jeder Stelle, denn die Adresse ist lang. */
 function Befehl({ text }: { text: string }) {
+  const { t } = useTranslation();
   return (
     <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
       <span
@@ -697,7 +687,7 @@ function Befehl({ text }: { text: string }) {
       >
         {text}
       </span>
-      <KopierKnopf text={text} titel="Befehl kopieren" />
+      <KopierKnopf text={text} titel={t("einstellungen.befehlKopieren")} />
     </div>
   );
 }
