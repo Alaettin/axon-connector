@@ -1,19 +1,23 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useOutletContext } from "react-router";
 import {
   Aenderungszaehler,
+  AnkerPopover,
+  Bereichskopf,
   Bestaetigung,
   Glaskarte,
   Kippschalter,
   Knopf,
+  Kreuz,
   Leerzustand,
   Segmentgruppe,
   Suchfeld,
   Werkzeugleiste,
-  Bereichskopf,
+  ankerVon,
 } from "@/bausteine/Bausteine";
+import { api } from "@/api/client";
 import type { BereichKontext } from "@/daten/kontext";
-import type { Aenderung, BestandWert } from "@/daten/typen";
+import type { Aenderung, BestandWert, DateiEintrag } from "@/daten/typen";
 
 /**
  * Das Raster: Zeilen sind Eigenschaften, Spalten sind Assets.
@@ -53,6 +57,30 @@ export function AssetsUndWerte() {
 
   const [bearbeitung, setBearbeitung] = useState<string | null>(null);
   const [entwurf, setEntwurf] = useState<Record<string, string>>({});
+  /**
+   * Die Hierarchiezellen, Schlüssel `itemId|stufe`.
+   *
+   * Ein eigener Entwurf und nicht derselbe wie für die Werte: beim Speichern entsteht daraus
+   * je Asset **eine** Änderung mit dem ganzen Pfad, nicht eine je Zelle. Der Dienst kennt nur
+   * den vollständigen Pfad, und zwei Änderungen an demselben Pfad in einer Liste würden
+   * einander überschreiben.
+   */
+  const [hEntwurf, setHEntwurf] = useState<Record<string, string>>({});
+  /** Umbenannte Item-IDs, Schlüssel ist die bisherige Kennung. */
+  const [assetEntwurf, setAssetEntwurf] = useState<Record<string, string>>({});
+  /** Umbenannte Ebenenbezeichnungen, Schlüssel ist die Stufe. */
+  const [ebeneEntwurf, setEbeneEntwurf] = useState<Record<number, string>>({});
+  /** Zugeordnete Dateien, Schlüssel wie bei den Werten. `null` heißt: Zuordnung entfernen. */
+  const [dokEntwurf, setDokEntwurf] = useState<Record<string, string | null>>({});
+  const [dateien, setDateien] = useState<DateiEintrag[]>([]);
+  const [dokWahl, setDokWahl] = useState<{
+    schluessel: string;
+    anker: { x: number; y: number };
+    name: string;
+  } | null>(null);
+  const [dokSuche, setDokSuche] = useState("");
+  const [neuesAsset, setNeuesAsset] = useState<{ stelle: number; name: string } | null>(null);
+  const [neueEbene, setNeueEbene] = useState<{ level: number; name: string } | null>(null);
   const [frage, setFrage] = useState<{
     anker: { x: number; y: number };
     titel: string;
@@ -67,6 +95,27 @@ export function AssetsUndWerte() {
   const kopfspalte = useRef<HTMLDivElement | null>(null);
   const fokus = useRef<string | null>(null);
   const [sichtfenster, setSichtfenster] = useState({ top: 0, left: 0, h: 600, w: 900 });
+
+  /*
+   * Die Dateien des Konnektors, einmal geladen. Sie werden nur für die Dokumentwahl
+   * gebraucht; sie erst beim Öffnen des Popovers zu holen hieße, dass die Liste einen
+   * Augenblick leer aussieht, und eine leere Liste ist von „keine Dateien vorhanden" nicht zu
+   * unterscheiden.
+   */
+  useEffect(() => {
+    if (konnektor.id === "") return;
+    void (async () => {
+      try {
+        const antwort = await api<{ dateien: DateiEintrag[] }>(
+          `/api/konnektoren/${konnektor.id}/dateien`,
+        );
+        setDateien(antwort.dateien);
+      } catch {
+        // Ohne Dateiliste bleibt die Dokumentwahl leer und sagt das auch. Kein Grund, den
+        // ganzen Bildschirm mit einer Fehlermeldung zu belegen.
+      }
+    })();
+  }, [konnektor.id]);
 
   const sprachen = bestand?.sprachen ?? [];
   const breite = sprache === "alle" && sprachen.length > 1 ? SPALTE_BREIT : SPALTE;
@@ -160,6 +209,52 @@ export function AssetsUndWerte() {
     setEntwurf((e) => ({ ...e, [schluessel]: wert }));
   }
 
+  /**
+   * Änderungen, die **sofort** hinausgehen statt in den Entwurf.
+   *
+   * Ebenen einfügen und entfernen sowie ein neues Asset ändern die Achsen des Rasters. Läge
+   * das im Entwurf, zeigte das Raster eine Struktur, die es serverseitig noch nicht gibt, und
+   * jede weitere Zelländerung stünde an der falschen Stelle. Deshalb: eine Rückfrage davor,
+   * und dann sofort.
+   */
+  async function sofort(liste: Aenderung[]) {
+    setFehler(null);
+    setSpeichert(true);
+    try {
+      await senden(liste);
+      await neuLaden();
+    } catch (ursache) {
+      setFehler(ursache instanceof Error ? ursache.message : "Die Änderung ist gescheitert.");
+    } finally {
+      setSpeichert(false);
+    }
+  }
+
+  /** Der Pfad eines Assets, mit den offenen Änderungen darin. */
+  const pfadMitEntwurf = useCallback(
+    (itemId: string): string[] => {
+      const stufen = bestand?.ebenen.length ?? 0;
+      const roh = bestand?.items.find((x) => x.itemId === itemId)?.hierarchiePfad ?? [];
+      const pfad = Array.from({ length: stufen }, (_, n) => roh[n] ?? "");
+      for (let n = 0; n < stufen; n += 1) {
+        const offen = hEntwurf[`${itemId}|${String(n)}`];
+        if (offen !== undefined) pfad[n] = offen;
+      }
+      // Ein leerer Nachlauf ist kein Pfad, sondern Rauschen. Der Dienst würde ihn annehmen,
+      // aber `GET /product/{itemId}/hierarchy` zeigte danach leere Stufen am Ende.
+      while (pfad.length > 0 && pfad[pfad.length - 1] === "") pfad.pop();
+      return pfad;
+    },
+    [bestand, hEntwurf],
+  );
+
+  const offeneAenderungen =
+    Object.keys(entwurf).length +
+    Object.keys(dokEntwurf).length +
+    Object.keys(assetEntwurf).length +
+    Object.keys(ebeneEntwurf).length +
+    new Set(Object.keys(hEntwurf).map((k) => k.split("|")[0])).size;
+
   async function speichern() {
     setFehler(null);
     setSpeichert(true);
@@ -168,8 +263,51 @@ export function AssetsUndWerte() {
         const [propertyId, itemId, s] = schluessel.split("|") as [string, string, string];
         return { art: "wert", itemId, propertyId, sprache: s, wert };
       });
+
+      for (const [schluessel, dateiId] of Object.entries(dokEntwurf)) {
+        const [propertyId, itemId, s] = schluessel.split("|") as [string, string, string];
+        liste.push(
+          dateiId === null
+            ? { art: "wert", itemId, propertyId, sprache: s, wert: "", dateiId: null }
+            : {
+                art: "wert",
+                itemId,
+                propertyId,
+                sprache: s,
+                dateiId,
+                // Den bisherigen Abholweg beibehalten, wenn es einen gibt: er ist eine
+                // Entscheidung des Nutzers und nicht Beiwerk der Datei.
+                weg:
+                  (werteNach.get(schluessel)?.weg as "wert" | "referenz" | "ticket" | undefined) ??
+                  "wert",
+              },
+        );
+      }
+
+      for (const [stufe, name] of Object.entries(ebeneEntwurf)) {
+        liste.push({ art: "ebene-um", level: Number(stufe), name });
+      }
+
+      for (const [vorher, nachher] of Object.entries(assetEntwurf)) {
+        if (vorher !== nachher) liste.push({ art: "item-um", vorher, nachher });
+      }
+
+      // Je Asset **eine** Änderung mit dem vollständigen Pfad, nicht eine je Zelle.
+      for (const itemId of new Set(Object.keys(hEntwurf).map((k) => k.split("|")[0] as string))) {
+        liste.push({ art: "item-hierarchie", itemId, hierarchiePfad: pfadMitEntwurf(itemId) });
+      }
+
       await senden(liste);
       setEntwurf({});
+      setHEntwurf({});
+      setEbeneEntwurf({});
+      setDokEntwurf({});
+      // Die Auswahl trägt die alten Kennungen; sonst zeigt das Raster nach dem Umbenennen
+      // leere Spalten, weil es Assets sucht, die es nicht mehr gibt.
+      setAuswahl((v) =>
+        v === null ? null : v.map((x) => (assetEntwurf[x] !== undefined ? assetEntwurf[x] : x)),
+      );
+      setAssetEntwurf({});
       setBearbeitung(null);
       await neuLaden();
     } catch (ursache) {
@@ -274,7 +412,7 @@ export function AssetsUndWerte() {
             </Knopf>
             <div style={{ flex: 1 }} />
             <Aenderungszaehler
-              anzahl={Object.keys(entwurf).length}
+              anzahl={offeneAenderungen}
               speichern={() => void speichern()}
               laeuft={speichert}
             />
@@ -346,18 +484,54 @@ export function AssetsUndWerte() {
                       boxSizing: "border-box",
                     }}
                   >
-                    <span
-                      className="font-mono"
-                      style={{
-                        fontSize: "var(--t-mono)",
-                        color: "#fff",
-                        whiteSpace: "nowrap",
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                      }}
-                    >
-                      {a}
-                    </span>
+                    {/*
+                      Die Item-ID ist bearbeitbar, daneben das Kreuz zum Entfernen, dazwischen
+                      der Punkt für eine offene Änderung. Genau so zeichnet der Entwurf den
+                      Spaltenkopf (`Assets und Werte.dc.html:183-193`).
+
+                      **Umbenennen ist der gefährlichste Handgriff des Bildschirms**, deshalb
+                      geht er in den Entwurf und nicht sofort hinaus: die DTI findet das Asset
+                      danach unter der alten Kennung nicht mehr.
+                    */}
+                    <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
+                      <AssetName
+                        id={assetEntwurf[a] ?? a}
+                        geaendert={assetEntwurf[a] !== undefined}
+                        setzen={(w) => {
+                          setAssetEntwurf((v) => ({ ...v, [a]: w }));
+                        }}
+                      />
+                      {assetEntwurf[a] !== undefined && (
+                        <span
+                          aria-hidden
+                          title="ungespeicherte Änderung"
+                          style={{
+                            width: 6,
+                            height: 6,
+                            flex: "none",
+                            borderRadius: "50%",
+                            background: "var(--c-akzent)",
+                          }}
+                        />
+                      )}
+                      <Kreuz
+                        titel={`Asset „${a}" entfernen`}
+                        onClick={(el) => {
+                          setFrage({
+                            anker: ankerVon(el, 340, 220),
+                            titel: `Asset „${a}" entfernen`,
+                            text:
+                              "Das Asset und alle seine Werte werden gelöscht, auch die " +
+                              "Zuordnungen zu Dokumenten. Das wirkt sofort, nicht erst beim " +
+                              "Speichern, und lässt sich nicht rückgängig machen.",
+                            ja: () => {
+                              setAuswahl((v) => (v ?? spalten).filter((x) => x !== a));
+                              void sofort([{ art: "item-weg", itemId: a }]);
+                            },
+                          });
+                        }}
+                      />
+                    </div>
                     {sprache === "alle" && sprachen.length > 1 && (
                       <div style={{ display: "flex", height: 17, margin: "auto -12px 0" }}>
                         {sprachen.map((s, n) => (
@@ -379,6 +553,21 @@ export function AssetsUndWerte() {
                       </div>
                     )}
                   </div>
+                ))}
+
+                {/*
+                  Einfügemarken an den Spaltenfugen, nach `:202-204`. Eine mehr als Spalten:
+                  die letzte hängt hinten an, sonst ließe sich nichts ans Ende setzen.
+                */}
+                {Array.from({ length: spalten.length + 1 }, (_, k) => (
+                  <Einfuegemarke
+                    key={`asset-${String(k)}`}
+                    titel="Asset hier einfügen"
+                    style={{ top: 9, left: Math.max(0, k * breite - 10) }}
+                    onClick={() => {
+                      setNeuesAsset({ stelle: k, name: "" });
+                    }}
+                  />
                 ))}
               </div>
             </div>
@@ -443,28 +632,86 @@ export function AssetsUndWerte() {
                       >
                         {istEbene ? `LVL ${String(j + 1)}` : e?.typ === "document" ? "DOC" : "PROP"}
                       </span>
-                      <span
-                        className="font-mono"
-                        style={{
-                          flex: 1,
-                          fontSize: "var(--t-mono)",
-                          whiteSpace: "nowrap",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          color: istEbene || (e?.belegt ?? 0) > 0 ? "#fff" : "rgb(255 255 255 / 0.5)",
-                        }}
-                        title={istEbene ? ebene?.name : e?.propertyId}
-                      >
-                        {istEbene ? ebene?.name : e?.propertyId}
-                      </span>
+                      {istEbene && ebene !== undefined ? (
+                        /*
+                         * Die Bezeichnung der Ebene ist bearbeitbar, wie im Entwurf
+                         * (`Assets und Werte.dc.html:216-221`, `title="Bezeichnung ändern"`).
+                         * Sie steht in `GET /product/hierarchy/levels` und ist damit ein
+                         * Feld wie jedes andere, kein Beschriftungstext.
+                         */
+                        <EbenenName
+                          name={ebeneEntwurf[ebene.level] ?? ebene.name}
+                          geaendert={ebeneEntwurf[ebene.level] !== undefined}
+                          setzen={(w) => {
+                            setEbeneEntwurf((v) => ({ ...v, [ebene.level]: w }));
+                          }}
+                        />
+                      ) : (
+                        <span
+                          className="font-mono"
+                          style={{
+                            flex: 1,
+                            fontSize: "var(--t-mono)",
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            color: (e?.belegt ?? 0) > 0 ? "#fff" : "rgb(255 255 255 / 0.5)",
+                          }}
+                          title={e?.propertyId}
+                        >
+                          {e?.propertyId}
+                        </span>
+                      )}
                       {e?.mlp === true && (
                         <span className="font-mono" style={{ fontSize: 10, opacity: 0.64 }}>
                           {sprachen.map((s) => s.toUpperCase()).join(" ")}
                         </span>
                       )}
+                      {/*
+                        Das Löschkreuz gibt es nur an Ebenen und nur, solange mehr als eine
+                        übrig ist (`loeschbar` im Entwurf, `:926`). Ohne eine einzige Ebene
+                        ließe sich der Bestand nicht mehr als Excel-Blatt schreiben.
+                      */}
+                      {istEbene && ebene !== undefined && ebenenZeilen.length > 1 && (
+                        <Kreuz
+                          titel={`Ebene „${ebene.name}" entfernen`}
+                          onClick={(el) => {
+                            setFrage({
+                              anker: ankerVon(el, 340, 220),
+                              titel: `Ebene „${ebene.name}" entfernen`,
+                              text:
+                                "Die Stufe fällt aus dem Pfad jedes Assets heraus, die darunter " +
+                                "rücken auf. Das wirkt sofort, nicht erst beim Speichern, und " +
+                                "lässt sich nicht rückgängig machen.",
+                              ja: () => {
+                                void sofort([{ art: "ebene-weg", level: ebene.level }]);
+                              },
+                            });
+                          }}
+                        />
+                      )}
                     </div>
                   );
                 })}
+
+                {/*
+                  Einfügemarken an den Zeilenfugen, nach `:228-230`: unsichtbar, bis man sie
+                  überfährt. Sie liegen **im** mitscrollenden Streifen, damit sie an der Fuge
+                  bleiben. Eingefügt wird immer **unter** der Fuge, ganz oben geht nicht: eine
+                  Ebene über der obersten wäre ein neues Wurzelsegment für den gesamten
+                  Bestand, und das ist keine Nebenbei-Entscheidung.
+                */}
+                {hierarchieAn &&
+                  ebenenZeilen.map((ebene, n) => (
+                    <Einfuegemarke
+                      key={`ebene-${String(ebene.level)}`}
+                      titel="Hierarchieebene hier einfügen"
+                      style={{ left: 12, top: (n + 1) * ZEILENHOEHE - 9 }}
+                      onClick={() => {
+                        setNeueEbene({ level: ebene.level + 1, name: "" });
+                      }}
+                    />
+                  ))}
               </div>
             </div>
 
@@ -516,20 +763,43 @@ export function AssetsUndWerte() {
                       {spalten.slice(vonSpalte, bisSpalte).map((a, i) => {
                         const links = (vonSpalte + i) * breite;
                         if (istEbene) {
-                          const pfad = bestand?.items.find((x) => x.itemId === a)?.hierarchiePfad ?? [];
+                          /*
+                           * Auch die Hierarchiezellen sind bearbeitbar. Der Entwurf setzt sie
+                           * genau wie die Datenpunktzellen; unterschiedlich ist nur der
+                           * Hintergrund. Bis zum 12.08.2026 nahmen sie hier einen eigenen
+                           * Zweig, der gar kein Eingabefeld erzeugte.
+                           *
+                           * Die Stelle im Pfad kommt aus `level - 1`, nicht aus der
+                           * Zeilennummer: die stimmen heute überein, aber ein Filter über den
+                           * Zeilen würde das stillschweigend zerreißen.
+                           */
+                          const stufe = (ebenenZeilen[j]?.level ?? j + 1) - 1;
+                          const hSchluessel = `${a}|${String(stufe)}`;
+                          const roh =
+                            bestand?.items.find((x) => x.itemId === a)?.hierarchiePfad ?? [];
                           return (
                             <Zelle key={a} links={links} breite={breite}>
-                              <span
-                                className="font-mono"
-                                style={{
-                                  fontSize: "var(--t-mono)",
-                                  whiteSpace: "nowrap",
-                                  overflow: "hidden",
-                                  textOverflow: "ellipsis",
+                              <Teilfeld
+                                erster
+                                schluessel={hSchluessel}
+                                wert={undefined}
+                                grundwert={roh[stufe] ?? ""}
+                                rueckfallWert={() => ""}
+                                sprache=""
+                                istDokument={false}
+                                entwurf={hEntwurf[hSchluessel]}
+                                inBearbeitung={bearbeitung === hSchluessel}
+                                starte={() => {
+                                  setBearbeitung(hSchluessel);
                                 }}
-                              >
-                                {pfad[j] ?? ""}
-                              </span>
+                                beende={() => {
+                                  setBearbeitung(null);
+                                }}
+                                setzen={(w) => {
+                                  setHEntwurf((v) => ({ ...v, [hSchluessel]: w }));
+                                }}
+                                fokusWaechter={fokus}
+                              />
                             </Zelle>
                           );
                         }
@@ -555,6 +825,16 @@ export function AssetsUndWerte() {
                                 }
                                 sprache={s}
                                 istDokument={e.typ === "document"}
+                                dokEntwurf={dokEntwurf[schluesselVon(e.propertyId, a, s)]}
+                                dateiNameVon={(id) => dateien.find((d) => d.id === id)?.name ?? ""}
+                                dokWaehlen={(el) => {
+                                  setDokSuche("");
+                                  setDokWahl({
+                                    schluessel: schluesselVon(e.propertyId, a, s),
+                                    anker: ankerVon(el, 360, 340),
+                                    name: e.propertyId,
+                                  });
+                                }}
                                 entwurf={entwurf[schluesselVon(e.propertyId, a, s)]}
                                 inBearbeitung={bearbeitung === schluesselVon(e.propertyId, a, s)}
                                 starte={() => {
@@ -594,6 +874,91 @@ export function AssetsUndWerte() {
         />
       )}
 
+      {dokWahl !== null && (
+        <Dokumentwahl
+          anker={dokWahl.anker}
+          name={dokWahl.name}
+          dateien={dateien}
+          suche={dokSuche}
+          setSuche={setDokSuche}
+          gewaehlt={
+            dokEntwurf[dokWahl.schluessel] !== undefined
+              ? dokEntwurf[dokWahl.schluessel]
+              : (werteNach.get(dokWahl.schluessel)?.dateiId ?? null)
+          }
+          waehlen={(id) => {
+            setDokEntwurf((v) => ({ ...v, [dokWahl.schluessel]: id }));
+            setDokWahl(null);
+          }}
+          schliessen={() => {
+            setDokWahl(null);
+          }}
+        />
+      )}
+
+      {neuesAsset !== null && (
+        <Kennungsdialog
+          titel="Asset einfügen"
+          satz={
+            "Die Kennung steht später in jeder Antwort der Schnittstelle und ist der Schlüssel, " +
+            "über den die DTI das Asset wiederfindet. Erlaubt sind Buchstaben, Ziffern, " +
+            "Bindestrich und Unterstrich."
+          }
+          platzhalter="ASSET-0001"
+          wert={neuesAsset.name}
+          setzen={(w) => {
+            setNeuesAsset({ ...neuesAsset, name: w });
+          }}
+          abbrechen={() => {
+            setNeuesAsset(null);
+          }}
+          bestaetigen={() => {
+            const kennung = neuesAsset.name.trim();
+            if (kennung === "") return;
+            const stelle = neuesAsset.stelle;
+            setNeuesAsset(null);
+            void (async () => {
+              await sofort([{ art: "item-neu", itemId: kennung }]);
+              // In die sichtbare Auswahl aufnehmen, an der Stelle der Marke: sonst legt man
+              // ein Asset an und sieht es nicht.
+              setAuswahl((v) => {
+                const bisher = v ?? spalten;
+                if (bisher.includes(kennung)) return bisher;
+                const neu = [...bisher];
+                neu.splice(Math.min(stelle, neu.length), 0, kennung);
+                return neu;
+              });
+            })();
+          }}
+        />
+      )}
+
+      {neueEbene !== null && (
+        <Kennungsdialog
+          titel="Hierarchieebene einfügen"
+          satz={
+            "Die Bezeichnung beschreibt die Stufe, nicht ihren Inhalt: Main Group, nicht " +
+            "27-05 Accumulator. Jeder Pfad bekommt an dieser Stelle ein Leerfeld, die Stufen " +
+            "darunter rücken eine Ebene tiefer."
+          }
+          platzhalter="Bezeichnung"
+          wert={neueEbene.name}
+          setzen={(w) => {
+            setNeueEbene({ ...neueEbene, name: w });
+          }}
+          abbrechen={() => {
+            setNeueEbene(null);
+          }}
+          bestaetigen={() => {
+            const name = neueEbene.name.trim();
+            if (name === "") return;
+            const level = neueEbene.level;
+            setNeueEbene(null);
+            void sofort([{ art: "ebene-neu", level, name }]);
+          }}
+        />
+      )}
+
       {frage !== null && (
         <Bestaetigung
           anker={frage.anker}
@@ -611,6 +976,499 @@ export function AssetsUndWerte() {
     </div>
   );
 }
+
+/**
+ * Eine Einfügemarke in einer Fuge des Rasters.
+ *
+ * Unsichtbar, bis man sie überfährt, dann grün. Genau so zeichnet der Entwurf sie
+ * (`Assets und Werte.dc.html:203` und `:229`): sie soll die Fuge nicht mit einem Knopf
+ * verstellen, sondern erst auftauchen, wenn die Maus danach sucht.
+ */
+function Einfuegemarke({
+  titel,
+  style,
+  onClick,
+}: {
+  titel: string;
+  style: CSSProperties;
+  onClick: () => void;
+}) {
+  const [ueber, setUeber] = useState(false);
+  return (
+    <button
+      onClick={onClick}
+      onMouseEnter={() => {
+        setUeber(true);
+      }}
+      onMouseLeave={() => {
+        setUeber(false);
+      }}
+      title={titel}
+      aria-label={titel}
+      style={{
+        position: "absolute",
+        width: 20,
+        height: 20,
+        padding: 0,
+        boxSizing: "border-box",
+        borderRadius: 5,
+        display: "grid",
+        placeItems: "center",
+        fontSize: 13,
+        fontWeight: 600,
+        lineHeight: 1,
+        zIndex: 2,
+        cursor: "pointer",
+        transition: "background 120ms, color 120ms, border-color 120ms",
+        border: `1px solid ${ueber ? "rgb(255 255 255 / 0.45)" : "transparent"}`,
+        background: ueber ? "var(--c-akzent)" : "transparent",
+        color: ueber ? "#fff" : "transparent",
+        ...style,
+      }}
+    >
+      +
+    </button>
+  );
+}
+
+/**
+ * Die Item-ID im Spaltenkopf: ruhend Text, beim Klick ein Feld.
+ *
+ * Der Hinweistext nennt die **Folge**, nicht die Handlung. „Kennung ändern" sagt niemandem,
+ * was danach beim Kunden passiert.
+ */
+function AssetName({
+  id,
+  geaendert,
+  setzen,
+}: {
+  id: string;
+  geaendert: boolean;
+  setzen: (w: string) => void;
+}) {
+  const [bearbeitet, setBearbeitet] = useState(false);
+  const [ueber, setUeber] = useState(false);
+  const hinweis =
+    "Kennung ändern. Die DTI findet das Asset danach unter der alten Kennung nicht mehr.";
+
+  if (bearbeitet) {
+    return (
+      <input
+        autoFocus
+        value={id}
+        onChange={(e) => {
+          setzen(e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === "Escape") setBearbeitet(false);
+        }}
+        onBlur={() => {
+          setBearbeitet(false);
+        }}
+        title={hinweis}
+        placeholder="Item-ID"
+        className="font-mono outline-none"
+        style={{
+          flex: 1,
+          minWidth: 0,
+          border: 0,
+          borderRadius: 3,
+          padding: "2px 4px",
+          margin: "-2px -4px",
+          background: "rgb(0 165 135 / 0.2)",
+          boxShadow: "inset 0 0 0 1px var(--c-akzent)",
+          color: "#fff",
+          fontSize: "var(--t-mono)",
+        }}
+      />
+    );
+  }
+
+  return (
+    <span
+      onClick={() => {
+        setBearbeitet(true);
+      }}
+      onMouseEnter={() => {
+        setUeber(true);
+      }}
+      onMouseLeave={() => {
+        setUeber(false);
+      }}
+      title={hinweis}
+      className="font-mono"
+      style={{
+        flex: 1,
+        minWidth: 0,
+        fontSize: "var(--t-mono)",
+        whiteSpace: "nowrap",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        color: "#fff",
+        cursor: "text",
+        padding: "2px 4px",
+        margin: "-2px -4px",
+        borderRadius: 3,
+        background: geaendert
+          ? "rgb(0 165 135 / 0.22)"
+          : ueber
+            ? "rgb(255 255 255 / 0.1)"
+            : "transparent",
+        transition: "background 120ms",
+      }}
+    >
+      {id}
+    </span>
+  );
+}
+
+/** Die Bezeichnung einer Hierarchieebene: ruhend Text, beim Klick ein Feld. */
+function EbenenName({
+  name,
+  geaendert,
+  setzen,
+}: {
+  name: string;
+  geaendert: boolean;
+  setzen: (w: string) => void;
+}) {
+  const [bearbeitet, setBearbeitet] = useState(false);
+  const [ueber, setUeber] = useState(false);
+
+  if (bearbeitet) {
+    return (
+      <input
+        autoFocus
+        value={name}
+        onChange={(e) => {
+          setzen(e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === "Escape") setBearbeitet(false);
+        }}
+        onBlur={() => {
+          setBearbeitet(false);
+        }}
+        placeholder="Bezeichnung"
+        className="font-mono outline-none"
+        style={{
+          flex: 1,
+          minWidth: 0,
+          border: 0,
+          borderRadius: 3,
+          padding: "2px 4px",
+          margin: "-2px -4px",
+          background: "rgb(0 165 135 / 0.2)",
+          boxShadow: "inset 0 0 0 1px var(--c-akzent)",
+          color: "#fff",
+          fontSize: "var(--t-mono)",
+        }}
+      />
+    );
+  }
+
+  return (
+    <span
+      onClick={() => {
+        setBearbeitet(true);
+      }}
+      onMouseEnter={() => {
+        setUeber(true);
+      }}
+      onMouseLeave={() => {
+        setUeber(false);
+      }}
+      title="Bezeichnung ändern"
+      className="font-mono"
+      style={{
+        flex: 1,
+        fontSize: "var(--t-mono)",
+        whiteSpace: "nowrap",
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        color: "#fff",
+        cursor: "text",
+        padding: "2px 4px",
+        margin: "-2px -4px",
+        borderRadius: 3,
+        background: geaendert
+          ? "rgb(0 165 135 / 0.22)"
+          : ueber
+            ? "rgb(255 255 255 / 0.1)"
+            : "transparent",
+        transition: "background 120ms",
+      }}
+    >
+      {name}
+    </span>
+  );
+}
+
+/** Ein kleiner Dialog für genau ein Feld: neue Kennung, neue Bezeichnung. */
+function Kennungsdialog({
+  titel,
+  satz,
+  platzhalter,
+  wert,
+  setzen,
+  bestaetigen,
+  abbrechen,
+}: {
+  titel: string;
+  satz: string;
+  platzhalter: string;
+  wert: string;
+  setzen: (w: string) => void;
+  bestaetigen: () => void;
+  abbrechen: () => void;
+}) {
+  return (
+    <div
+      onClick={abbrechen}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 8,
+        background: "rgb(7 31 69 / 0.45)",
+        display: "grid",
+        placeItems: "center",
+        padding: 48,
+      }}
+    >
+      <form
+        onClick={(e) => {
+          e.stopPropagation();
+        }}
+        onSubmit={(e) => {
+          e.preventDefault();
+          bestaetigen();
+        }}
+        style={{
+          width: 420,
+          maxWidth: "100%",
+          display: "flex",
+          flexDirection: "column",
+          gap: 12,
+          padding: "20px 22px 22px",
+          borderRadius: 10,
+          background: "var(--c-dialog)",
+          border: "1px solid rgb(255 255 255 / 0.22)",
+          boxShadow: "0 30px 90px rgb(4 14 32 / 0.6)",
+        }}
+      >
+        <span className="font-mark" style={{ fontSize: 20, fontWeight: 500 }}>
+          {titel}
+        </span>
+        <span
+          style={{
+            fontSize: "var(--t-ui)",
+            lineHeight: 1.5,
+            color: "var(--c-schrift-still)",
+            textWrap: "pretty",
+          }}
+        >
+          {satz}
+        </span>
+        <input
+          autoFocus
+          value={wert}
+          onChange={(e) => {
+            setzen(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") abbrechen();
+          }}
+          placeholder={platzhalter}
+          className="font-mono outline-none"
+          style={{
+            padding: "9px 11px",
+            borderRadius: "var(--radius-feld)",
+            border: "1px solid var(--glas-rand)",
+            background: "rgb(255 255 255 / 0.05)",
+            color: "var(--c-schrift)",
+            fontSize: "var(--t-mono)",
+          }}
+        />
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 2 }}>
+          <Knopf art="still" onClick={abbrechen} style={{ color: "#fff" }}>
+            Abbrechen
+          </Knopf>
+          <Knopf art="haupt" disabled={wert.trim() === ""}>
+            Einfügen
+          </Knopf>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/**
+ * Die Dateiwahl für eine Dokumentzelle, nach `Assets und Werte.dc.html:453-477`.
+ *
+ * Es gibt hier **keinen Dateidialog**. Zugeordnet wird aus dem, was im Bereich Dokumente
+ * hochgeladen wurde; eine zweite Hochladestelle mitten im Raster hieße, dass dieselbe Datei
+ * mehrfach im Bestand liegt und niemand mehr weiß, welche der beiden die gepflegte ist.
+ */
+function Dokumentwahl({
+  anker,
+  name,
+  dateien,
+  suche,
+  setSuche,
+  gewaehlt,
+  waehlen,
+  schliessen,
+}: {
+  anker: { x: number; y: number };
+  name: string;
+  dateien: DateiEintrag[];
+  suche: string;
+  setSuche: (s: string) => void;
+  gewaehlt: string | null | undefined;
+  waehlen: (id: string | null) => void;
+  schliessen: () => void;
+}) {
+  const suchtext = suche.trim().toLowerCase();
+  const gefiltert =
+    suchtext === "" ? dateien : dateien.filter((d) => d.name.toLowerCase().includes(suchtext));
+
+  return (
+    <AnkerPopover anker={anker} breite={360} schliessen={schliessen}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+        <span className="mikro" style={{ flex: 1 }}>
+          Aus Dokumente wählen
+        </span>
+        <span className="font-mono" style={{ fontSize: 10.5, opacity: 0.64 }}>
+          {name}
+        </span>
+      </div>
+
+      <Suchfeld wert={suche} setzen={setSuche} platzhalter="Dateiname" breite={{ width: "100%" }} />
+
+      <div style={{ maxHeight: 220, overflow: "auto", margin: "0 -4px" }}>
+        {dateien.length === 0 ? (
+          <p style={{ padding: "10px 6px", fontSize: "var(--t-ui)", color: "var(--c-schrift-still)", lineHeight: 1.5 }}>
+            Dieser Konnektor hat noch keine Dateien. Sie werden im Bereich Dokumente
+            hochgeladen und danach hier zugeordnet.
+          </p>
+        ) : gefiltert.length === 0 ? (
+          <p style={{ padding: "10px 6px", fontSize: "var(--t-ui)", color: "var(--c-schrift-still)" }}>
+            Kein Dateiname passt zur Suche.
+          </p>
+        ) : (
+          gefiltert.map((d) => (
+            <Dateizeile
+              key={d.id}
+              datei={d}
+              drin={d.id === gewaehlt}
+              waehlen={() => {
+                waehlen(d.id);
+              }}
+            />
+          ))
+        )}
+      </div>
+
+      <button
+        onClick={() => {
+          waehlen(null);
+        }}
+        disabled={gewaehlt == null}
+        style={{
+          padding: "7px 12px",
+          borderRadius: "var(--radius-knopf)",
+          border: "1px solid var(--glas-rand)",
+          background: "transparent",
+          color: gewaehlt == null ? "rgb(255 255 255 / 0.3)" : "var(--c-schrift-still)",
+          fontSize: "var(--t-ui)",
+          cursor: gewaehlt == null ? "default" : "pointer",
+        }}
+      >
+        Zuordnung entfernen
+      </button>
+    </AnkerPopover>
+  );
+}
+
+function Dateizeile({
+  datei,
+  drin,
+  waehlen,
+}: {
+  datei: DateiEintrag;
+  drin: boolean;
+  waehlen: () => void;
+}) {
+  const [ueber, setUeber] = useState(false);
+  return (
+    <button
+      onClick={waehlen}
+      onMouseEnter={() => {
+        setUeber(true);
+      }}
+      onMouseLeave={() => {
+        setUeber(false);
+      }}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 9,
+        width: "100%",
+        padding: "7px 6px",
+        borderRadius: 5,
+        border: 0,
+        textAlign: "left",
+        cursor: "pointer",
+        transition: "background 120ms",
+        background: drin
+          ? "rgb(0 165 135 / 0.16)"
+          : ueber
+            ? "rgb(255 255 255 / 0.1)"
+            : "transparent",
+      }}
+    >
+      <span
+        aria-hidden
+        style={{
+          width: 13,
+          height: 13,
+          flex: "none",
+          borderRadius: 3,
+          border: `1px solid ${drin ? "rgb(0 165 135 / 0.7)" : "rgb(255 255 255 / 0.3)"}`,
+          background: drin ? "var(--c-akzent)" : "transparent",
+        }}
+      />
+      <span
+        aria-hidden
+        style={{
+          width: 22,
+          height: 16,
+          flex: "none",
+          borderRadius: 2,
+          background:
+            "repeating-linear-gradient(135deg, rgb(255 255 255 / 0.16) 0 3px, transparent 3px 6px)",
+        }}
+      />
+      <span
+        className="font-mono"
+        style={{
+          flex: 1,
+          minWidth: 0,
+          fontSize: "var(--t-mono)",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
+      >
+        {datei.name}
+      </span>
+      <span className="mikro" style={{ flex: "none" }}>
+        {datei.zuordnungen === 0 ? "frei" : `${String(datei.zuordnungen)}×`}
+      </span>
+    </button>
+  );
+}
+
 
 function belegungInProzent(
   eigenschaften: number,
@@ -653,11 +1511,15 @@ function Zelle({
 function Teilfeld({
   erster,
   wert,
+  grundwert,
   rueckfall,
   rueckfallWert,
   sprache,
   istDokument,
   entwurf,
+  dokEntwurf,
+  dateiNameVon,
+  dokWaehlen,
   inBearbeitung,
   starte,
   beende,
@@ -668,23 +1530,53 @@ function Teilfeld({
   erster: boolean;
   schluessel: string;
   wert: BestandWert | undefined;
+  /** Wenn die Zelle nicht aus `werte` kommt, sondern aus dem Hierarchiepfad. */
+  grundwert?: string;
   rueckfall?: string;
   rueckfallWert: (s: string) => string;
   sprache: string;
   istDokument: boolean;
   entwurf: string | undefined;
+  /** Offene Dateizuordnung. `null` heißt: soll entfernt werden. */
+  dokEntwurf?: string | null;
+  dateiNameVon?: (id: string) => string;
+  dokWaehlen?: (el: HTMLElement) => void;
   inBearbeitung: boolean;
   starte: () => void;
   beende: () => void;
   setzen: (w: string) => void;
   fokusWaechter: React.RefObject<string | null>;
 }) {
-  const text = entwurf ?? wert?.wert ?? (rueckfall === undefined ? "" : rueckfallWert(rueckfall));
-  const istRueckfall = entwurf === undefined && wert === undefined && rueckfall !== undefined;
+  const text =
+    entwurf ??
+    wert?.wert ??
+    grundwert ??
+    (rueckfall === undefined ? "" : rueckfallWert(rueckfall));
+  const istRueckfall =
+    entwurf === undefined && wert === undefined && grundwert === undefined && rueckfall !== undefined;
+
+  /*
+   * Bei Dokumenten steht in der Zelle der **Dateiname**, nicht der Wert. Der Entwurf löst das
+   * über ein eigenes Popover; ein Eingabefeld hätte hier nichts, was jemand tippen könnte,
+   * denn eine Datei wird gewählt und nicht geschrieben.
+   */
+  const dateiName =
+    dokEntwurf === undefined
+      ? (wert?.dateiName ?? null)
+      : dokEntwurf === null
+        ? null
+        : (dateiNameVon?.(dokEntwurf) ?? null);
+  const dokGeaendert = dokEntwurf !== undefined;
 
   return (
     <div
-      onClick={istDokument ? undefined : starte}
+      onClick={
+        istDokument
+          ? (e) => {
+              dokWaehlen?.(e.currentTarget);
+            }
+          : starte
+      }
       title={
         istRueckfall
           ? `Wert fehlt in ${sprache.toUpperCase()}, gezeigt wird ${rueckfall.toUpperCase()}`
@@ -696,10 +1588,10 @@ function Teilfeld({
         alignItems: "center",
         gap: 8,
         padding: "0 13px",
-        cursor: istDokument ? "default" : "text",
+        cursor: istDokument ? "pointer" : "text",
         borderLeft: erster ? "0" : "1px solid rgb(255 255 255 / 0.08)",
         background:
-          entwurf !== undefined
+          entwurf !== undefined || dokGeaendert
             ? "rgb(0 165 135 / 0.09)"
             : inBearbeitung
               ? "rgb(0 165 135 / 0.16)"
@@ -707,7 +1599,7 @@ function Teilfeld({
                 ? "transparent"
                 : "rgb(255 255 255 / 0.025)",
         boxShadow:
-          entwurf !== undefined
+          entwurf !== undefined || dokGeaendert
             ? "inset 2px 0 0 0 var(--c-akzent)"
             : inBearbeitung
               ? "inset 0 0 0 1px var(--c-akzent)"
@@ -752,7 +1644,7 @@ function Teilfeld({
           }}
         />
       ) : istDokument ? (
-        wert?.dateiName == null ? (
+        dateiName === null ? (
           <span style={{ display: "flex", alignItems: "center", gap: 8, opacity: 0.45 }}>
             <span
               aria-hidden
@@ -781,7 +1673,7 @@ function Teilfeld({
                 color: "rgb(255 255 255 / 0.8)",
               }}
             >
-              {(wert.dateiName.split(".").pop() ?? "").toUpperCase().slice(0, 4)}
+              {(dateiName.split(".").pop() ?? "").toUpperCase().slice(0, 4)}
             </span>
             <span
               className="font-mono"
@@ -792,7 +1684,7 @@ function Teilfeld({
                 textOverflow: "ellipsis",
               }}
             >
-              {wert.dateiName}
+              {dateiName}
             </span>
           </span>
         )
@@ -813,7 +1705,7 @@ function Teilfeld({
         </span>
       )}
       <span style={{ flex: 1 }} />
-      {entwurf !== undefined && (
+      {(entwurf !== undefined || dokGeaendert) && (
         <span
           aria-hidden
           title="ungespeicherte Änderung"
@@ -839,6 +1731,19 @@ function Assetwaehler({
   setzen: (a: string[]) => void;
   schliessen: () => void;
 }) {
+  const [ueberSchliessen, setUeberSchliessen] = useState(false);
+
+  // Escape schließt. Ein Dialog, den nur die Maus wieder loswird, hält die Tastatur auf.
+  useEffect(() => {
+    const beiTaste = (e: KeyboardEvent) => {
+      if (e.key === "Escape") schliessen();
+    };
+    window.addEventListener("keydown", beiTaste);
+    return () => {
+      window.removeEventListener("keydown", beiTaste);
+    };
+  }, [schliessen]);
+
   const suchtext = suche.trim().toLowerCase();
   const gefiltert = alle.filter(
     (a) =>
@@ -878,7 +1783,43 @@ function Assetwaehler({
           overflow: "hidden",
         }}
       >
-        <div style={{ padding: "22px 24px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ padding: "22px 24px 14px", display: "flex", flexDirection: "column", gap: 8, position: "relative" }}>
+          {/*
+            Ein Schließen-X oben rechts. **Der Entwurf hat in keinem Dialog eines**, dort wird
+            über den Hintergrund oder über „Übernehmen" geschlossen. Beides bleibt, aber ein
+            Dialog ohne sichtbaren Ausgang lässt jemanden suchen, und der Klick daneben ist
+            keine Bedienung, die man ausprobieren möchte, wenn eine Auswahl darin steht.
+          */}
+          <button
+            onClick={schliessen}
+            title="Schließen"
+            aria-label="Schließen"
+            onMouseEnter={() => {
+              setUeberSchliessen(true);
+            }}
+            onMouseLeave={() => {
+              setUeberSchliessen(false);
+            }}
+            style={{
+              position: "absolute",
+              top: 16,
+              right: 16,
+              width: 26,
+              height: 26,
+              display: "grid",
+              placeItems: "center",
+              borderRadius: 5,
+              border: 0,
+              cursor: "pointer",
+              fontSize: 15,
+              lineHeight: 1,
+              transition: "background 130ms, color 130ms",
+              background: ueberSchliessen ? "rgb(255 255 255 / 0.12)" : "transparent",
+              color: ueberSchliessen ? "#fff" : "rgb(255 255 255 / 0.5)",
+            }}
+          >
+            ×
+          </button>
           <span className="mikro">Sichtbare Spalten</span>
           <span className="font-mark" style={{ fontSize: 26, fontWeight: 500, letterSpacing: "-.014em" }}>
             Assets wählen
@@ -962,14 +1903,6 @@ function Assetwaehler({
         </div>
 
         <div style={{ padding: "16px 24px 20px", display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <Knopf
-            onClick={() => {
-              setzen(alle.slice(0, 12).map((a) => a.itemId));
-            }}
-            style={{ color: "#fff" }}
-          >
-            Erste zwölf
-          </Knopf>
           <Knopf
             onClick={() => {
               setzen([]);

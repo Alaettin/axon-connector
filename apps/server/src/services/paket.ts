@@ -3,6 +3,7 @@ import { badRequest } from "../errors.js";
 import type { Kontext } from "../kontext.js";
 import { saeAus, type Aussaat } from "./aussaat.js";
 import { holeBestand, holeDateien } from "./bestand.js";
+import { knotenAusPfaden } from "./knoten.js";
 import { lisDateiInhalt, nimmDatei } from "./dateien.js";
 import { holeEinstellungen, setzeEinstellungen } from "./konnektorEinstellungen.js";
 import { holeKonnektor, legeKonnektorAn, listeKonnektoren } from "./konnektoren.js";
@@ -203,7 +204,10 @@ export async function lisP(
 
   const aussaat: Aussaat = {
     ebenen: inhalt.ebenen ?? [],
-    knoten: baueKnotenAusPfaden(inhalt.items ?? []),
+    knoten: knotenAusPfaden(
+      (inhalt.items ?? []).map((i) => i.hierarchiePfad ?? []),
+      (inhalt.ebenen ?? []).length,
+    ),
     eigenschaften: (inhalt.eigenschaften ?? []).map((e) => ({
       propertyId: e.propertyId,
       name: e.name ?? "",
@@ -262,22 +266,3 @@ function naechsterName(ctx: Kontext, mandantId: string, vorschlag: string): stri
   throw badRequest("name-belegt", "No free name found for the imported connector.");
 }
 
-/** Aus den Hierarchiepfaden der Items einen Baum bauen. */
-function baueKnotenAusPfaden(items: { hierarchiePfad?: string[] }[]) {
-  const gesehen = new Map<string, { name: string; level: number; eltern: string | null }>();
-  for (const i of items) {
-    const pfad = i.hierarchiePfad ?? [];
-    for (let n = 0; n < pfad.length; n += 1) {
-      const name = pfad[n] ?? "";
-      if (name === "") continue;
-      const schluessel = `${String(n + 1)}:${name}`;
-      if (gesehen.has(schluessel)) continue;
-      gesehen.set(schluessel, {
-        name,
-        level: n + 1,
-        eltern: n === 0 ? null : (pfad[n - 1] ?? null),
-      });
-    }
-  }
-  return [...gesehen.values()].sort((a, b) => a.level - b.level);
-}

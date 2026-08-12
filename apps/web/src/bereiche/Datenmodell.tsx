@@ -5,8 +5,9 @@ import {
   Bereichskopf,
   Bestaetigung,
   Glaskarte,
-  Knopf,
   Kippschalter,
+  Knopf,
+  Kreuz,
   Leerzustand,
   Segmentgruppe,
   Suchfeld,
@@ -353,10 +354,12 @@ export function Datenmodell() {
                               {kennung}
                             </span>
                           )}
-                          <button
-                            onClick={(ev) => {
+                          <Kreuz
+                            titel="Zeile entfernen"
+                            style={{ padding: "2px 5px" }}
+                            onClick={(el) => {
                               setFrage({
-                                anker: ankerVon(ev.currentTarget, 320, 190),
+                                anker: ankerVon(el, 320, 190),
                                 titel: "Datenpunkt entfernen",
                                 text: `${kennung} wird aus dem Datenmodell entfernt, mit allen Werten in den Assets.`,
                                 ja: () => {
@@ -364,12 +367,7 @@ export function Datenmodell() {
                                 },
                               });
                             }}
-                            title="Zeile entfernen"
-                            className="font-mono"
-                            style={{ padding: "2px 5px", borderRadius: 3, border: 0, background: "transparent", color: "rgb(255 255 255 / 0.26)", fontSize: 12 }}
-                          >
-                            ×
-                          </button>
+                          />
                         </div>
 
                         {umbenannt && kennungFehler === null && (
@@ -614,15 +612,13 @@ function Marken({
           }}
         >
           <span className="font-mono" style={{ fontSize: 11, wordBreak: "break-all" }}>{w}</span>
-          <button
+          <Kreuz
+            gross={false}
+            titel={`${w} entfernen`}
             onClick={() => {
               setzen(werte.filter((x) => x !== w));
             }}
-            className="font-mono"
-            style={{ padding: "1px 3px", borderRadius: 2, border: 0, background: "transparent", color: "rgb(255 255 255 / 0.4)", fontSize: 11 }}
-          >
-            ×
-          </button>
+          />
         </span>
       ))}
       <input
@@ -669,31 +665,26 @@ function Filter({
         <div key={schluessel} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "2px 4px 2px 7px", borderRadius: 3, background: "rgb(0 165 135 / 0.18)", border: "1px solid rgb(0 165 135 / 0.55)", alignSelf: "flex-start" }}>
             <span className="mikro" style={{ color: "var(--c-akzent-hell)" }}>{schluessel}</span>
-            <button
+            <Kreuz
+              gross={false}
+              titel="Schlüssel entfernen"
               onClick={() => {
                 const { [schluessel]: _weg, ...rest } = filter;
                 setzen(rest);
               }}
-              title="Schlüssel entfernen"
-              className="font-mono"
-              style={{ padding: 0, border: 0, background: "transparent", color: "rgb(255 255 255 / 0.35)", fontSize: 10 }}
-            >
-              ×
-            </button>
+            />
           </span>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
             {werte.map((w) => (
               <span key={w} style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "2px 4px 2px 7px", borderRadius: 3, background: "var(--c-filterwert)", border: "1px solid var(--c-filterwert-rand)" }}>
                 <span className="font-mono" style={{ fontSize: 11 }}>{w}</span>
-                <button
+                <Kreuz
+                  gross={false}
+                  titel={`${w} entfernen`}
                   onClick={() => {
                     setzen({ ...filter, [schluessel]: werte.filter((x) => x !== w) });
                   }}
-                  className="font-mono"
-                  style={{ padding: 0, border: 0, background: "transparent", color: "rgb(255 255 255 / 0.32)", fontSize: 10 }}
-                >
-                  ×
-                </button>
+                />
               </span>
             ))}
             {neuerWert?.schluessel === schluessel ? (

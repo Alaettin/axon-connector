@@ -127,7 +127,13 @@ export type Aenderung =
   | { art: "eigenschaft-weg"; propertyId: string }
   | { art: "item-neu"; itemId: string; hierarchiePfad?: string[] }
   | { art: "item-um"; vorher: string; nachher: string }
-  | { art: "item-weg"; itemId: string };
+  | { art: "item-weg"; itemId: string }
+  /** Ein Asset umhängen. Betrifft **nur dieses** Asset, nicht alle mit demselben Knoten. */
+  | { art: "item-hierarchie"; itemId: string; hierarchiePfad: string[] }
+  /** Eine Ebene einfügen; alles darunter rutscht eine Stufe tiefer, samt aller Pfade. */
+  | { art: "ebene-neu"; level: number; name: string }
+  | { art: "ebene-um"; level: number; name: string }
+  | { art: "ebene-weg"; level: number };
 
 export interface Beanstandung {
   art: "fehler" | "warnung";

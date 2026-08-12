@@ -1,6 +1,7 @@
 import ExcelJS from "exceljs";
 import { badRequest } from "../errors.js";
 import type { Aussaat, AussaatEigenschaft, AussaatWert } from "./aussaat.js";
+import { knotenAusPfaden } from "./knoten.js";
 import type { Bestand } from "./bestand.js";
 import { KENNUNG_ERLAUBT, warnungenZuItemId } from "./pruefungen.js";
 
@@ -249,7 +250,7 @@ export async function zerlegeBlatt(daten: Buffer): Promise<Zerlegung> {
   return {
     aussaat: {
       ebenen,
-      knoten: baueKnoten(ebenen, pfadJeAsset),
+      knoten: knotenAusPfaden([...pfadJeAsset.values()], ebenen.length),
       eigenschaften,
       items: assetIds.map((a) => ({
         itemId: a,
@@ -325,25 +326,6 @@ export function verknuepfeDateien(
     });
   }
   zerlegung.ueberblick.werte = behalten.length;
-}
-
-/** Aus den Pfaden je Asset einen Baum bauen: jeder Pfadabschnitt wird ein Knoten. */
-function baueKnoten(
-  ebenen: { level: number; name: string }[],
-  pfadJeAsset: Map<string, string[]>,
-): { name: string; level: number; eltern: string | null }[] {
-  const gesehen = new Map<string, { name: string; level: number; eltern: string | null }>();
-  for (const pfad of pfadJeAsset.values()) {
-    for (let i = 0; i < Math.min(pfad.length, ebenen.length); i += 1) {
-      const name = pfad[i] ?? "";
-      if (name === "") continue;
-      const schluessel = `${String(i + 1)}:${name}`;
-      if (gesehen.has(schluessel)) continue;
-      const eltern = i === 0 ? null : (pfad[i - 1] ?? null);
-      gesehen.set(schluessel, { name, level: i + 1, eltern: eltern === "" ? null : eltern });
-    }
-  }
-  return [...gesehen.values()].sort((a, b) => a.level - b.level);
 }
 
 /**

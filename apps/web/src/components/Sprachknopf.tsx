@@ -1,0 +1,64 @@
+import { useState } from "react";
+import { useAnsicht } from "@/store/ansicht";
+
+/**
+ * Der Sprachumschalter aus den Entwürfen.
+ *
+ * In jeder der sieben Seiten an derselben Stelle: rechts in der Kopfzeile, direkt vor dem
+ * Avatar (`Assets und Werte.dc.html:70-76`). Globus, Kürzel, Überfahren
+ * `rgba(255,255,255,.08)`.
+ *
+ * **Ein Klick kippt, kein Menü.** Es gibt zwei Sprachen; ein Aufklappmenü mit zwei Einträgen
+ * wäre ein Klick mehr für dieselbe Entscheidung. Was passiert, steht im Tooltip, damit man
+ * es nicht ausprobieren muss.
+ */
+export function Sprachknopf() {
+  const { sprache, setzeSprache } = useAnsicht();
+  const [ueber, setUeber] = useState(false);
+  const ziel = sprache === "de" ? "en" : "de";
+
+  return (
+    <button
+      onClick={() => {
+        setzeSprache(ziel);
+      }}
+      onMouseEnter={() => {
+        setUeber(true);
+      }}
+      onMouseLeave={() => {
+        setUeber(false);
+      }}
+      title={ziel === "en" ? "Switch to English" : "Auf Deutsch umstellen"}
+      aria-label={ziel === "en" ? "Switch to English" : "Auf Deutsch umstellen"}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 7,
+        padding: "6px 8px",
+        borderRadius: 6,
+        border: 0,
+        background: ueber ? "rgb(255 255 255 / 0.08)" : "transparent",
+        cursor: "pointer",
+        flex: "none",
+        transition: "background 130ms",
+      }}
+    >
+      <svg
+        aria-hidden
+        viewBox="0 0 16 16"
+        width="14"
+        height="14"
+        fill="none"
+        stroke="#fff"
+        strokeOpacity="0.75"
+        strokeWidth="1.3"
+      >
+        <circle cx="8" cy="8" r="6.3" />
+        <path d="M2 8h12M8 1.7c1.7 1.8 2.6 4 2.6 6.3S9.7 12.5 8 14.3C6.3 12.5 5.4 10.3 5.4 8S6.3 3.5 8 1.7z" />
+      </svg>
+      <span style={{ fontSize: 12, letterSpacing: ".03em", color: "rgb(255 255 255 / 0.85)" }}>
+        {sprache.toUpperCase()}
+      </span>
+    </button>
+  );
+}

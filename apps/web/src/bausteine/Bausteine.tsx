@@ -445,6 +445,71 @@ export function Bestaetigung({
   );
 }
 
+/**
+ * Das Entfernen-Kreuz, wie es die Entwürfe an jeder Listen- und Rasterzeile zeichnen.
+ *
+ * Ruhend ein gedämpftes Grau, beim Überfahren **rot hinterlegt** und weiß:
+ * `style-hover="background:rgba(226,59,78,.28);color:#fff"` (Entwurf `Assets und Werte:193`,
+ * `Dokumente:121`, `Datenmodell:162`), bei den kleinen Kreuzen `.32`.
+ *
+ * Bis zum 12.08.2026 stand dasselbe Kreuz fünfmal handgeschrieben im Bestand, mit vier
+ * verschiedenen Farbwerten in drei Größen und **ohne jeden Überfahreffekt**. Genau deshalb
+ * ist niemandem aufgefallen, dass er fehlt: es gab keine Stelle, an der er hätte stehen
+ * müssen.
+ *
+ * `title` ist Pflicht. Ein Kreuz ohne Beschriftung sagt nicht, was es entfernt, und diese
+ * Frage stellt sich genau einmal, nämlich zu spät.
+ */
+export function Kreuz({
+  onClick,
+  titel,
+  gross = true,
+  style,
+}: {
+  onClick: (el: HTMLElement) => void;
+  titel: string;
+  /** `false` für die Kreuze an Merken und Filterwerten, die im Text stehen. */
+  gross?: boolean;
+  style?: CSSProperties;
+}) {
+  const [ueber, setUeber] = useState(false);
+
+  return (
+    <button
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick(e.currentTarget);
+      }}
+      onMouseEnter={() => {
+        setUeber(true);
+      }}
+      onMouseLeave={() => {
+        setUeber(false);
+      }}
+      title={titel}
+      aria-label={titel}
+      className="font-mono"
+      style={{
+        flex: "none",
+        lineHeight: 1,
+        border: 0,
+        cursor: "pointer",
+        transition: "background 130ms, color 130ms",
+        fontSize: gross ? 12 : 10.5,
+        padding: gross ? "3px 5px" : "1px 3px",
+        borderRadius: gross ? 3 : 2,
+        background: ueber
+          ? `rgb(226 59 78 / ${gross ? "0.28" : "0.32"})`
+          : "transparent",
+        color: ueber ? "#fff" : `rgb(255 255 255 / ${gross ? "0.26" : "0.35"})`,
+        ...style,
+      }}
+    >
+      ×
+    </button>
+  );
+}
+
 /** Der Kopierknopf, mit dem Hakenwechsel für 1400 ms. */
 export function KopierKnopf({ text, titel = "Kopieren" }: { text: string; titel?: string }) {
   const [kopiert, setKopiert] = useState(false);

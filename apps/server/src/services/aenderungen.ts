@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
-import { dateien, eigenschaften, items, werte } from "../db/schema.mandant.js";
+import { and, asc, eq } from "drizzle-orm";
+import { dateien, ebenen, eigenschaften, items, werte } from "../db/schema.mandant.js";
 import { badRequest } from "../errors.js";
 import { neueFassung } from "../konnektorapi/aufloesung.js";
 import type { Kontext } from "../kontext.js";
+import { schreibeKnoten } from "./knoten.js";
 import {
+  pruefeEbene,
   pruefeItemId,
+  pruefeKnotenname,
   pruefePropertyId,
   pruefeSprache,
   pruefeWeg,
@@ -59,7 +62,28 @@ export type Aenderung =
   | { art: "eigenschaft-weg"; propertyId: string }
   | { art: "item-neu"; itemId: string; hierarchiePfad?: string[] }
   | { art: "item-um"; vorher: string; nachher: string }
-  | { art: "item-weg"; itemId: string };
+  | { art: "item-weg"; itemId: string }
+  /**
+   * Ein Asset umhängen: sein Hierarchiepfad wird ersetzt.
+   *
+   * Betrifft **nur dieses eine Asset**. Teilen zehn Assets denselben Knoten und wird einer
+   * davon umgehängt, bleiben die neun, wo sie sind. Anders ließe sich ein einzelnes Asset
+   * gar nicht mehr einsortieren, und genau das ist der häufigste Handgriff beim Aufräumen
+   * eines gewachsenen Bestands.
+   */
+  | { art: "item-hierarchie"; itemId: string; hierarchiePfad: string[] }
+  /**
+   * Eine Hierarchieebene einfügen.
+   *
+   * `level` ist die Stelle, an der sie entsteht; alles darunter rutscht eine Stufe tiefer.
+   * **Jeder** Pfad bekommt an dieser Stelle ein Leerfeld, sonst zeigte der Pfad eines Assets
+   * danach auf die falschen Ebenen, und `GET /product/{itemId}/hierarchy` behauptete etwas
+   * anderes als `GET /product/hierarchy/levels`.
+   */
+  | { art: "ebene-neu"; level: number; name: string }
+  | { art: "ebene-um"; level: number; name: string }
+  /** Eine Ebene entfernen. Der Eintrag an dieser Stelle fällt aus jedem Pfad heraus. */
+  | { art: "ebene-weg"; level: number };
 
 export interface AenderungsBericht {
   angewendet: number;
@@ -92,6 +116,70 @@ export function wendeAn(
    * synchron, aber der Aussaat-Weg und dieser hier laufen im selben Prozess.
    */
   db.transaction((tx) => {
+    /*
+     * Wurde an einem Pfad oder an den Ebenen etwas geändert, wird der Baum am Ende **einmal**
+     * neu abgeleitet, nicht nach jeder einzelnen Änderung. Bei fünfhundert umgehängten Assets
+     * wäre das fünfhundertmal derselbe vollständige Neuaufbau.
+     */
+    let baumNeu = false;
+
+    const ebenenstand = () =>
+      tx
+        .select({ level: ebenen.level, name: ebenen.name })
+        .from(ebenen)
+        .where(eq(ebenen.konnektorId, konnektorId))
+        .orderBy(asc(ebenen.level))
+        .all();
+
+    const pfade = () =>
+      tx
+        .select({ itemId: items.itemId, pfad: items.hierarchiePfad })
+        .from(items)
+        .where(eq(items.konnektorId, konnektorId))
+        .all()
+        .map((z) => {
+          let gelesen: unknown;
+          try {
+            gelesen = JSON.parse(z.pfad);
+          } catch {
+            gelesen = [];
+          }
+          const liste = Array.isArray(gelesen) ? gelesen : [];
+          return { itemId: z.itemId, pfad: liste.map((s) => (typeof s === "string" ? s : "")) };
+        });
+
+    /**
+     * Verschiebt jeden Pfad mit, wenn eine Ebene entsteht oder wegfällt.
+     *
+     * Ohne das zeigte der Pfad eines Assets danach auf die falschen Ebenen: aus
+     * „Segment = 27 Electric" würde „Main Group = 27 Electric", ohne dass jemand etwas
+     * geändert hätte. Der Fehler wäre in der Oberfläche unsichtbar und fiele erst in der DTI
+     * des Kunden auf.
+     */
+    const schiebePfade = (level: number, art: "einfuegen" | "entfernen") => {
+      for (const { itemId, pfad } of pfade()) {
+        const neu = [...pfad];
+        const stelle = level - 1;
+        if (art === "einfuegen") {
+          /*
+           * Verschoben werden muss nur, was **an oder hinter** der Stelle steht. Ein Pfad,
+           * der dort schon zu Ende ist, bekommt kein Leerfeld angehängt: ein Asset ohne
+           * Eintrag auf einer Ebene trägt dort nichts, und ein leerer Nachlauf wäre nur
+           * Rauschen, das später als Knotenname wieder auftauchen könnte.
+           */
+          if (stelle >= neu.length) continue;
+          neu.splice(stelle, 0, "");
+        } else {
+          if (stelle >= neu.length) continue;
+          neu.splice(stelle, 1);
+        }
+        tx.update(items)
+          .set({ hierarchiePfad: JSON.stringify(neu) })
+          .where(and(eq(items.konnektorId, konnektorId), eq(items.itemId, itemId)))
+          .run();
+      }
+    };
+
     const typVon = (propertyId: string): "property" | "document" | null => {
       const zeile = tx
         .select({ typ: eigenschaften.typ })
@@ -293,6 +381,8 @@ export function wendeAn(
               hierarchiePfad: JSON.stringify(a.hierarchiePfad ?? []),
             })
             .run();
+          // Ein neues Asset kann Knoten mitbringen, die es vorher nicht gab.
+          baumNeu = true;
           break;
         }
 
@@ -325,6 +415,87 @@ export function wendeAn(
           tx.delete(items)
             .where(and(eq(items.konnektorId, konnektorId), eq(items.itemId, a.itemId)))
             .run();
+          baumNeu = true;
+          break;
+        }
+
+        case "item-hierarchie": {
+          if (!Array.isArray(a.hierarchiePfad)) {
+            throw badRequest("hierarchie-form", "Field hierarchiePfad must be a list.");
+          }
+          for (const stufe of a.hierarchiePfad) pruefeKnotenname(stufe);
+          const treffer = tx
+            .update(items)
+            .set({ hierarchiePfad: JSON.stringify(a.hierarchiePfad) })
+            .where(and(eq(items.konnektorId, konnektorId), eq(items.itemId, a.itemId)))
+            .run();
+          if (treffer.changes === 0) {
+            throw badRequest("item-unbekannt", `Unknown itemId "${a.itemId}".`);
+          }
+          baumNeu = true;
+          break;
+        }
+
+        case "ebene-neu": {
+          pruefeEbene(a.level, a.name);
+          const stand = ebenenstand();
+          if (a.level > stand.length + 1) {
+            throw badRequest(
+              "ebene-luecke",
+              `Level ${String(a.level)} would leave a gap; the next free level is ${String(stand.length + 1)}.`,
+            );
+          }
+          // Von unten nach oben schieben, sonst läuft die zweite Verschiebung in die
+          // Eindeutigkeit der ersten.
+          for (const e of [...stand].reverse()) {
+            if (e.level >= a.level) {
+              tx.update(ebenen)
+                .set({ level: e.level + 1 })
+                .where(and(eq(ebenen.konnektorId, konnektorId), eq(ebenen.level, e.level)))
+                .run();
+            }
+          }
+          tx.insert(ebenen).values({ konnektorId, level: a.level, name: a.name }).run();
+          schiebePfade(a.level, "einfuegen");
+          baumNeu = true;
+          break;
+        }
+
+        case "ebene-um": {
+          pruefeEbene(a.level, a.name);
+          const treffer = tx
+            .update(ebenen)
+            .set({ name: a.name })
+            .where(and(eq(ebenen.konnektorId, konnektorId), eq(ebenen.level, a.level)))
+            .run();
+          if (treffer.changes === 0) {
+            throw badRequest("ebene-unbekannt", `Unknown level ${String(a.level)}.`);
+          }
+          break;
+        }
+
+        case "ebene-weg": {
+          const stand = ebenenstand();
+          if (!stand.some((e) => e.level === a.level)) {
+            throw badRequest("ebene-unbekannt", `Unknown level ${String(a.level)}.`);
+          }
+          if (stand.length <= 1) {
+            throw badRequest("ebene-letzte", "The last hierarchy level cannot be removed.");
+          }
+          tx.delete(ebenen)
+            .where(and(eq(ebenen.konnektorId, konnektorId), eq(ebenen.level, a.level)))
+            .run();
+          // Nach oben schließen, diesmal von oben nach unten, aus demselben Grund.
+          for (const e of stand) {
+            if (e.level > a.level) {
+              tx.update(ebenen)
+                .set({ level: e.level - 1 })
+                .where(and(eq(ebenen.konnektorId, konnektorId), eq(ebenen.level, e.level)))
+                .run();
+            }
+          }
+          schiebePfade(a.level, "entfernen");
+          baumNeu = true;
           break;
         }
 
@@ -333,6 +504,16 @@ export function wendeAn(
           throw badRequest("aenderung-unbekannt", `Unknown change type "${String(unbekannt.art)}".`);
         }
       }
+    }
+
+    // Der Baum ist eine Ableitung, keine eigene Wahrheit. Siehe `services/knoten.ts`.
+    if (baumNeu) {
+      schreibeKnoten(
+        tx,
+        konnektorId,
+        pfade().map((p) => p.pfad),
+        ebenenstand().length,
+      );
     }
   });
 

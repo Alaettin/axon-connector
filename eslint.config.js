@@ -34,5 +34,20 @@ export default tseslint.config(
     files: ["apps/server/**/*.{ts,mjs}", "scripts/**/*.mjs", "*.config.{js,ts,mjs}"],
     languageOptions: { globals: globals.node },
   },
+  {
+    /*
+     * `marke-aufbereiten.mjs` laeuft zwar unter Node, sein Kern steht aber in einem
+     * `page.evaluate` und damit im Browser. Ohne diese Ausnahme meldet die Pruefung dort
+     * `document is not defined`, obwohl genau das die Absicht ist.
+     */
+    files: ["scripts/marke-aufbereiten.mjs"],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
+    // Das Vorabskript laeuft im Browser, vor jedem Modul. Es ist bewusst kein TypeScript.
+    files: ["apps/web/public/*.js"],
+    languageOptions: { globals: globals.browser },
+    rules: { "@typescript-eslint/no-unused-vars": "off" },
+  },
   prettier,
 );

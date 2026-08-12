@@ -3,7 +3,9 @@ import { NavLink, useNavigate, useParams } from "react-router";
 import { api, ApiError } from "@/api/client";
 import { AnkerPopover, ankerVon, Knopf } from "@/bausteine/Bausteine";
 import { Fussleiste } from "@/components/Fussleiste";
+import { Sprachknopf } from "@/components/Sprachknopf";
 import { Marke } from "@/components/Marke";
+import { useAnsicht } from "@/store/ansicht";
 import { useAuth } from "@/store/auth";
 import type { Konnektor } from "@/daten/typen";
 
@@ -28,7 +30,8 @@ const BEREICHE = [
 export function Rahmen({ children }: { children: ReactNode }) {
   const { konnektorId } = useParams();
   const navigate = useNavigate();
-  const { benutzer, arbeitsbereich, abmelden } = useAuth();
+  const { benutzer, abmelden } = useAuth();
+  const sprache = useAnsicht((z) => z.sprache);
 
   const [liste, setListe] = useState<Konnektor[]>([]);
   const [wechselAnker, setWechselAnker] = useState<{ x: number; y: number } | null>(null);
@@ -119,6 +122,8 @@ export function Rahmen({ children }: { children: ReactNode }) {
 
         <div style={{ flex: 1 }} />
 
+        <Sprachknopf />
+
         <button
           onClick={(e) => {
             setProfilAnker(profilAnker === null ? ankerVon(e.currentTarget, 260) : null);
@@ -181,13 +186,7 @@ export function Rahmen({ children }: { children: ReactNode }) {
         {children}
       </main>
 
-      <Fussleiste
-        rechts={
-          aktiv === undefined ? null : (
-            <span className="mikro">Fassung {__APP_VERSION__}</span>
-          )
-        }
-      />
+      <Fussleiste sprache={sprache === "en" ? "en-GB" : "de-DE"} />
 
       {wechselAnker !== null && (
         <AnkerPopover
@@ -282,11 +281,6 @@ export function Rahmen({ children }: { children: ReactNode }) {
           */}
           <span className="mikro">Angemeldet als</span>
           <span style={{ fontSize: "var(--t-body)" }}>{benutzer?.name}</span>
-          {arbeitsbereich !== null && (
-            <span className="mikro" style={{ marginTop: 4 }}>
-              Arbeitsbereich: {arbeitsbereich.name}
-            </span>
-          )}
           <div style={{ height: 1, background: "rgb(255 255 255 / 0.14)", margin: "6px 0" }} />
           <Knopf
             art="still"

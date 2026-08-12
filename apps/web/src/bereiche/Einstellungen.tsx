@@ -30,6 +30,7 @@ export function Einstellungen() {
   const [schalter, setSchalter] = useState<Schalter | null>(null);
   const [schluesselSichtbar, setSchluesselSichtbar] = useState(false);
   const [frage, setFrage] = useState<{ anker: { x: number; y: number } } | null>(null);
+  const [loeschFrage, setLoeschFrage] = useState<{ anker: { x: number; y: number } } | null>(null);
   const [vorschau, setVorschau] = useState<{ datei: File; ergebnis: ExcelVorschau } | null>(null);
   const [paketDatei, setPaketDatei] = useState<File | null>(null);
   const [meldung, setMeldung] = useState<string | null>(null);
@@ -433,7 +434,74 @@ export function Einstellungen() {
             )}
           </div>
         </Karte>
+
+        {/*
+          Ganz unten und als letzte Karte: was den ganzen Konnektor betrifft, gehört nicht
+          zwischen Schalter, die einzelne Felder umstellen. Bis zum 12.08.2026 ließ sich ein
+          Konnektor nur aus der Übersicht entfernen; wer in den Einstellungen stand und ihn
+          loswerden wollte, musste erst wieder hinaus.
+        */}
+        <Karte
+          titel="Konnektor entfernen"
+          satz="Der letzte Schritt, und der einzige ohne Rückweg."
+        >
+          <div style={{ padding: "16px 20px 18px", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
+            <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.5, color: "var(--c-schrift-still)", flex: 1, minWidth: 280, textWrap: "pretty" }}>
+              Datenmodell, Assets, Werte und alle hochgeladenen Dokumente werden gelöscht. Vorher
+              lohnt ein Paket: es sichert genau diesen Stand.
+            </span>
+            <button
+              onClick={(e) => {
+                setLoeschFrage({ anker: ankerVon(e.currentTarget, 360, 230) });
+              }}
+              style={{
+                padding: "8px 14px",
+                borderRadius: "var(--radius-knopf)",
+                border: "1px solid rgb(226 59 78 / 0.5)",
+                background: "transparent",
+                color: "var(--c-fehler-text)",
+                fontSize: "var(--t-ui)",
+                cursor: "pointer",
+                flex: "none",
+              }}
+            >
+              Konnektor entfernen
+            </button>
+          </div>
+        </Karte>
       </div>
+
+      {loeschFrage !== null && (
+        <Bestaetigung
+          anker={loeschFrage.anker}
+          breite={380}
+          dunkeln
+          art="gefahr"
+          knopf="Endgültig entfernen"
+          titel={`„${konnektor.name}" entfernen`}
+          text={
+            "Datenmodell, Assets, Werte und alle Dokumente werden gelöscht. Die Basis-Adresse " +
+            "antwortet danach mit 401, auch wenn sie in einer DTI-Instanz noch eingetragen ist. " +
+            "Das lässt sich nicht rückgängig machen."
+          }
+          ja={() => {
+            void (async () => {
+              try {
+                await api(`/api/konnektoren/${konnektor.id}`, { method: "DELETE" });
+                void navigate("/konnektoren", { replace: true });
+              } catch (ursache) {
+                setLoeschFrage(null);
+                setFehler(
+                  ursache instanceof ApiError ? ursache.text : "Löschen ist gescheitert.",
+                );
+              }
+            })();
+          }}
+          abbrechen={() => {
+            setLoeschFrage(null);
+          }}
+        />
+      )}
 
       {frage !== null && (
         <Bestaetigung

@@ -1,45 +1,28 @@
+import logo from "@/assets/axon-connector.png";
+
 /**
- * Das Logolockup: Wortmarke, Herausgeber, Trenner, Produktname.
+ * Das Logolockup: Signet, Wortmarke, Herausgeber, Trenner, Produktname.
  *
- * Nach dem Entwurf `AXON Connector Login.dc.html`. Die Wortmarke laeuft in Raleway und
- * traegt ihre eigene, engere Laufweite, der Herausgeber steht klein und weit in der
- * Akzentfarbe.
+ * Bis zum 12.08.2026 war das hier aus drei Textelementen **nachgebaut**, weil keine Grafik
+ * vorlag. Der Nachbau traf die Schriften, aber nicht das Signet, und die Wortmarke ist eine
+ * Marke und keine Schriftsatzübung.
+ *
+ * Die Datei ist aus `logo axon connector.png` abgeleitet, siehe
+ * `scripts/marke-aufbereiten.mjs`: durchsichtige Ränder abgeschnitten, auf 88 px Höhe
+ * verkleinert (die doppelte Anzeigehöhe), und **auf weiß umgefärbt**, was unbunt und dunkel
+ * war. Die Vorlage ist für einen hellen Grund gezeichnet; Signet und Schriftzug AXON sind
+ * dort schwarz und verschwinden auf dem Blau der Anwendung fast vollständig. Das Türkis
+ * bleibt unangetastet.
+ *
+ * Das Seitenverhältnis steht fest im Bild, deshalb wird nur die Höhe gesetzt: eine zweite
+ * Angabe würde die Marke verzerren, sobald jemand die eine ändert.
  */
 export function Marke({ gross = false }: { gross?: boolean }) {
   return (
-    <div className="flex items-end gap-3">
-      <div className="flex flex-col">
-        <span
-          className="font-mark leading-none font-semibold"
-          style={{
-            fontSize: gross ? "var(--t-mark)" : "29px",
-            letterSpacing: "var(--tr-mark)",
-          }}
-        >
-          AXON
-        </span>
-        <span
-          className="font-ui"
-          style={{
-            fontSize: "12.5px",
-            letterSpacing: "0.24em",
-            color: "var(--c-akzent)",
-            marginTop: "3px",
-          }}
-        >
-          NEOCEPTION
-        </span>
-      </div>
-      <div
-        aria-hidden
-        style={{ width: 1, height: 34, background: "var(--glas-rand)", marginBottom: 2 }}
-      />
-      <span
-        className="font-mark font-light"
-        style={{ fontSize: gross ? "26px" : "22px", color: "var(--c-akzent)", lineHeight: 1.1 }}
-      >
-        Connector
-      </span>
-    </div>
+    <img
+      src={logo}
+      alt="AXON Connector"
+      style={{ height: gross ? 46 : 34, width: "auto", display: "block" }}
+    />
   );
 }

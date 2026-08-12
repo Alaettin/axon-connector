@@ -66,7 +66,12 @@ export function AnmeldungRoute() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div
+      className="flex min-h-screen flex-col"
+      // Die Fußzeile liegt fest am unteren Rand; ohne den reservierten Streifen schöbe sie
+      // sich über die Karte, sobald das Fenster niedrig wird.
+      style={{ paddingBottom: "var(--h-fussleiste)", boxSizing: "border-box" }}
+    >
       <main className="relative z-3 flex flex-1 items-center justify-center px-6">
         <div className="w-full" style={{ maxWidth: 356 }}>
           <div className="mb-7">

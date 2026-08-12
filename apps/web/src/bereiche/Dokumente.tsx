@@ -6,6 +6,7 @@ import {
   Bestaetigung,
   Glaskarte,
   Knopf,
+  Kreuz,
   Leerzustand,
   Suchfeld,
   ankerVon,
@@ -15,34 +16,18 @@ import type { BereichKontext } from "@/daten/kontext";
 import type { DateiEintrag } from "@/daten/typen";
 
 /**
- * Der Bereich Dokumente: Liste links, Detailbereich rechts.
+ * Der Bereich Dokumente: Liste links, Dateiblatt rechts.
  *
- * Die inhaltlich schwierigste Stelle der Anwendung ist der **Abholweg**. Sie ist im Entwurf
- * nicht gezeichnet, ihre Regeln stehen im Briefing und sind im Server bereits durchgesetzt.
- * Hier werden sie sichtbar: drei erklärte Möglichkeiten, gesperrte mit Grund statt
- * stillschweigend weggelassen.
+ * Rechts stehen genau die vier Dinge, die der Entwurf zeigt: Vorschau, Dateiname, MIME-Typ
+ * und Größe (`Dokumente.dc.html:131-152`).
+ *
+ * **Der Abholweg stand hier bis zum 12.08.2026 und ist bewusst weg.** Er war eine reine
+ * Beschreibung: drei Karten, keine davon anklickbar, die erklärten, welcher Weg für diese
+ * Datei zulässig wäre. Verbindlich ist die Regel ohnehin an einer anderen Stelle, nämlich in
+ * `services/pruefungen.ts` (`pruefeWeg`), und gesetzt wird der Weg je Zuordnung im Raster.
+ * Eine zweite, unverbindliche Fassung derselben Regel ist keine Hilfe, sondern eine, die
+ * irgendwann von der ersten abweicht.
  */
-
-/** Über dieser Größe geht ein Base64-Wert nicht mehr sinnvoll durch zwei Prozessspeicher. */
-const BY_VALUE_GRENZE = 10 * 1024 * 1024;
-
-const WEGE = [
-  {
-    schluessel: "wert" as const,
-    titel: "Als Wert",
-    text: "Die Datei selbst, Base64 in der Antwort. Bei Bildern die Vorgabe.",
-  },
-  {
-    schluessel: "referenz" as const,
-    titel: "Als Verweis",
-    text: "Eine öffentlich erreichbare Adresse. Die DTI ruft sie ab, nicht dieser Dienst.",
-  },
-  {
-    schluessel: "ticket" as const,
-    titel: "Als Ticket",
-    text: "Ein Zettel, der später über /documents eingelöst wird. Spart Last beim ersten Aufruf.",
-  },
-];
 
 export function Dokumente() {
   const { konnektor, neuLaden } = useOutletContext<BereichKontext>();
@@ -97,7 +82,6 @@ export function Dokumente() {
    */
   const endung = aktiv === undefined ? "" : `.${aktiv.name.split(".").pop() ?? ""}`;
   const istBild = aktiv !== undefined && aktiv.mimeType.startsWith("image/") && !aktiv.mimeType.startsWith("image/vnd.");
-  const zuGross = (aktiv?.groesse ?? 0) > BY_VALUE_GRENZE;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "22px 22px 14px", minHeight: 0, flex: 1 }}>
@@ -195,17 +179,12 @@ export function Dokumente() {
                   <span className="font-mono" style={{ fontSize: 10, opacity: 0.64 }}>
                     {groesseLesbar(d.groesse)}
                   </span>
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setFrage({ anker: ankerVon(e.currentTarget, 320, 190), datei: d });
+                  <Kreuz
+                    titel="Datei entfernen"
+                    onClick={(el) => {
+                      setFrage({ anker: ankerVon(el, 320, 190), datei: d });
                     }}
-                    title="Datei entfernen"
-                    className="font-mono"
-                    style={{ padding: "3px 5px", borderRadius: 3, border: 0, background: "transparent", color: "rgb(255 255 255 / 0.26)", fontSize: 12 }}
-                  >
-                    ×
-                  </button>
+                  />
                 </div>
               ))}
             </div>
@@ -248,73 +227,9 @@ export function Dokumente() {
                     <Angabe label="Dateiname" wert={aktiv.name} mono />
                     <Angabe label={`MIME-Typ, aus der Endung ${endung}`} wert={aktiv.mimeType} mono />
                     <Angabe label="Größe" wert={groesseLesbar(aktiv.groesse)} mono />
-                    {/*
-                      Wo die Datei liegt, ist für den Nutzer keine Technikanzeige, sondern
-                      die Erklärung für unterschiedliche Ladezeiten und für die Grenze bei
-                      By Value.
-                    */}
-                    <Angabe
-                      label="Ablage"
-                      wert={aktiv.wo === "datenbank" ? "im Arbeitsbereich" : "in der Ablage"}
-                    />
-                    <Angabe
-                      label="Zuordnungen"
-                      wert={
-                        aktiv.zuordnungen === 0
-                          ? "noch keinem Datenpunkt zugeordnet"
-                          : `${String(aktiv.zuordnungen)} im Raster`
-                      }
-                    />
                   </div>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <span className="mikro">Abholweg</span>
-                  <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-still)", lineHeight: 1.5, maxWidth: "64ch" }}>
-                    Wie die DTI dieses Dokument bekommt. Der Weg wird je Zuordnung im Raster
-                    gesetzt, hier steht, welcher für diese Datei überhaupt in Frage kommt.
-                  </span>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 10 }}>
-                    {WEGE.map((w) => {
-                      /*
-                       * Gesperrt **mit sichtbarem Grund**, nicht stillschweigend
-                       * weggelassen: der Nutzer soll wissen, dass es die Möglichkeit gibt
-                       * und warum sie hier nicht gilt.
-                       */
-                      const grund =
-                        w.schluessel === "ticket" && istBild
-                          ? "Für Bilder nicht erlaubt, der Guide schließt das aus."
-                          : w.schluessel === "wert" && zuGross
-                            ? `Über ${groesseLesbar(BY_VALUE_GRENZE)} geht Base64 nicht mehr durch zwei Prozessspeicher.`
-                            : null;
-                      return (
-                        <div
-                          key={w.schluessel}
-                          style={{
-                            padding: "12px 14px",
-                            borderRadius: "var(--radius-feld)",
-                            border: "1px solid var(--glas-rand)",
-                            background: "rgb(255 255 255 / 0.03)",
-                            opacity: grund === null ? 1 : 0.5,
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: 6,
-                          }}
-                        >
-                          <span style={{ fontSize: "var(--t-body)", fontWeight: 500 }}>{w.titel}</span>
-                          <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.45, color: "var(--c-schrift-still)" }}>
-                            {w.text}
-                          </span>
-                          {grund !== null && (
-                            <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.45, color: "var(--c-warn-text)" }}>
-                              {grund}
-                            </span>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
               </div>
             )}
           </Glaskarte>

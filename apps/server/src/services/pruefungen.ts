@@ -80,6 +80,28 @@ export function pruefeEbene(level: number, name: string): void {
 }
 
 /**
+ * Ein Knotenname im Hierarchiepfad eines Assets, etwa „27 Electric".
+ *
+ * Anders als eine Ebenenbezeichnung darf er **leer** sein: ein Asset, das auf dieser Stufe
+ * nicht einsortiert ist, trägt dort nichts. Es zur Pflicht zu machen zwänge zu einem
+ * Platzhalternamen, und der stünde danach als echter Knoten in `GET /product/hierarchies`.
+ *
+ * Verboten sind allein die Zeichen, die kein XML-Dokument tragen kann: die Antwort der DTI
+ * geht in eine AAS-Umgebung, und ein Steuerzeichen im Namen macht sie dort unlesbar.
+ */
+export function pruefeKnotenname(name: unknown): void {
+  if (typeof name !== "string") {
+    throw badRequest("knoten-name", "A hierarchy node name must be a string.");
+  }
+  if (name.length > 450) {
+    throw badRequest("knoten-name", "A hierarchy node name must be at most 450 characters.");
+  }
+  if (XML_VERBOTEN.test(name)) {
+    throw badRequest("knoten-name", "A hierarchy node name contains characters XML cannot carry.");
+  }
+}
+
+/**
  * Der Abholweg eines Dokumentwerts.
  *
  * **Der Ticketweg ist für Bilder nicht erlaubt.** Der Guide sagt es in seiner Tabelle

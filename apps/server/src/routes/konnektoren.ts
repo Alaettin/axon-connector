@@ -5,7 +5,6 @@ import type { Kontext } from "../kontext.js";
 import {
   entferneDatei,
   lisDateiInhalt,
-  listeDateien,
   nimmDatei,
   type DateiEintrag,
 } from "../services/dateien.js";
@@ -111,7 +110,15 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       const m = mandant(ctx, req);
       const { id } = req.params as { id: string };
       holeKonnektor(ctx, m, id);
-      return { dateien: listeDateien(ctx, m, id) };
+      /*
+       * `holeDateien` und nicht `listeDateien`: nur die erste zählt die Zuordnungen mit.
+       * Die Oberfläche zeigt sie an zwei Stellen, in der Kennzahl „zugeordnet" und in der
+       * Dokumentwahl im Raster, und beide standen bis zum 12.08.2026 auf 0 beziehungsweise
+       * „undefined", weil hier die ärmere der beiden Listen antwortete. Ein Feld, das der Typ
+       * verspricht und der Dienst nicht liefert, fällt nirgends auf: `undefined > 0` ist
+       * einfach `false`.
+       */
+      return { dateien: holeDateien(ctx, m, id) };
     });
 
     scope.post("/api/konnektoren/:id/dateien", async (req, reply) => {

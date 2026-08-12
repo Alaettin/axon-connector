@@ -13,7 +13,9 @@ import {
 } from "@/bausteine/Bausteine";
 import { Fussleiste } from "@/components/Fussleiste";
 import { Marke } from "@/components/Marke";
+import { Sprachknopf } from "@/components/Sprachknopf";
 import { groesseLesbar } from "@/lib/utils";
+import { useAnsicht } from "@/store/ansicht";
 import { useAuth } from "@/store/auth";
 
 interface Konnektor {
@@ -51,7 +53,8 @@ interface Kontingente {
  * jetzt der Weg hinein.
  */
 export function KonnektorenRoute() {
-  const { benutzer, arbeitsbereich, abmelden } = useAuth();
+  const { benutzer, abmelden } = useAuth();
+  const sprache = useAnsicht((z) => z.sprache);
   const navigate = useNavigate();
   const [liste, setListe] = useState<Konnektor[]>([]);
   const [kontingente, setKontingente] = useState<Kontingente | null>(null);
@@ -149,9 +152,7 @@ export function KonnektorenRoute() {
       >
         <Marke />
         <div className="ml-auto flex items-center gap-4">
-          {arbeitsbereich !== null && (
-            <span className="mikro">Arbeitsbereich: {arbeitsbereich.name}</span>
-          )}
+          <Sprachknopf />
           <Knopf art="still" onClick={() => void abmelden()} style={{ padding: "6px 12px" }}>
             Abmelden
           </Knopf>
@@ -329,7 +330,7 @@ export function KonnektorenRoute() {
         />
       )}
 
-      <Fussleiste rechts={<span className="mikro">Fassung {__APP_VERSION__}</span>} />
+      <Fussleiste sprache={sprache === "en" ? "en-GB" : "de-DE"} />
     </div>
   );
 }

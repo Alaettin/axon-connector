@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { wendeAn } from "../src/services/aenderungen.js";
 import { holeBestand } from "../src/services/bestand.js";
+import { baueBaum } from "../src/services/hierarchie.js";
 import { baueEinen, type Pruefstand } from "./helpers/app.js";
 import { ITEM, legeProbeAn, type Probe } from "./helpers/konnektor.js";
 
@@ -177,5 +178,142 @@ describe("Items", () => {
     const b = bestand();
     expect(b.items.some((i) => i.itemId === ITEM)).toBe(false);
     expect(b.werte.filter((w) => w.itemId === ITEM)).toEqual([]);
+  });
+});
+
+/**
+ * Die Hierarchie.
+ *
+ * Der heikle Teil ist nicht das Umhängen selbst, sondern was **daneben** mitwandern muss:
+ * die Pfade aller anderen Assets, wenn eine Ebene entsteht oder wegfällt, und der Baum aus
+ * `GET /product/hierarchies`, der eine Ableitung der Pfade ist und keine eigene Wahrheit.
+ */
+describe("Hierarchie", () => {
+  const pfadVon = (itemId: string) =>
+    bestand().items.find((i) => i.itemId === itemId)?.hierarchiePfad ?? [];
+
+  it("hängt genau ein Asset um und lässt die anderen stehen", () => {
+    anwenden([
+      {
+        art: "item-hierarchie",
+        itemId: "VNDP77EV202504292",
+        hierarchiePfad: ["28 Mechanical engineering"],
+      },
+    ]);
+    expect(pfadVon("VNDP77EV202504292")).toEqual(["28 Mechanical engineering"]);
+    // Das andere Asset teilte die erste Stufe und bleibt, wo es war.
+    expect(pfadVon(ITEM)[0]).toBe("27 Electric engineering");
+  });
+
+  it("weist eine unbekannte itemId zurück, statt still nichts zu tun", () => {
+    expect(() =>
+      anwenden([{ art: "item-hierarchie", itemId: "GIBTESNICHT", hierarchiePfad: ["x"] }]),
+    ).toThrow(/Unknown itemId/);
+  });
+
+  it("leitet den Baum nach dem Umhängen neu ab", () => {
+    anwenden([
+      {
+        art: "item-hierarchie",
+        itemId: "VNDP77EV202504292",
+        hierarchiePfad: ["28 Mechanical engineering"],
+      },
+    ]);
+    const wurzeln = baueBaum(stand.ctx, probe.mandantId, probe.konnektorId);
+    const namen = wurzeln.map((w) => w.name).sort();
+    /*
+     * Der neue Knoten muss da sein. Wäre der Baum nicht neu abgeleitet, stünde er nicht
+     * drin, und `/product/hierarchies` widerspräche `/product/{itemId}/hierarchy`, ohne dass
+     * irgendetwas fehlschlägt.
+     */
+    expect(namen).toContain("28 Mechanical engineering");
+    expect(namen).toContain("27 Electric engineering");
+  });
+
+  it("benennt eine Ebene um, ohne einen Pfad anzufassen", () => {
+    anwenden([{ art: "ebene-um", level: 2, name: "Hauptgruppe" }]);
+    const b = bestand();
+    expect(b.ebenen.find((e) => e.level === 2)?.name).toBe("Hauptgruppe");
+    expect(pfadVon(ITEM)).toHaveLength(4);
+    expect(pfadVon(ITEM)[1]).toBe("27-05 Accumulator, battery");
+  });
+
+  it("schiebt beim Einfügen einer Ebene jeden Pfad mit", () => {
+    anwenden([{ art: "ebene-neu", level: 2, name: "Zwischenstufe" }]);
+
+    const b = bestand();
+    expect(b.ebenen.map((e) => `${String(e.level)}:${e.name}`)).toEqual([
+      "1:Segment",
+      "2:Zwischenstufe",
+      "3:Main Group",
+      "4:Group",
+      "5:Class",
+    ]);
+
+    /*
+     * **Das ist der eigentliche Prüfpunkt.** Ohne das Mitwandern stünde
+     * "27-05 Accumulator, battery" danach auf der neuen Ebene 2 und damit unter dem falschen
+     * Namen. Der Fehler wäre in der Oberfläche unsichtbar und fiele erst in der DTI auf.
+     */
+    expect(pfadVon(ITEM)).toEqual([
+      "27 Electric engineering",
+      "",
+      "27-05 Accumulator, battery",
+      "27-05-10 Traction battery",
+      "27-05-10-01 Electric vehicle battery",
+    ]);
+    // Der kurze Pfad reicht nicht bis zur Stelle und bleibt unverändert.
+    expect(pfadVon("VNDP77EV202504292")).toEqual(["27 Electric engineering"]);
+  });
+
+  it("schließt beim Entfernen einer Ebene die Lücke in jedem Pfad", () => {
+    anwenden([{ art: "ebene-weg", level: 2 }]);
+
+    const b = bestand();
+    expect(b.ebenen.map((e) => `${String(e.level)}:${e.name}`)).toEqual([
+      "1:Segment",
+      "2:Group",
+      "3:Class",
+    ]);
+    expect(pfadVon(ITEM)).toEqual([
+      "27 Electric engineering",
+      "27-05-10 Traction battery",
+      "27-05-10-01 Electric vehicle battery",
+    ]);
+  });
+
+  it("lässt die letzte Ebene nicht entfernen", () => {
+    anwenden([{ art: "ebene-weg", level: 4 }]);
+    anwenden([{ art: "ebene-weg", level: 3 }]);
+    anwenden([{ art: "ebene-weg", level: 2 }]);
+    /*
+     * Ohne eine einzige Ebene wäre der Bestand nicht mehr in ein Excel-Blatt zu schreiben:
+     * dessen Format verlangt den Hierarchieblock, und ein leerer Block ist dort kein
+     * zulässiger Zustand.
+     */
+    expect(() => anwenden([{ art: "ebene-weg", level: 1 }])).toThrow(/last hierarchy level/);
+  });
+
+  it("lässt keine Lücke in den Ebenen entstehen", () => {
+    expect(() => anwenden([{ art: "ebene-neu", level: 9, name: "Zu tief" }])).toThrow(/gap/);
+  });
+
+  it("weist Steuerzeichen in einem Knotennamen zurück", () => {
+    expect(() =>
+      anwenden([
+        { art: "item-hierarchie", itemId: ITEM, hierarchiePfad: ["gut", "b\u0000se"] },
+      ]),
+    ).toThrow(/XML cannot carry/);
+  });
+
+  it("nimmt die ganze Liste zurück, wenn eine spätere Änderung scheitert", () => {
+    expect(() =>
+      anwenden([
+        { art: "ebene-um", level: 1, name: "Bereich" },
+        { art: "item-hierarchie", itemId: "GIBTESNICHT", hierarchiePfad: ["x"] },
+      ]),
+    ).toThrow();
+    // Die erste Änderung darf nicht stehen geblieben sein.
+    expect(bestand().ebenen.find((e) => e.level === 1)?.name).toBe("Segment");
   });
 });

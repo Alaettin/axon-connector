@@ -20,22 +20,6 @@ function wo(hash: string | null): "datenbank" | "ablage" {
   return hash === null ? "datenbank" : "ablage";
 }
 
-export function listeDateien(ctx: Kontext, mandantId: string, konnektorId: string): DateiEintrag[] {
-  const db = ctx.mandanten.hole(mandantId);
-  return db
-    .select({
-      id: dateien.id,
-      name: dateien.name,
-      mimeType: dateien.mimeType,
-      groesse: dateien.groesse,
-      hash: dateien.hash,
-    })
-    .from(dateien)
-    .where(eq(dateien.konnektorId, konnektorId))
-    .all()
-    .map(({ hash, ...rest }) => ({ ...rest, wo: wo(hash) }));
-}
-
 /**
  * Nimmt eine Datei an.
  *
