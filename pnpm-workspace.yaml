@@ -1,0 +1,5 @@
+packages:
+  - "apps/*"
+
+# Kein packages/core: in Auftrag 1 gibt es nichts zu teilen. Es kommt dazu, wenn Auftrag 2
+# Spec-Typen zwischen Server und Web braucht.

@@ -1,0 +1,283 @@
+import { unzipSync, zipSync } from "fflate";
+import { badRequest } from "../errors.js";
+import type { Kontext } from "../kontext.js";
+import { saeAus, type Aussaat } from "./aussaat.js";
+import { holeBestand, holeDateien } from "./bestand.js";
+import { lisDateiInhalt, nimmDatei } from "./dateien.js";
+import { holeEinstellungen, setzeEinstellungen } from "./konnektorEinstellungen.js";
+import { holeKonnektor, legeKonnektorAn, listeKonnektoren } from "./konnektoren.js";
+
+/**
+ * Export und Import eines Konnektors als **eine** ZIP-Datei.
+ *
+ * Das ist der Ersatz für die gestrichene automatische Sicherung, und der Preis steht in der
+ * Akte: ein Plattenausfall oder ein gelöschtes Volume bedeutet Totalverlust, und niemand
+ * wird täglich von Hand exportieren. Dafür trägt dieselbe Funktion mehr als eine Sicherung:
+ * Umzug zwischen Instanzen, Weitergabe an einen Kunden, Vorlagen und das Nachstellen eines
+ * Fehlers.
+ *
+ * **Ausgegeben werden die Daten als JSON, nicht die Mandanten-DB als Datei.** Die wäre an
+ * den Schemastand gebunden und beim Zurücklesen in eine neuere Fassung wertlos, und sie
+ * enthielte fremde Konnektoren desselben Arbeitsbereichs.
+ */
+
+const MANIFEST = "manifest.json";
+const DATEN = "daten.json";
+const ORDNER = "dateien/";
+
+interface Manifest {
+  fassung: number;
+  konnektor: string;
+  specVersion: string;
+  appVersion: string;
+  erzeugtAm: string;
+  dateien: { pfad: string; name: string; mimeType: string; groesse: number }[];
+}
+
+/** Die Fassung des Paketformats, nicht die der Anwendung. */
+const PAKETFASSUNG = 1;
+
+export async function baueP(
+  ctx: Kontext,
+  mandantId: string,
+  konnektorId: string,
+): Promise<{ dateiname: string; daten: Buffer }> {
+  const k = holeKonnektor(ctx, mandantId, konnektorId);
+  const bestand = holeBestand(ctx, mandantId, konnektorId);
+  const dateiliste = holeDateien(ctx, mandantId, konnektorId);
+
+  const eintraege: Record<string, Uint8Array> = {};
+  const manifestDateien: Manifest["dateien"] = [];
+
+  for (const d of dateiliste) {
+    /*
+     * Der Pfad im Paket ist die Dateikennung, nicht der Dateiname: zwei Dokumente dürfen
+     * denselben Namen tragen, und ein Kundendateiname kann alles enthalten, auch einen
+     * Schrägstrich. Der Name steht im Manifest.
+     */
+    const pfad = `${ORDNER}${d.id}`;
+    const inhalt = await lisInhalt(ctx, mandantId, konnektorId, d.id);
+    if (inhalt !== null) {
+      eintraege[pfad] = inhalt;
+      manifestDateien.push({ pfad, name: d.name, mimeType: d.mimeType, groesse: d.groesse });
+    }
+  }
+
+  const manifest: Manifest = {
+    fassung: PAKETFASSUNG,
+    konnektor: k.name,
+    specVersion: "1.0.0",
+    appVersion: __APP_VERSION__,
+    erzeugtAm: new Date().toISOString(),
+    dateien: manifestDateien,
+  };
+
+  eintraege[MANIFEST] = Buffer.from(JSON.stringify(manifest, null, 2), "utf8");
+  eintraege[DATEN] = Buffer.from(
+    JSON.stringify(
+      {
+        ebenen: bestand.ebenen,
+        eigenschaften: bestand.eigenschaften,
+        items: bestand.items,
+        werte: bestand.werte,
+        einstellungen: holeEinstellungen(ctx, mandantId, konnektorId),
+      },
+      null,
+      2,
+    ),
+    "utf8",
+  );
+
+  const tag = new Date().toISOString().slice(0, 10);
+  return {
+    dateiname: `${k.name}-${tag}.zip`,
+    daten: Buffer.from(zipSync(eintraege, { level: 6 })),
+  };
+}
+
+async function lisInhalt(
+  ctx: Kontext,
+  mandantId: string,
+  konnektorId: string,
+  dateiId: string,
+): Promise<Uint8Array | null> {
+  try {
+    const { daten } = await lisDateiInhalt(ctx, mandantId, konnektorId, dateiId);
+    return daten;
+  } catch {
+    // Eine Datei, deren Bytes fehlen, hält den Export nicht auf. Sie fehlt dann auch im
+    // Manifest, und das Paket ist in sich stimmig statt halb.
+    return null;
+  }
+}
+
+export interface PaketBericht {
+  konnektorId: string;
+  name: string;
+  eigenschaften: number;
+  items: number;
+  werte: number;
+  dateien: number;
+  warnungen: string[];
+}
+
+/**
+ * Liest ein Paket ein.
+ *
+ * @param ziel `neu` legt einen Konnektor an, sonst wird der genannte **überschrieben**. Die
+ * Oberfläche warnt vorher, was dabei verloren geht; hier wird es ausgeführt.
+ */
+export async function lisP(
+  ctx: Kontext,
+  mandantId: string,
+  daten: Buffer,
+  ziel: { art: "neu"; name?: string } | { art: "ueber"; konnektorId: string },
+): Promise<PaketBericht> {
+  let eintraege: Record<string, Uint8Array>;
+  try {
+    eintraege = unzipSync(new Uint8Array(daten));
+  } catch {
+    throw badRequest("paket-kaputt", "The file is not a readable ZIP archive.");
+  }
+
+  const manifestRoh = eintraege[MANIFEST];
+  const datenRoh = eintraege[DATEN];
+  if (manifestRoh === undefined || datenRoh === undefined) {
+    throw badRequest(
+      "paket-unvollstaendig",
+      `The archive must contain ${MANIFEST} and ${DATEN}.`,
+    );
+  }
+
+  const manifest = JSON.parse(Buffer.from(manifestRoh).toString("utf8")) as Manifest;
+  if (manifest.fassung > PAKETFASSUNG) {
+    // Ein Paket aus einer neueren Fassung kann Felder tragen, die wir stillschweigend
+    // verlören. Lieber abweisen als die Hälfte einlesen.
+    throw badRequest(
+      "paket-zu-neu",
+      `This archive was written by a newer version (format ${String(manifest.fassung)}).`,
+    );
+  }
+
+  const inhalt = JSON.parse(Buffer.from(datenRoh).toString("utf8")) as {
+    ebenen?: { level: number; name: string }[];
+    eigenschaften?: {
+      propertyId: string;
+      name?: string;
+      beschreibung?: string;
+      typ?: string;
+      mlp?: boolean;
+      filter?: Record<string, string[]>;
+      semanticIds?: string[];
+    }[];
+    items?: { itemId: string; hierarchiePfad?: string[] }[];
+    werte?: {
+      itemId: string;
+      propertyId: string;
+      sprache?: string;
+      wert?: string;
+      weg?: string;
+      dateiId?: string | null;
+    }[];
+    einstellungen?: Record<string, unknown>;
+  };
+
+  const konnektorId =
+    ziel.art === "neu"
+      ? legeKonnektorAn(ctx, mandantId, ziel.name ?? naechsterName(ctx, mandantId, manifest.konnektor))
+          .id
+      : holeKonnektor(ctx, mandantId, ziel.konnektorId).id;
+  const k = holeKonnektor(ctx, mandantId, konnektorId);
+
+  /*
+   * Erst die Dateien, dann die Daten. Die Werte verweisen auf Dateikennungen, und die
+   * entstehen beim Hochladen neu; ohne diese Reihenfolge zeigten sie ins Leere.
+   */
+  const neueId = new Map<string, string>();
+  for (const d of manifest.dateien) {
+    const bytes = eintraege[d.pfad];
+    if (bytes === undefined) continue;
+    const eintrag = await nimmDatei(ctx, mandantId, konnektorId, d.name, Buffer.from(bytes));
+    neueId.set(d.pfad.slice(ORDNER.length), eintrag.id);
+  }
+
+  const aussaat: Aussaat = {
+    ebenen: inhalt.ebenen ?? [],
+    knoten: baueKnotenAusPfaden(inhalt.items ?? []),
+    eigenschaften: (inhalt.eigenschaften ?? []).map((e) => ({
+      propertyId: e.propertyId,
+      name: e.name ?? "",
+      beschreibung: e.beschreibung ?? "",
+      typ: e.typ === "document" ? "document" : "property",
+      mlp: e.mlp ?? false,
+      filter: e.filter ?? {},
+      semanticIds: e.semanticIds ?? [],
+    })),
+    items: (inhalt.items ?? []).map((i) => ({
+      itemId: i.itemId,
+      hierarchiePfad: i.hierarchiePfad ?? [],
+    })),
+    werte: (inhalt.werte ?? []).map((w) => ({
+      itemId: w.itemId,
+      propertyId: w.propertyId,
+      sprache: w.sprache ?? "",
+      wert: w.wert ?? "",
+      weg: (w.weg === "referenz" || w.weg === "ticket" ? w.weg : "wert") as
+        | "wert"
+        | "referenz"
+        | "ticket",
+      ...(w.dateiId == null ? {} : { dateiId: neueId.get(w.dateiId) }),
+    })),
+  };
+
+  const bericht = saeAus(ctx, mandantId, konnektorId, k.schluessel, aussaat);
+  if (inhalt.einstellungen !== undefined) {
+    setzeEinstellungen(ctx, mandantId, konnektorId, inhalt.einstellungen);
+  }
+
+  return {
+    konnektorId,
+    name: k.name,
+    eigenschaften: bericht.eigenschaften,
+    items: bericht.items,
+    werte: bericht.werte,
+    dateien: neueId.size,
+    warnungen: bericht.warnungen,
+  };
+}
+
+/**
+ * `vn-produktdaten-01` wird zu `vn-produktdaten-01-2`, wenn der Name schon vergeben ist.
+ *
+ * Ein Import darf nicht daran scheitern, dass es den Konnektor schon gibt: der häufigste
+ * Fall ist genau der, ein Paket noch einmal einzulesen, um einen alten Stand danebenzulegen.
+ */
+function naechsterName(ctx: Kontext, mandantId: string, vorschlag: string): string {
+  const belegt = new Set(listeKonnektoren(ctx, mandantId).map((k) => k.name));
+  if (!belegt.has(vorschlag)) return vorschlag;
+  for (let n = 2; n < 1000; n += 1) {
+    const kandidat = `${vorschlag}-${String(n)}`;
+    if (!belegt.has(kandidat)) return kandidat;
+  }
+  throw badRequest("name-belegt", "No free name found for the imported connector.");
+}
+
+/** Aus den Hierarchiepfaden der Items einen Baum bauen. */
+function baueKnotenAusPfaden(items: { hierarchiePfad?: string[] }[]) {
+  const gesehen = new Map<string, { name: string; level: number; eltern: string | null }>();
+  for (const i of items) {
+    const pfad = i.hierarchiePfad ?? [];
+    for (let n = 0; n < pfad.length; n += 1) {
+      const name = pfad[n] ?? "";
+      if (name === "") continue;
+      const schluessel = `${String(n + 1)}:${name}`;
+      if (gesehen.has(schluessel)) continue;
+      gesehen.set(schluessel, {
+        name,
+        level: n + 1,
+        eltern: n === 0 ? null : (pfad[n - 1] ?? null),
+      });
+    }
+  }
+  return [...gesehen.values()].sort((a, b) => a.level - b.level);
+}

@@ -1,0 +1,21 @@
+node_modules/
+dist/
+coverage/
+data/
+.DS_Store
+*.log
+
+# Geheimnisse. `.env.example` ist die Vorlage und gehoert ins Repo.
+.env
+.env.*
+!.env.example
+
+# Die Entwuerfe aus Claude Design. Sie sind die Vorlage fuer die Oberflaeche und in
+# `Design-System.md` in Obsidian aufgeschluesselt; ins Repo gehoert der Code, nicht das
+# Werkzeug, mit dem er entworfen wurde. Der Ordner bleibt daneben liegen.
+AXON Studio Design-System/
+
+# Die Abnahme: abgelegte Sitzung und Berichte.
+e2e/.auth/
+test-results/
+playwright-report/

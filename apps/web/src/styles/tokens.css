@@ -1,0 +1,269 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@import "@fontsource/raleway/300.css";
+@import "@fontsource/raleway/400.css";
+@import "@fontsource/raleway/500.css";
+@import "@fontsource/raleway/600.css";
+@import "@fontsource/ibm-plex-sans/300.css";
+@import "@fontsource/ibm-plex-sans/400.css";
+@import "@fontsource/ibm-plex-sans/500.css";
+@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+
+/*
+ * AXON Connector, Tokens.
+ *
+ * Die Werte sind **gemessen**, nicht entworfen: sie stehen so im CSS der Prototypen aus
+ * Claude Design (`AXON Studio Design-System/*.dc.html`) und sind in Obsidian unter
+ * `Design-System.md` aufgeschluesselt. Wer einen Wert aendert, aendert ihn zuerst dort.
+ *
+ * Zwei Abweichungen gegenueber dem UI-UX-Briefing sind Absicht und dokumentiert: die
+ * Glasdeckkraft ist 0,062 (das Briefing nannte 0,66, bei dem Wert waere die Flaeche hell,
+ * und helle Flaechen sind ausgeschlossen), und `#0C2C58` ist der Dialoggrund waehrend
+ * `#071F45` der Seitengrund ist (im Briefing vertauscht).
+ *
+ * Es gibt genau **eine** Erscheinung. Kein Hellmodus, kein `prefers-color-scheme`, keine
+ * `.dark`-Klasse: die Entwuerfe kennen nur diese eine, und ein zweiter Satz Werte waere
+ * ein zweiter Satz Entscheidungen, den niemand getroffen hat.
+ */
+
+:root {
+  /* Flaechen */
+  --c-grund: #071f45;
+  --c-core: #1c5db3;
+  --c-dialog: #0c2c58;
+  --c-fussleiste: #04142c;
+
+  /* Zustaende. Drei, nicht vier: der Pruefstand mit seinem Grau ist gestrichen. */
+  --c-akzent: #00a587;
+  --c-akzent-hover: #00b694;
+  --c-akzent-hell: #7fd8c6;
+  --c-warn: #f77039;
+  --c-warn-text: #f0a882;
+  --c-fehler: #e23b4e;
+  --c-fehler-text: #f2818c;
+
+  /*
+   * Dokument gegen Eigenschaft, und Filterwert gegen Filterschluessel. Sie standen in den
+   * Entwuerfen als Einzelfarben im Bauteil; als Token wandern sie nicht auseinander.
+   */
+  --c-dokument: rgb(141 60 198 / 0.85);
+  --c-dokument-text: #9b5fcb;
+  --c-filterwert: rgb(226 183 228 / 0.16);
+  --c-filterwert-rand: rgb(226 183 228 / 0.45);
+
+  /* Schrift auf dem Grund */
+  --c-schrift: #ffffff;
+  --c-schrift-still: rgb(255 255 255 / 0.68);
+  --c-schrift-stiller: rgb(255 255 255 / 0.64);
+
+  /* Glas */
+  --glas: rgb(255 255 255 / 0.062);
+  --glas-rand: rgb(255 255 255 / 0.17);
+  /* Der Ersatz, wenn der Nutzer weniger Transparenz verlangt. Deckend, nicht streuend. */
+  --glas-ersatz: #123467;
+
+  /* Schriften */
+  --f-mark: "Raleway", "IBM Plex Sans", sans-serif;
+  --f-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /*
+   * Groesse und Laufweite gehoeren zusammen. Grosse Titel laufen eng, Mikrolabels weit:
+   * eine feste Laufweite waere bei 34px zu locker und bei 9,5px unlesbar.
+   */
+  --t-page: 34px;
+  --tr-page: -0.02em;
+  --t-mark: 33px;
+  --tr-mark: -0.012em;
+  --t-body: 13px;
+  --tr-body: 0em;
+  --t-ui: 12.5px;
+  --tr-ui: 0.004em;
+  --t-mono: 12px;
+  --tr-mono: 0.01em;
+  --t-label: 10.5px;
+  --tr-label: 0.11em;
+  --t-mikro: 9.5px;
+  --tr-mikro: 0.14em;
+
+  /* Masse aus den Entwuerfen */
+  --h-kopfzeile: 62px;
+  --b-sidebar: 208px;
+  --h-fussleiste: 28px;
+  --h-zeile: 34px;
+
+  /* Radien. Die Leiter endet bei 8px, darueber wirkt nichts mehr praezise. */
+  --radius-karte: 8px;
+  --radius-feld: 6px;
+  --radius-knopf: 5px;
+  --radius-marke: 3px;
+}
+
+@theme inline {
+  --color-grund: var(--c-grund);
+  --color-core: var(--c-core);
+  --color-dialog: var(--c-dialog);
+  --color-fussleiste: var(--c-fussleiste);
+  --color-akzent: var(--c-akzent);
+  --color-akzent-hover: var(--c-akzent-hover);
+  --color-akzent-hell: var(--c-akzent-hell);
+  --color-warn: var(--c-warn);
+  --color-warn-text: var(--c-warn-text);
+  --color-fehler: var(--c-fehler);
+  --color-fehler-text: var(--c-fehler-text);
+  --color-dokument: var(--c-dokument);
+  --color-dokument-text: var(--c-dokument-text);
+  --color-schrift: var(--c-schrift);
+  --color-schrift-still: var(--c-schrift-still);
+  --color-schrift-stiller: var(--c-schrift-stiller);
+  --color-glas: var(--glas);
+  --color-glas-rand: var(--glas-rand);
+
+  --font-mark: var(--f-mark);
+  --font-ui: var(--f-ui);
+  --font-mono: var(--f-mono);
+
+  --text-page: var(--t-page);
+  --text-page--letter-spacing: var(--tr-page);
+  --text-mark: var(--t-mark);
+  --text-mark--letter-spacing: var(--tr-mark);
+  --text-body: var(--t-body);
+  --text-body--letter-spacing: var(--tr-body);
+  --text-ui: var(--t-ui);
+  --text-ui--letter-spacing: var(--tr-ui);
+  --text-mono: var(--t-mono);
+  --text-mono--letter-spacing: var(--tr-mono);
+  --text-label: var(--t-label);
+  --text-label--letter-spacing: var(--tr-label);
+  --text-mikro: var(--t-mikro);
+  --text-mikro--letter-spacing: var(--tr-mikro);
+
+  --radius-karte: var(--radius-karte);
+  --radius-feld: var(--radius-feld);
+  --radius-knopf: var(--radius-knopf);
+  --radius-marke: var(--radius-marke);
+}
+
+@layer base {
+  html {
+    background: var(--c-grund);
+  }
+
+  body {
+    margin: 0;
+    background: var(--c-grund);
+    color: var(--c-schrift);
+    font-family: var(--f-ui);
+    font-size: var(--t-body);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /*
+   * Zwei Ebenen Hintergrund: die Grundflaeche und ein Verlauf darueber, beide fest. Der
+   * Inhalt liegt auf z-index 3.
+   */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    background: linear-gradient(
+      178deg,
+      rgb(28 93 179 / 0.14) 0%,
+      rgb(28 93 179 / 0.05) 46%,
+      rgb(2 10 26 / 0.2) 100%
+    );
+    pointer-events: none;
+  }
+
+  ::selection {
+    background: rgb(0 165 135 / 0.3);
+  }
+
+  /* Duenne Rollbalken, wie in den Entwuerfen. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / 0.16) transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: rgb(255 255 255 / 0.16);
+    border-radius: 4px;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: rgb(255 255 255 / 0.3);
+  }
+
+  /*
+   * Vom Browser ausgefuellte Felder bleiben durchsichtig.
+   *
+   * Der uebliche Kniff `transition: background-color 100000s` wirkt in Chromium **nie**:
+   * er verzoegert einen Uebergang, und Chromium setzt die Farbe ohne Uebergang, direkt und
+   * mit `!important` aus dem Browser-Stylesheet. Was traegt, ist `background-clip: text`,
+   * der Grund wird auf die Buchstaben beschnitten.
+   *
+   * Und zwar mit einem **eigenen Token**, nicht mit `currentcolor`: Chromium setzt beim
+   * Autofill auch `color` mit `!important`, heraus kaeme sonst dunkle Schrift auf dunklem
+   * Grund.
+   */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus {
+    background-clip: text;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: var(--c-schrift);
+    caret-color: var(--c-schrift);
+  }
+}
+
+@layer components {
+  /*
+   * Jede streuende Flaeche traegt `data-glas`. Ohne die Marke bliebe sie streuend stehen,
+   * wenn der Nutzer weniger Transparenz verlangt hat: er hat darum gebeten und bekaeme sie
+   * an einer Stelle nicht. Der Fehler faellt nur jemandem auf, der die Einstellung
+   * benutzt, also niemandem beim Entwickeln.
+   */
+  /*
+   * **Kein handgeschriebenes `-webkit-backdrop-filter`.** Lightning CSS, das Tailwind 4
+   * mitbringt, fasst die beiden Deklarationen zusammen und wirft dabei die unpraefixierte
+   * weg: im gebauten CSS stand danach nur noch `-webkit-backdrop-filter`, und der Effekt
+   * fiel aus. Gemessen am 12.08.2026 im Browserdurchlauf, im Entwicklungsbetrieb faellt es
+   * nicht auf, weil dort nicht minimiert wird. Praefixe setzt der Bau nach seinen
+   * Zielbrowsern, von Hand gehoert hier keiner hin.
+   */
+  [data-glas] {
+    background: var(--glas);
+    border: 1px solid var(--glas-rand);
+    backdrop-filter: blur(20px) saturate(125%);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    [data-glas] {
+      background: var(--glas-ersatz);
+      backdrop-filter: none;
+    }
+  }
+
+  /* Das Mikrolabel: immer Grossbuchstaben, immer weit laufend. */
+  .mikro {
+    font-size: var(--t-mikro);
+    letter-spacing: var(--tr-mikro);
+    text-transform: uppercase;
+    color: var(--c-schrift-stiller);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}

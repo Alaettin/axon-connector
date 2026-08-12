@@ -1,0 +1,353 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "2195b8bd-a8b6-4bc9-98ae-51402af8f686",
+  "prevId": "00000000-0000-0000-0000-000000000000",
+  "tables": {
+    "konnektoren": {
+      "name": "konnektoren",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "schluessel": {
+          "name": "schluessel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "mandant_id": {
+          "name": "mandant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'entwurf'"
+        },
+        "spec_version": {
+          "name": "spec_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'1.0.0'"
+        },
+        "app_version": {
+          "name": "app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'1.0.0'"
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        },
+        "geaendert_am": {
+          "name": "geaendert_am",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "konnektoren_schluessel_unique": {
+          "name": "konnektoren_schluessel_unique",
+          "columns": [
+            "schluessel"
+          ],
+          "isUnique": true
+        },
+        "konnektor_mandant": {
+          "name": "konnektor_mandant",
+          "columns": [
+            "mandant_id"
+          ],
+          "isUnique": false
+        },
+        "konnektor_name_je_mandant": {
+          "name": "konnektor_name_je_mandant",
+          "columns": [
+            "mandant_id",
+            "name"
+          ],
+          "isUnique": true
+        }
+      },
+      "foreignKeys": {
+        "konnektoren_mandant_id_mandanten_id_fk": {
+          "name": "konnektoren_mandant_id_mandanten_id_fk",
+          "tableFrom": "konnektoren",
+          "tableTo": "mandanten",
+          "columnsFrom": [
+            "mandant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "kontingente": {
+      "name": "kontingente",
+      "columns": {
+        "mandant_id": {
+          "name": "mandant_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "max_konnektoren": {
+          "name": "max_konnektoren",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 20
+        },
+        "max_ablage_bytes": {
+          "name": "max_ablage_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 2147483648
+        },
+        "max_assets": {
+          "name": "max_assets",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 50000
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "kontingente_mandant_id_mandanten_id_fk": {
+          "name": "kontingente_mandant_id_mandanten_id_fk",
+          "tableFrom": "kontingente",
+          "tableTo": "mandanten",
+          "columnsFrom": [
+            "mandant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "mandanten": {
+      "name": "mandanten",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'aktiv'"
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "mitgliedschaften": {
+      "name": "mitgliedschaften",
+      "columns": {
+        "mandant_id": {
+          "name": "mandant_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "nutzer_id": {
+          "name": "nutzer_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "rolle": {
+          "name": "rolle",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'eigentuemer'"
+        },
+        "angelegt_am": {
+          "name": "angelegt_am",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "(unixepoch() * 1000)"
+        }
+      },
+      "indexes": {
+        "mitglied_nutzer": {
+          "name": "mitglied_nutzer",
+          "columns": [
+            "nutzer_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "mitgliedschaften_mandant_id_mandanten_id_fk": {
+          "name": "mitgliedschaften_mandant_id_mandanten_id_fk",
+          "tableFrom": "mitgliedschaften",
+          "tableTo": "mandanten",
+          "columnsFrom": [
+            "mandant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "mitgliedschaften_mandant_id_nutzer_id_pk": {
+          "columns": [
+            "mandant_id",
+            "nutzer_id"
+          ],
+          "name": "mitgliedschaften_mandant_id_nutzer_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "zaehler": {
+      "name": "zaehler",
+      "columns": {
+        "mandant_id": {
+          "name": "mandant_id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "konnektoren": {
+          "name": "konnektoren",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "ablage_bytes": {
+          "name": "ablage_bytes",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "assets": {
+          "name": "assets",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "zaehler_mandant_id_mandanten_id_fk": {
+          "name": "zaehler_mandant_id_mandanten_id_fk",
+          "tableFrom": "zaehler",
+          "tableTo": "mandanten",
+          "columnsFrom": [
+            "mandant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

@@ -1,0 +1,11 @@
+# Ein Zeilenende im Bestand, LF, unabhaengig davon, auf welchem System gearbeitet wird.
+# Ohne diese Zeile meldet Git unter Windows bei jeder Datei eine Umwandlung, und der erste
+# Griff eines Kollegen unter Linux erzeugt einen Unterschied ueber das ganze Repo.
+* text=auto eol=lf
+
+# Binaerdateien nicht anfassen. Die Testfixture ist eine ZIP-Datei; ein umgewandeltes
+# Zeilenende darin macht sie unlesbar, und der Fehler saehe wie ein Fehler im Excel-Weg aus.
+*.xlsx binary
+*.png binary
+*.woff binary
+*.woff2 binary

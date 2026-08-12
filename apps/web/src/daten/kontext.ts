@@ -1,0 +1,19 @@
+import type { Aenderung, Bestand, Konnektor } from "./typen";
+
+/**
+ * Was jeder Bereich vom Rahmen bekommt.
+ *
+ * Ein Kontext statt sechsmal derselben Ladelogik: der Bestand wird einmal geholt, die
+ * Bereiche zeigen ihn. `senden` ist die Sammeländerung, und sie ist bewusst die **einzige**
+ * Schreibstelle der Oberfläche.
+ */
+export interface BereichKontext {
+  konnektor: Konnektor;
+  bestand: Bestand | null;
+  laedt: boolean;
+  /** `still` lässt den Ladehinweis weg, siehe den Kommentar bei `neuLaden`. */
+  neuLaden: (still?: boolean) => Promise<void>;
+  senden: (aenderungen: Aenderung[]) => Promise<void>;
+  /** Nur die Assets, deren Werte geladen werden sollen. Leer heißt: die Vorgabe. */
+  setAssetauswahl: (assets: string[] | null) => void;
+}

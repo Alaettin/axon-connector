@@ -1,0 +1,148 @@
+/** Was der Server liefert. Eine Stelle, damit die Bereiche sich nicht widersprechen. */
+
+export interface Konnektor {
+  id: string;
+  schluessel: string;
+  name: string;
+  status: string;
+  angelegtAm: number;
+  geaendertAm: number;
+  basisAdresse: string;
+}
+
+export interface Kontingente {
+  konnektoren: { belegt: number; grenze: number };
+  ablageBytes: { belegt: number; grenze: number };
+  assets: { belegt: number; grenze: number };
+}
+
+export interface BestandEigenschaft {
+  propertyId: string;
+  name: string;
+  beschreibung: string;
+  typ: string;
+  mlp: boolean;
+  filter: Record<string, string[]>;
+  semanticIds: string[];
+  belegt: number;
+}
+
+export interface BestandItem {
+  itemId: string;
+  hierarchiePfad: string[];
+  werte: number;
+}
+
+export interface BestandWert {
+  itemId: string;
+  propertyId: string;
+  sprache: string;
+  wert: string;
+  weg: string;
+  dateiId: string | null;
+  dateiName: string | null;
+  mimeType: string | null;
+  groesse: number | null;
+}
+
+export interface Bestand {
+  sprachen: string[];
+  ebenen: { level: number; name: string }[];
+  eigenschaften: BestandEigenschaft[];
+  items: BestandItem[];
+  werte: BestandWert[];
+  ausschnitt: boolean;
+}
+
+export interface DateiEintrag {
+  id: string;
+  name: string;
+  mimeType: string;
+  groesse: number;
+  angelegtAm: number;
+  wo: string;
+  zuordnungen: number;
+}
+
+export interface Einstellungen {
+  propertyTypeFormat: "zahl" | "zeichenkette";
+  idsBereitstellen: boolean;
+  valuesMimeType: boolean;
+  valuesFilename: boolean;
+  documentsMimeType: boolean;
+  documentsFilename: boolean;
+  sprachRueckfall: "auslassen" | "en";
+}
+
+export interface Monitoring {
+  gesamt: number;
+  fehler: number;
+  p50: number;
+  p95: number;
+  proStunde: { ok: number; fehler: number }[];
+  jeEndpunkt: { endpunkt: string; anzahl: number; fehler: number; p95: number }[];
+  letzte: {
+    id: string;
+    zeitpunkt: number;
+    endpunkt: string;
+    itemId: string | null;
+    status: number;
+    dauerMs: number;
+    grund: string | null;
+  }[];
+  /**
+   * Wie viele der gezählten Abrufe nur noch als Tageswert vorliegen.
+   *
+   * Nach 30 Tagen faltet der Dienst die Einzelzeilen zu einer Zeile je Tag. Für diesen Teil
+   * gibt es keine Laufzeitverteilung, keine Aufschlüsselung je Endpunkt und keine Zeile in
+   * der Liste unten. Der Bildschirm schreibt es dazu.
+   */
+  gefaltet: number;
+  gefalteteDauerMs: number;
+}
+
+/** Eine gesammelte Änderung, wie der Server sie annimmt. */
+export type Aenderung =
+  | {
+      art: "wert";
+      itemId: string;
+      propertyId: string;
+      sprache?: string;
+      wert?: string;
+      weg?: "wert" | "referenz" | "ticket";
+      dateiId?: string | null;
+    }
+  | { art: "eigenschaft-neu"; propertyId: string; name?: string; typ?: "property" | "document" }
+  | {
+      art: "eigenschaft-aendern";
+      propertyId: string;
+      name?: string;
+      beschreibung?: string;
+      typ?: "property" | "document";
+      mlp?: boolean;
+      filter?: Record<string, string[]>;
+      semanticIds?: string[];
+    }
+  | { art: "eigenschaft-um"; vorher: string; nachher: string }
+  | { art: "eigenschaft-weg"; propertyId: string }
+  | { art: "item-neu"; itemId: string; hierarchiePfad?: string[] }
+  | { art: "item-um"; vorher: string; nachher: string }
+  | { art: "item-weg"; itemId: string };
+
+export interface Beanstandung {
+  art: "fehler" | "warnung";
+  text: string;
+  zeile?: number;
+}
+
+export interface ExcelVorschau {
+  beanstandungen: Beanstandung[];
+  ueberblick: {
+    blatt: string;
+    ebenen: number;
+    assets: number;
+    eigenschaften: number;
+    werte: number;
+    sprachen: string[];
+  };
+}

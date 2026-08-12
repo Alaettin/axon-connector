@@ -1,0 +1,238 @@
+import { randomUUID } from "node:crypto";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { konnektoren, zaehler } from "../db/schema.steuer.js";
+import {
+  abrufe,
+  abrufeTage,
+  dateien,
+  ebenen,
+  eigenschaften,
+  inhalte,
+  items,
+  knoten,
+  werte,
+} from "../db/schema.mandant.js";
+import { badRequest, conflict, kontingentErschoepft, notFound } from "../errors.js";
+import type { Kontext } from "../kontext.js";
+import { kontingentstand } from "./mandanten.js";
+
+/**
+ * Nur `A-Za-z0-9_-`. Der Name ist das zweite Segment der Basis-Adresse
+ * (`/c/{schluessel}/{name}`), er landet also unverschluesselt in einer URL, in Protokollen
+ * und in der Konfiguration der Gegenseite.
+ */
+const NAME_ERLAUBT = /^[A-Za-z0-9_-]+$/;
+
+export interface Konnektor {
+  readonly id: string;
+  readonly schluessel: string;
+  readonly name: string;
+  readonly status: string;
+  readonly angelegtAm: number;
+  readonly geaendertAm: number;
+}
+
+export function listeKonnektoren(ctx: Kontext, mandantId: string): Konnektor[] {
+  return ctx.steuer
+    .select({
+      id: konnektoren.id,
+      schluessel: konnektoren.schluessel,
+      name: konnektoren.name,
+      status: konnektoren.status,
+      angelegtAm: konnektoren.angelegtAm,
+      geaendertAm: konnektoren.geaendertAm,
+    })
+    .from(konnektoren)
+    .where(eq(konnektoren.mandantId, mandantId))
+    .all();
+}
+
+export function holeKonnektor(ctx: Kontext, mandantId: string, id: string): Konnektor {
+  const treffer = ctx.steuer
+    .select({
+      id: konnektoren.id,
+      schluessel: konnektoren.schluessel,
+      name: konnektoren.name,
+      status: konnektoren.status,
+      angelegtAm: konnektoren.angelegtAm,
+      geaendertAm: konnektoren.geaendertAm,
+    })
+    .from(konnektoren)
+    .where(and(eq(konnektoren.mandantId, mandantId), eq(konnektoren.id, id)))
+    .get();
+  if (treffer === undefined) throw notFound("konnektor-unbekannt", "Unknown connector.");
+  return treffer;
+}
+
+export function legeKonnektorAn(ctx: Kontext, mandantId: string, name: string): Konnektor {
+  if (!NAME_ERLAUBT.test(name)) {
+    throw badRequest(
+      "name-unzulaessig",
+      "Only letters, digits, hyphen and underscore are allowed in a connector name.",
+    );
+  }
+
+  const stand = kontingentstand(ctx, mandantId);
+  if (stand.konnektoren.belegt >= stand.konnektoren.grenze) {
+    throw kontingentErschoepft(
+      `The quota of ${String(stand.konnektoren.grenze)} connectors is used up.`,
+      { wert: "konnektoren", ...stand.konnektoren },
+    );
+  }
+
+  const vorhanden = ctx.steuer
+    .select({ id: konnektoren.id })
+    .from(konnektoren)
+    .where(and(eq(konnektoren.mandantId, mandantId), eq(konnektoren.name, name)))
+    .get();
+  if (vorhanden !== undefined) {
+    throw conflict("name-belegt", "A connector with this name already exists.");
+  }
+
+  const id = randomUUID();
+  /*
+   * Der Schluessel adressiert **und** authentifiziert (Entscheidung vom 12.08.2026). Eine
+   * UUID v4 traegt 122 zufaellige Bit und ist damit nicht durchprobierbar; das ist der
+   * Grund, warum die Vermischung hier tragbar ist, und nicht, dass sie huebsch waere.
+   */
+  const schluessel = randomUUID();
+
+  ctx.steuer.transaction((tx) => {
+    tx.insert(konnektoren).values({ id, schluessel, mandantId, name }).run();
+    tx.update(zaehler)
+      .set({ konnektoren: sql`${zaehler.konnektoren} + 1` })
+      .where(eq(zaehler.mandantId, mandantId))
+      .run();
+  });
+
+  return holeKonnektor(ctx, mandantId, id);
+}
+
+/** Erzeugt einen neuen Schluessel. Der bisherige wird damit sofort ungueltig. */
+export function erneuereSchluessel(ctx: Kontext, mandantId: string, id: string): Konnektor {
+  holeKonnektor(ctx, mandantId, id);
+  ctx.steuer
+    .update(konnektoren)
+    .set({ schluessel: randomUUID(), geaendertAm: Date.now() })
+    .where(and(eq(konnektoren.mandantId, mandantId), eq(konnektoren.id, id)))
+    .run();
+  return holeKonnektor(ctx, mandantId, id);
+}
+
+/**
+ * Entfernt einen Konnektor samt allen Daten und allen Dateien.
+ *
+ * **Die Reihenfolge ist der eigentliche Inhalt dieser Funktion**, und sie darf nicht
+ * umgedreht werden:
+ *
+ *  1. Die Zeile in der Steuer-DB. Sie ist es, die den Konnektor **adressierbar** macht.
+ *     Faellt der Prozess danach aus, ist er von aussen nicht mehr erreichbar, und was
+ *     zurueckbleibt, findet der Kehrlauf.
+ *  2. Die Fachdaten in der Mandanten-DB, in **einer** Transaktion. Dabei wird der
+ *     Verweiszaehler je Inhalt gesenkt; wer auf null faellt, kommt auf die Liste.
+ *  3. Erst dann die Dateien, und nur die von der Liste.
+ *
+ * Andersherum, also Dateien zuerst, bliebe im Fehlerfall ein Verweis auf eine Datei
+ * stehen, die es nicht mehr gibt. Das ist der schlimmere Zustand als ein paar verwaiste
+ * Bytes: der eine faellt beim Kunden auf, der andere kostet Platz.
+ *
+ * Der **Verweiszaehler** ist noetig, weil die Ablage inhaltsadressiert ist: dasselbe
+ * Datenblatt haengt an vielen Assets und liegt einmal da. Ein Loeschen ohne Zaehlung
+ * risse die anderen mit.
+ */
+export async function entferneKonnektor(
+  ctx: Kontext,
+  mandantId: string,
+  id: string,
+): Promise<{ dateienEntfernt: number; bytesFrei: number }> {
+  holeKonnektor(ctx, mandantId, id);
+  const db = ctx.mandanten.hole(mandantId);
+
+  // 1. Nicht mehr adressierbar.
+  ctx.steuer.transaction((tx) => {
+    tx.delete(konnektoren)
+      .where(and(eq(konnektoren.mandantId, mandantId), eq(konnektoren.id, id)))
+      .run();
+    tx.update(zaehler)
+      .set({ konnektoren: sql`max(0, ${zaehler.konnektoren} - 1)` })
+      .where(eq(zaehler.mandantId, mandantId))
+      .run();
+  });
+
+  // 2. Die Fachdaten, in einer Transaktion.
+  const verwaist: { hash: string; groesse: number }[] = [];
+  db.transaction((tx) => {
+    const eigene = tx
+      .select({ hash: dateien.hash })
+      .from(dateien)
+      .where(eq(dateien.konnektorId, id))
+      .all();
+    const hashes = eigene.map((d) => d.hash).filter((h): h is string => h !== null);
+
+    for (const hash of hashes) {
+      tx.update(inhalte)
+        .set({ verweise: sql`max(0, ${inhalte.verweise} - 1)` })
+        .where(eq(inhalte.hash, hash))
+        .run();
+    }
+
+    tx.delete(dateien).where(eq(dateien.konnektorId, id)).run();
+    tx.delete(werte).where(eq(werte.konnektorId, id)).run();
+    tx.delete(items).where(eq(items.konnektorId, id)).run();
+    tx.delete(eigenschaften).where(eq(eigenschaften.konnektorId, id)).run();
+    tx.delete(knoten).where(eq(knoten.konnektorId, id)).run();
+    tx.delete(ebenen).where(eq(ebenen.konnektorId, id)).run();
+    tx.delete(abrufe).where(eq(abrufe.konnektorId, id)).run();
+    tx.delete(abrufeTage).where(eq(abrufeTage.konnektorId, id)).run();
+
+    if (hashes.length > 0) {
+      const ohneVerweis = tx
+        .select({ hash: inhalte.hash, groesse: inhalte.groesse })
+        .from(inhalte)
+        .where(and(inArray(inhalte.hash, hashes), eq(inhalte.verweise, 0)))
+        .all();
+      verwaist.push(...ohneVerweis);
+      if (ohneVerweis.length > 0) {
+        tx.delete(inhalte)
+          .where(
+            inArray(
+              inhalte.hash,
+              ohneVerweis.map((i) => i.hash),
+            ),
+          )
+          .run();
+      }
+    }
+  });
+
+  // 3. Erst jetzt die Bytes.
+  await ctx.ablage.entferne(
+    mandantId,
+    verwaist.map((i) => i.hash),
+  );
+
+  const bytesFrei = verwaist.reduce((summe, i) => summe + i.groesse, 0);
+  if (bytesFrei > 0) {
+    ctx.steuer
+      .update(zaehler)
+      .set({ ablageBytes: sql`max(0, ${zaehler.ablageBytes} - ${bytesFrei})` })
+      .where(eq(zaehler.mandantId, mandantId))
+      .run();
+  }
+
+  return { dateienEntfernt: verwaist.length, bytesFrei };
+}
+
+/**
+ * Der Kehrlauf: entfernt Inhalte in der Ablage, auf die kein Verweis mehr zeigt.
+ *
+ * **Die Auffanglinie fuer abgebrochene Vorgaenge, nicht der eigentliche Weg.** Der
+ * eigentliche Weg ist `entferneKonnektor`. Wer den Kehrlauf zum Hauptweg macht, laesst
+ * Bytes so lange liegen, bis jemand aufraeumt, und das ist genau das Verhalten, das die
+ * Vorgabe "ungenutzte Dateien werden sofort entfernt" ausschliesst.
+ */
+export async function kehreAblage(ctx: Kontext, mandantId: string): Promise<number> {
+  const db = ctx.mandanten.hole(mandantId);
+  const bekannt = new Set(db.select({ hash: inhalte.hash }).from(inhalte).all().map((i) => i.hash));
+  return ctx.ablage.kehre(mandantId, bekannt);
+}

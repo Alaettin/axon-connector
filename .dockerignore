@@ -1,0 +1,21 @@
+node_modules
+**/node_modules
+dist
+**/dist
+coverage
+**/coverage
+data
+.git
+.github
+.vscode
+
+# Geheimnisse duerfen nicht in die Bauschicht. `COPY . .` zieht sonst alles herein, auch
+# was spaeter nicht ins Abbild kopiert wird: die Schicht bleibt trotzdem im Verlauf.
+.env
+.env.*
+!.env.example
+*.pem
+*key*.txt
+
+# Vorlage, kein Quelltext.
+AXON Studio Design-System

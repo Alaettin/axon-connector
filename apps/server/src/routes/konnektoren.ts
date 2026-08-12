@@ -1,0 +1,303 @@
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { wurzelVon } from "../basisUrl.js";
+import { badRequest, unauthorized } from "../errors.js";
+import type { Kontext } from "../kontext.js";
+import {
+  entferneDatei,
+  lisDateiInhalt,
+  listeDateien,
+  nimmDatei,
+  type DateiEintrag,
+} from "../services/dateien.js";
+import { wendeAn, type Aenderung } from "../services/aenderungen.js";
+import { saeAus, type Aussaat } from "../services/aussaat.js";
+import { holeBestand, holeDateien, holeMonitoring } from "../services/bestand.js";
+import { baueBlatt, verknuepfeDateien, zerlegeBlatt } from "../services/excel.js";
+import { baueP, lisP } from "../services/paket.js";
+import { holeEinstellungen, setzeEinstellungen } from "../services/konnektorEinstellungen.js";
+import {
+  entferneKonnektor,
+  erneuereSchluessel,
+  holeKonnektor,
+  legeKonnektorAn,
+  listeKonnektoren,
+  type Konnektor,
+} from "../services/konnektoren.js";
+import { kontingentstand, mandantVon } from "../services/mandanten.js";
+
+/**
+ * Der Arbeitsbereich zur Anfrage.
+ *
+ * Wirft, wenn `requireAuth` nicht gelaufen ist. **Fail closed**: ohne diese Pruefung
+ * lieferte ein vergessener Haken nicht etwa einen Fehler, sondern die Daten eines
+ * unbestimmten Arbeitsbereichs.
+ */
+function mandant(ctx: Kontext, req: FastifyRequest): string {
+  const benutzer = req.benutzer;
+  if (benutzer === null) throw unauthorized();
+  return mandantVon(ctx, benutzer.id, benutzer.name).id;
+}
+
+/**
+ * Die Basis-Adresse eines Konnektors, so wie sie in die DTI eingetragen wird.
+ *
+ * Sie traegt den Schluessel, und der ist zugleich der Zugang (Entscheidung vom
+ * 12.08.2026). Sie ist damit das eine Datum, das der Nutzer weitergibt, und zugleich ein
+ * Geheimnis. Deshalb steht sie hier zusammengesetzt an genau einer Stelle und nicht in der
+ * Oberflaeche.
+ */
+function basisAdresse(req: FastifyRequest, ctx: Kontext, k: Konnektor): string {
+  return `${wurzelVon(req, ctx.env)}/c/${k.schluessel}/${k.name}`;
+}
+
+function nachAussen(req: FastifyRequest, ctx: Kontext, k: Konnektor) {
+  return { ...k, basisAdresse: basisAdresse(req, ctx, k) };
+}
+
+/**
+ * Dateiname auf Dateikennung.
+ *
+ * Das Blatt nennt Dokumente ueber ihren Namen. Kommt derselbe Name zweimal vor, gewinnt der
+ * zuletzt hochgeladene: das ist der Fall, in dem jemand eine Datei ersetzt hat.
+ */
+function dateienNachName(ctx: Kontext, mandantId: string, konnektorId: string): Map<string, string> {
+  const karte = new Map<string, string>();
+  for (const d of holeDateien(ctx, mandantId, konnektorId)) karte.set(d.name, d.id);
+  return karte;
+}
+
+export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
+  app.register((scope, _opts, fertig) => {
+    scope.addHook("preHandler", app.requireAuth);
+
+    scope.get("/api/konnektoren", (req) => {
+      const m = mandant(ctx, req);
+      return {
+        konnektoren: listeKonnektoren(ctx, m).map((k) => nachAussen(req, ctx, k)),
+        kontingente: kontingentstand(ctx, m),
+      };
+    });
+
+    scope.post("/api/konnektoren", (req, reply) => {
+      const m = mandant(ctx, req);
+      const body = (req.body ?? {}) as { name?: unknown };
+      if (typeof body.name !== "string" || body.name.trim() === "") {
+        throw badRequest("name-fehlt", "A connector name is required.");
+      }
+      const k = legeKonnektorAn(ctx, m, body.name.trim());
+      void reply.code(201);
+      return nachAussen(req, ctx, k);
+    });
+
+    scope.get("/api/konnektoren/:id", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      return nachAussen(req, ctx, holeKonnektor(ctx, m, id));
+    });
+
+    scope.post("/api/konnektoren/:id/schluessel", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      return nachAussen(req, ctx, erneuereSchluessel(ctx, m, id));
+    });
+
+    scope.delete("/api/konnektoren/:id", async (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      return await entferneKonnektor(ctx, m, id);
+    });
+
+    scope.get("/api/konnektoren/:id/dateien", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      holeKonnektor(ctx, m, id);
+      return { dateien: listeDateien(ctx, m, id) };
+    });
+
+    scope.post("/api/konnektoren/:id/dateien", async (req, reply) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      holeKonnektor(ctx, m, id);
+
+      const teil = await req.file();
+      if (teil === undefined) throw badRequest("datei-fehlt", "A file is required.");
+      const daten = await teil.toBuffer();
+      const eintrag: DateiEintrag = await nimmDatei(ctx, m, id, teil.filename, daten);
+      void reply.code(201);
+      return eintrag;
+    });
+
+    scope.get("/api/konnektoren/:id/dateien/:dateiId", async (req, reply) => {
+      const m = mandant(ctx, req);
+      const { id, dateiId } = req.params as { id: string; dateiId: string };
+      holeKonnektor(ctx, m, id);
+      const { eintrag, daten } = await lisDateiInhalt(ctx, m, id, dateiId);
+      void reply.header("content-type", eintrag.mimeType);
+      // `attachment` und nicht `inline`: eine hochgeladene Datei ist fremder Inhalt, und
+      // ein SVG oder HTML darin liefe sonst im Ursprung dieser Anwendung.
+      void reply.header(
+        "content-disposition",
+        `attachment; filename*=UTF-8''${encodeURIComponent(eintrag.name)}`,
+      );
+      return daten;
+    });
+
+    scope.delete("/api/konnektoren/:id/dateien/:dateiId", async (req) => {
+      const m = mandant(ctx, req);
+      const { id, dateiId } = req.params as { id: string; dateiId: string };
+      holeKonnektor(ctx, m, id);
+      await entferneDatei(ctx, m, id, dateiId);
+      return { entfernt: true };
+    });
+
+    /**
+     * Daten in den Konnektor schreiben.
+     *
+     * Angemeldet und nicht oeffentlich. Bis der Excel-Import in M6 kommt, ist das der
+     * einzige Weg hinein; die Form ist dieselbe, die der ZIP-Import spaeter braucht.
+     */
+    scope.post("/api/konnektoren/:id/aussaat", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      const k = holeKonnektor(ctx, m, id);
+      return saeAus(ctx, m, id, k.schluessel, (req.body ?? {}) as Aussaat);
+    });
+
+    /**
+     * Der Bestand, wie die Oberflaeche ihn zeichnet.
+     *
+     * `?assets=a,b,c` beschraenkt die Werte auf eine Auswahl. Das Raster zeigt nie den
+     * ganzen Bestand, und bei 5000 Assets waeren es ueber eine Million Werte, die niemand
+     * ansieht.
+     */
+    scope.get("/api/konnektoren/:id/bestand", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      holeKonnektor(ctx, m, id);
+      const roh = (req.query as { assets?: string }).assets;
+      const auswahl =
+        roh === undefined || roh.trim() === "" ? undefined : roh.split(",").filter(Boolean);
+      return holeBestand(ctx, m, id, auswahl);
+    });
+
+    scope.get("/api/konnektoren/:id/monitoring", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      holeKonnektor(ctx, m, id);
+      const roh = Number((req.query as { stunden?: string }).stunden ?? "24");
+      // Nur die drei Zeitraeume aus dem Entwurf, alles andere faellt auf 24 zurueck.
+      const stunden = roh === 168 || roh === 720 ? roh : 24;
+      return holeMonitoring(ctx, m, id, stunden);
+    });
+
+    /**
+     * Die gesammelten Aenderungen aus der Oberflaeche, in **einer** Transaktion.
+     *
+     * Entweder geht die ganze Liste durch oder keine Aenderung. Die Oberflaeche kann ihre
+     * Entwuerfe danach bedenkenlos stehen lassen und den Fehler anzeigen, statt raten zu
+     * muessen, was angekommen ist.
+     */
+    scope.post("/api/konnektoren/:id/aenderungen", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      const k = holeKonnektor(ctx, m, id);
+      const body = (req.body ?? {}) as { aenderungen?: unknown };
+      return wendeAn(ctx, m, id, k.schluessel, (body.aenderungen ?? []) as Aenderung[]);
+    });
+
+    /**
+     * Excel einlesen, **ohne** zu schreiben.
+     *
+     * Der Nutzer soll sehen, was verstanden wurde, bevor etwas übernommen wird. Genau
+     * dieser Schritt fehlt dem Vorgänger, und deshalb fällt dort eine verrutschte
+     * Hierarchie erst beim Kunden auf.
+     */
+    scope.post("/api/konnektoren/:id/excel/vorschau", async (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      holeKonnektor(ctx, m, id);
+      const teil = await req.file();
+      if (teil === undefined) throw badRequest("datei-fehlt", "A file is required.");
+      const zerlegung = await zerlegeBlatt(await teil.toBuffer());
+      verknuepfeDateien(zerlegung, dateienNachName(ctx, m, id));
+      return zerlegung;
+    });
+
+    /** Excel übernehmen. Blockierende Beanstandungen halten den Lauf an. */
+    scope.post("/api/konnektoren/:id/excel", async (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      const k = holeKonnektor(ctx, m, id);
+      const teil = await req.file();
+      if (teil === undefined) throw badRequest("datei-fehlt", "A file is required.");
+
+      const zerlegung = await zerlegeBlatt(await teil.toBuffer());
+      verknuepfeDateien(zerlegung, dateienNachName(ctx, m, id));
+      const fehler = zerlegung.beanstandungen.filter((b) => b.art === "fehler");
+      if (fehler.length > 0) {
+        throw badRequest("blatt-fehlerhaft", "The sheet has blocking issues.", {
+          beanstandungen: fehler,
+        });
+      }
+      const bericht = saeAus(ctx, m, id, k.schluessel, zerlegung.aussaat);
+      return { ...bericht, beanstandungen: zerlegung.beanstandungen };
+    });
+
+    scope.get("/api/konnektoren/:id/excel", async (req, reply) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      const k = holeKonnektor(ctx, m, id);
+      const daten = await baueBlatt(holeBestand(ctx, m, id));
+      void reply.header(
+        "content-type",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      );
+      void reply.header("content-disposition", `attachment; filename="${k.name}.xlsx"`);
+      return daten;
+    });
+
+    /** Der ganze Konnektor als ZIP: Daten, Dokumente, Einstellungen. */
+    scope.get("/api/konnektoren/:id/paket", async (req, reply) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      holeKonnektor(ctx, m, id);
+      const { dateiname, daten } = await baueP(ctx, m, id);
+      void reply.header("content-type", "application/zip");
+      void reply.header("content-disposition", `attachment; filename="${dateiname}"`);
+      return daten;
+    });
+
+    /**
+     * Ein Paket einlesen.
+     *
+     * `?ueber=<konnektorId>` überschreibt einen bestehenden Konnektor, sonst entsteht ein
+     * neuer. Die Oberfläche warnt vorher, was dabei verloren geht.
+     */
+    scope.post("/api/konnektoren/paket", async (req) => {
+      const m = mandant(ctx, req);
+      const teil = await req.file();
+      if (teil === undefined) throw badRequest("datei-fehlt", "A file is required.");
+      const ueber = (req.query as { ueber?: string }).ueber;
+      return await lisP(
+        ctx,
+        m,
+        await teil.toBuffer(),
+        ueber === undefined || ueber === "" ? { art: "neu" } : { art: "ueber", konnektorId: ueber },
+      );
+    });
+
+    scope.get("/api/konnektoren/:id/einstellungen", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      return holeEinstellungen(ctx, m, id);
+    });
+
+    scope.put("/api/konnektoren/:id/einstellungen", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      return setzeEinstellungen(ctx, m, id, (req.body ?? {}) as Record<string, unknown>);
+    });
+
+    fertig();
+  });
+}

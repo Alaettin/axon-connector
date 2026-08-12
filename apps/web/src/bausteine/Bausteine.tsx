@@ -1,0 +1,577 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+
+/**
+ * Die Bauteile, die in mehr als einem Bereich vorkommen.
+ *
+ * Alle Maße und Farben stammen aus den Entwürfen und sind dort gemessen, nicht erfunden.
+ * Wer einen Wert ändert, ändert ihn zuerst in `Design-System.md`.
+ */
+
+/** Eine Glaskarte. `data-glas` ist Pflicht, siehe den Kommentar in `tokens.css`. */
+export function Glaskarte({
+  children,
+  style,
+  className,
+}: {
+  children: ReactNode;
+  style?: CSSProperties;
+  className?: string;
+}) {
+  return (
+    <div
+      data-glas
+      className={className}
+      style={{ borderRadius: "var(--radius-karte)", ...style }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Der Kopfblock eines Bereichs: Titel links, Kennzahlen rechts. */
+export function Bereichskopf({
+  titel,
+  kennzahlen = [],
+  rechts,
+}: {
+  titel: string;
+  kennzahlen?: { wert: string; label: string; farbe?: string }[];
+  rechts?: ReactNode;
+}) {
+  return (
+    <Glaskarte
+      style={{
+        display: "flex",
+        alignItems: "flex-end",
+        justifyContent: "space-between",
+        gap: 24,
+        flex: "none",
+        padding: "13px 18px",
+      }}
+    >
+      <h1
+        className="font-mark"
+        style={{
+          fontSize: "var(--t-page)",
+          letterSpacing: "var(--tr-page)",
+          fontWeight: 500,
+          lineHeight: 1.05,
+          margin: 0,
+        }}
+      >
+        {titel}
+      </h1>
+      {rechts}
+      {kennzahlen.length > 0 && (
+        <div style={{ display: "flex", alignItems: "flex-end", gap: 26, paddingBottom: 4 }}>
+          {kennzahlen.map((k) => (
+            <div
+              key={k.label}
+              style={{ display: "flex", flexDirection: "column", gap: 3, textAlign: "right" }}
+            >
+              <span
+                className="font-mono"
+                style={{ fontSize: 18, letterSpacing: "-.01em", color: k.farbe ?? "#fff" }}
+              >
+                {k.wert}
+              </span>
+              <span className="mikro">{k.label}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </Glaskarte>
+  );
+}
+
+/** Die Werkzeugleiste über einer Tabelle. */
+export function Werkzeugleiste({ children }: { children: ReactNode }) {
+  return (
+    <Glaskarte
+      style={{
+        display: "flex",
+        alignItems: "center",
+        flexWrap: "wrap",
+        gap: 10,
+        flex: "none",
+        padding: "11px 14px",
+      }}
+    >
+      {children}
+    </Glaskarte>
+  );
+}
+
+/**
+ * Eine Segmentgruppe, wie sie im Entwurf viermal vorkommt (Zeilenart, Sprache, Zeitraum,
+ * Filter). Zwei Größen, sonst identisch.
+ */
+export function Segmentgruppe<T extends string>({
+  label,
+  werte,
+  gewaehlt,
+  setzen,
+  klein = false,
+}: {
+  label?: string;
+  werte: { schluessel: T; text: string }[];
+  gewaehlt: T;
+  setzen: (w: T) => void;
+  klein?: boolean;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 2,
+        padding: 3,
+        borderRadius: "var(--radius-knopf)",
+        border: "1px solid rgb(255 255 255 / 0.15)",
+        background: "rgb(255 255 255 / 0.04)",
+      }}
+    >
+      {label !== undefined && <span className="mikro" style={{ padding: "0 8px 0 6px" }}>{label}</span>}
+      {werte.map((w) => (
+        <button
+          key={w.schluessel}
+          onClick={() => {
+            setzen(w.schluessel);
+          }}
+          style={{
+            padding: klein ? "5px 10px" : "6px 11px",
+            borderRadius: 4,
+            border: 0,
+            fontSize: klein ? "11.5px" : "var(--t-ui)",
+            background: gewaehlt === w.schluessel ? "rgb(255 255 255 / 0.92)" : "transparent",
+            color: gewaehlt === w.schluessel ? "#071F45" : "var(--c-schrift-still)",
+            transition: "color 130ms, background 130ms",
+          }}
+        >
+          {w.text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Der Kippschalter aus der Werkzeugleiste. */
+export function Kippschalter({
+  an,
+  setzen,
+  text,
+  titel,
+}: {
+  an: boolean;
+  setzen: (an: boolean) => void;
+  text: string;
+  titel?: string;
+}) {
+  return (
+    <button
+      onClick={() => {
+        setzen(!an);
+      }}
+      title={titel}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 10,
+        padding: "8px 14px 8px 11px",
+        borderRadius: "var(--radius-knopf)",
+        border: `1px solid ${an ? "rgb(0 165 135 / 0.5)" : "var(--glas-rand)"}`,
+        background: "rgb(255 255 255 / 0.04)",
+        color: an ? "#fff" : "var(--c-schrift-still)",
+        fontSize: "var(--t-ui)",
+        transition: "color 140ms, border-color 140ms",
+      }}
+    >
+      <span
+        aria-hidden
+        style={{
+          position: "relative",
+          width: 26,
+          height: 15,
+          borderRadius: 8,
+          background: an ? "var(--c-akzent)" : "rgb(255 255 255 / 0.2)",
+          transition: "background 180ms",
+        }}
+      >
+        <span
+          style={{
+            position: "absolute",
+            top: 2,
+            left: an ? 13 : 2,
+            width: 11,
+            height: 11,
+            borderRadius: "50%",
+            background: "#fff",
+            transition: "left 180ms cubic-bezier(.2,.7,.3,1)",
+          }}
+        />
+      </span>
+      {text}
+    </button>
+  );
+}
+
+/** Ein Suchfeld mit dem Präfixzeichen aus den Entwürfen. */
+export function Suchfeld({
+  wert,
+  setzen,
+  platzhalter,
+  breite,
+}: {
+  wert: string;
+  setzen: (w: string) => void;
+  platzhalter: string;
+  breite?: CSSProperties;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        padding: "7px 11px",
+        borderRadius: "var(--radius-knopf)",
+        border: "1px solid var(--glas-rand)",
+        background: "rgb(255 255 255 / 0.05)",
+        ...breite,
+      }}
+    >
+      <span className="font-mono" style={{ fontSize: "var(--t-mono)", opacity: 0.5 }}>
+        /
+      </span>
+      <input
+        value={wert}
+        onChange={(e) => {
+          setzen(e.target.value);
+        }}
+        placeholder={platzhalter}
+        className="font-mono outline-none"
+        style={{
+          border: 0,
+          background: "transparent",
+          color: "var(--c-schrift)",
+          fontSize: "var(--t-mono)",
+          width: "100%",
+        }}
+      />
+    </div>
+  );
+}
+
+export function Knopf({
+  children,
+  onClick,
+  art = "still",
+  disabled,
+  titel,
+  style,
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  /** `haupt` grün, `still` mit Rand, `gefahr` rot, `warn` orange. */
+  art?: "haupt" | "still" | "gefahr" | "warn";
+  disabled?: boolean;
+  titel?: string;
+  style?: CSSProperties;
+}) {
+  const stile: Record<string, CSSProperties> = {
+    haupt: {
+      background: disabled === true ? "rgb(0 165 135 / 0.35)" : "var(--c-akzent)",
+      border: "1px solid rgb(0 165 135 / 0.55)",
+      color: "#fff",
+      fontWeight: 500,
+    },
+    still: {
+      background: "transparent",
+      border: "1px solid var(--glas-rand)",
+      color: "var(--c-schrift-still)",
+    },
+    gefahr: {
+      background: "rgb(226 59 78 / 0.85)",
+      border: "1px solid rgb(226 59 78 / 0.6)",
+      color: "#fff",
+      fontWeight: 500,
+    },
+    warn: {
+      background: "rgb(247 112 57 / 0.85)",
+      border: "1px solid rgb(247 112 57 / 0.6)",
+      color: "#fff",
+      fontWeight: 500,
+    },
+  };
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      title={titel}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        padding: "8px 14px",
+        borderRadius: "var(--radius-knopf)",
+        fontSize: "var(--t-ui)",
+        cursor: disabled === true ? "default" : "pointer",
+        transition: "color 130ms, border-color 130ms, background 130ms",
+        ...stile[art],
+        ...style,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * Ein Popover, das an einem Element hängt.
+ *
+ * Die Ankerrechnung ist in allen Entwürfen dieselbe und steht deshalb genau hier:
+ * `x = max(12, min(links, Fensterbreite - Breite - 12))`, `y = unterkante + 8`, bei Bedarf
+ * nach unten begrenzt. Ohne die Begrenzung rutscht ein Popover am rechten oder unteren Rand
+ * aus dem Bild.
+ */
+export function ankerVon(
+  el: HTMLElement,
+  breite: number,
+  reserve = 0,
+): { x: number; y: number } {
+  const r = el.getBoundingClientRect();
+  return {
+    x: Math.max(12, Math.min(r.left, window.innerWidth - breite - 12)),
+    y: reserve === 0 ? r.bottom + 8 : Math.min(r.bottom + 8, window.innerHeight - reserve),
+  };
+}
+
+export function AnkerPopover({
+  anker,
+  breite = 320,
+  schliessen,
+  dunkeln = false,
+  children,
+}: {
+  anker: { x: number; y: number };
+  breite?: number;
+  schliessen: () => void;
+  dunkeln?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      onClick={schliessen}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 9,
+        background: dunkeln ? "rgb(7 31 69 / 0.45)" : "transparent",
+      }}
+    >
+      <div
+        onClick={(e) => {
+          e.stopPropagation();
+        }}
+        style={{
+          position: "absolute",
+          top: anker.y,
+          left: anker.x,
+          width: breite,
+          borderRadius: "var(--radius-karte)",
+          background: "var(--c-dialog)",
+          border: "1px solid rgb(255 255 255 / 0.22)",
+          boxShadow: "0 20px 56px rgb(4 14 32 / 0.55)",
+          padding: "14px 16px 13px",
+          display: "flex",
+          flexDirection: "column",
+          gap: 9,
+        }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Die Bestätigungsfrage aus den Entwürfen: Titel, Folgesatz, zwei Knöpfe. */
+export function Bestaetigung({
+  anker,
+  titel,
+  text,
+  knopf = "Entfernen",
+  art = "gefahr",
+  breite = 320,
+  dunkeln = false,
+  ja,
+  abbrechen,
+}: {
+  anker: { x: number; y: number };
+  titel: string;
+  text: string;
+  knopf?: string;
+  art?: "gefahr" | "warn";
+  breite?: number;
+  dunkeln?: boolean;
+  ja: () => void;
+  abbrechen: () => void;
+}) {
+  return (
+    <AnkerPopover anker={anker} breite={breite} schliessen={abbrechen} dunkeln={dunkeln}>
+      <span style={{ fontSize: "var(--t-body)", fontWeight: 500 }}>{titel}</span>
+      {/*
+        Der Folgesatz nennt die **Auswirkung**, nicht die Handlung. "Wirklich löschen?" sagt
+        dem Nutzer nichts, was er nicht weiß.
+      */}
+      <span
+        style={{
+          fontSize: "var(--t-ui)",
+          lineHeight: 1.5,
+          color: "var(--c-schrift-still)",
+          textWrap: "pretty",
+        }}
+      >
+        {text}
+      </span>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 3 }}>
+        <Knopf art="still" onClick={abbrechen} style={{ padding: "7px 13px", color: "#fff" }}>
+          Abbrechen
+        </Knopf>
+        <Knopf art={art} onClick={ja} style={{ padding: "7px 14px" }}>
+          {knopf}
+        </Knopf>
+      </div>
+    </AnkerPopover>
+  );
+}
+
+/** Der Kopierknopf, mit dem Hakenwechsel für 1400 ms. */
+export function KopierKnopf({ text, titel = "Kopieren" }: { text: string; titel?: string }) {
+  const [kopiert, setKopiert] = useState(false);
+  const uhr = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (uhr.current !== null) clearTimeout(uhr.current);
+    },
+    [],
+  );
+
+  return (
+    <button
+      onClick={() => {
+        void navigator.clipboard.writeText(text);
+        setKopiert(true);
+        if (uhr.current !== null) clearTimeout(uhr.current);
+        uhr.current = setTimeout(() => {
+          setKopiert(false);
+        }, 1400);
+      }}
+      title={kopiert ? "kopiert" : titel}
+      style={{
+        display: "grid",
+        placeItems: "center",
+        width: 30,
+        height: 30,
+        borderRadius: 4,
+        border: "1px solid var(--glas-rand)",
+        background: "rgb(255 255 255 / 0.05)",
+        color: kopiert ? "var(--c-akzent-hell)" : "var(--c-schrift-still)",
+        transition: "color 130ms",
+      }}
+    >
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round">
+        {kopiert ? (
+          <polyline points="3,8.5 6.3,12 13,4.5" />
+        ) : (
+          <>
+            <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" />
+            <path d="M10.5 3.2A1.7 1.7 0 0 0 8.8 2H4.2A1.7 1.7 0 0 0 2.5 3.7v4.6a1.7 1.7 0 0 0 1.2 1.6" />
+          </>
+        )}
+      </svg>
+    </button>
+  );
+}
+
+/**
+ * Ein leerer Zustand.
+ *
+ * **Die Entwürfe kennen keinen.** Sie starten immer mit gefüllten Daten, ein frisch
+ * angelegter Konnektor ist aber leer, und das ist der erste Bildschirm, den ein neuer
+ * Nutzer sieht. Er zeigt deshalb den Weg und behauptet nicht, es sei etwas kaputt.
+ */
+export function Leerzustand({
+  titel,
+  text,
+  aktion,
+}: {
+  titel: string;
+  text: string;
+  aktion?: ReactNode;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 12,
+        padding: "64px 24px",
+        textAlign: "center",
+      }}
+    >
+      <span
+        className="font-mark"
+        style={{ fontSize: 22, fontWeight: 500, letterSpacing: "-.014em" }}
+      >
+        {titel}
+      </span>
+      <span
+        style={{
+          fontSize: "var(--t-body)",
+          lineHeight: 1.55,
+          color: "var(--c-schrift-still)",
+          maxWidth: "46ch",
+          textWrap: "pretty",
+        }}
+      >
+        {text}
+      </span>
+      {aktion !== undefined && <div style={{ marginTop: 6 }}>{aktion}</div>}
+    </div>
+  );
+}
+
+/**
+ * Der Zähler „n Änderungen offen" samt Speichern-Knopf.
+ *
+ * Er ist der Grund, warum die Bearbeitungs-API eine **Sammeländerung** ist und kein Endpunkt
+ * je Feld: hier klickt jemand einmal, und alles geht zusammen hinaus.
+ */
+export function Aenderungszaehler({
+  anzahl,
+  speichern,
+  laeuft,
+}: {
+  anzahl: number;
+  speichern: () => void;
+  laeuft: boolean;
+}) {
+  if (anzahl === 0) return null;
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      <span
+        aria-hidden
+        style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--c-akzent)" }}
+      />
+      <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-still)" }}>
+        {anzahl === 1 ? "1 Änderung offen" : `${String(anzahl)} Änderungen offen`}
+      </span>
+      <Knopf art="haupt" onClick={speichern} disabled={laeuft}>
+        {laeuft ? "wird gespeichert" : "Speichern"}
+      </Knopf>
+    </div>
+  );
+}
