@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { baueEinen, type Pruefstand } from "./helpers/app.js";
 import { legeProbeAn, type Probe } from "./helpers/konnektor.js";
-import { validiererFuer, vertragsfehler } from "./helpers/vertrag.js";
+import { SPEC_VORHANDEN, validiererFuer, vertragsfehler } from "./helpers/vertrag.js";
 
 /**
  * Die Grenzen der oeffentlichen API.
@@ -10,6 +10,12 @@ import { validiererFuer, vertragsfehler } from "./helpers/vertrag.js";
  * Pruefschicht. Was dann noch schuetzt, ist genau das hier: eine Ratenbegrenzung, eine
  * Obergrenze der Anfrage und eine Zeitgrenze.
  */
+
+/*
+ * Ohne die Spec danebenliegend gibt es nichts zu messen. Ein roter Test wegen einer
+ * fehlenden fremden Datei sagt nichts ueber den Code; ein uebersprungener mit Grund schon.
+ */
+const beschreibe = describe.skipIf(!SPEC_VORHANDEN);
 
 let stand: Pruefstand;
 let probe: Probe;
@@ -24,7 +30,7 @@ afterEach(async () => {
   await stand.close();
 });
 
-describe("Ratenbegrenzung", () => {
+beschreibe("Ratenbegrenzung", () => {
   it("laesst 600 Aufrufe je Minute durch und antwortet danach mit 429", async () => {
     let letzte = await stand.app.inject({ method: "GET", url: `${probe.wurzel}/health` });
     // `inject` gibt Kopfzeilen als Zeichenkette zurueck, anders als `fetch`.

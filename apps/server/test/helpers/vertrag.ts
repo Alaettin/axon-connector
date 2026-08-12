@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Ajv, type ValidateFunction } from "ajv";
 import addFormats from "ajv-formats";
@@ -19,7 +19,21 @@ interface Spec {
   components: { schemas: Record<string, unknown> };
 }
 
-export const SPEC = JSON.parse(readFileSync(SPEC_PFAD, "utf8")) as Spec;
+/**
+ * Die Spec liegt **neben** dem Repo, nicht darin.
+ *
+ * Sie ist ein Dokument der DTI und gehoert nicht uns; sie steht deshalb in der `.gitignore`.
+ * Fuer den Bestand heisst das: die Vertragstests koennen nur laufen, wo die Datei
+ * danebenliegt. Sie ueberspringen sich selbst statt rot zu werden, denn ein roter Test wegen
+ * einer fehlenden fremden Datei sagt nichts ueber den Code aus. **Der Preis gehoert
+ * benannt:** in einem frischen Klon ohne die Datei prueft niemand mehr gegen die Spec, und
+ * das faellt nur auf, wenn man auf die Zahl der uebersprungenen Tests schaut.
+ */
+export const SPEC_VORHANDEN = existsSync(SPEC_PFAD);
+
+export const SPEC: Spec = SPEC_VORHANDEN
+  ? (JSON.parse(readFileSync(SPEC_PFAD, "utf8")) as Spec)
+  : { components: { schemas: {} } };
 
 /**
  * OpenAPI 3.0 ist ein **Dialekt** von JSON Schema, kein JSON Schema.
@@ -53,6 +67,26 @@ function nachJsonSchema(knoten: unknown): unknown {
   return neu;
 }
 
+
+/**
+ * Ein Validierer, der erst beim ersten Gebrauch entsteht.
+ *
+ * Die Aufrufe stehen in den Testdateien auf oberster Ebene und liefen damit beim **Import**,
+ * also auch dann, wenn die Datei sich gleich darauf uebersprang: ohne die Spec brach ajv
+ * beim Aufloesen der `$ref` ab, und die uebersprungene Datei war trotzdem rot. Faul gebaut
+ * passiert nichts, solange niemand prueft.
+ */
+function faul(baue: () => ValidateFunction): ValidateFunction {
+  let fertig: ValidateFunction | null = null;
+  const huelle = ((daten: unknown) => {
+    fertig ??= baue();
+    const gut = fertig(daten);
+    huelle.errors = fertig.errors;
+    return gut;
+  }) as ValidateFunction;
+  return huelle;
+}
+
 /**
  * Baut einen Validierer fuer ein benanntes Schema aus der Spec.
  *
@@ -63,16 +97,18 @@ export function validiererFuer(
   name: string,
   abwandlung?: (schemas: Record<string, unknown>) => void,
 ): ValidateFunction {
-  const schemas = structuredClone(SPEC.components.schemas);
-  abwandlung?.(schemas);
+  return faul(() => {
+    const schemas = structuredClone(SPEC.components.schemas);
+    abwandlung?.(schemas);
 
-  const ajv = new Ajv({ strict: true, allErrors: true });
-  addFormats(ajv);
+    const ajv = new Ajv({ strict: true, allErrors: true });
+    addFormats(ajv);
 
-  for (const [schluessel, schema] of Object.entries(schemas)) {
-    ajv.addSchema(nachJsonSchema(schema) as object, `#/components/schemas/${schluessel}`);
-  }
-  return ajv.getSchema(`#/components/schemas/${name}`) as ValidateFunction;
+    for (const [schluessel, schema] of Object.entries(schemas)) {
+      ajv.addSchema(nachJsonSchema(schema) as object, `#/components/schemas/${schluessel}`);
+    }
+    return ajv.getSchema(`#/components/schemas/${name}`) as ValidateFunction;
+  });
 }
 
 /** Ein Validierer fuer ein Array des benannten Schemas. */
@@ -80,17 +116,19 @@ export function listenValidierer(
   name: string,
   abwandlung?: (schemas: Record<string, unknown>) => void,
 ): ValidateFunction {
-  const schemas = structuredClone(SPEC.components.schemas);
-  abwandlung?.(schemas);
+  return faul(() => {
+    const schemas = structuredClone(SPEC.components.schemas);
+    abwandlung?.(schemas);
 
-  const ajv = new Ajv({ strict: true, allErrors: true });
-  addFormats(ajv);
-  for (const [schluessel, schema] of Object.entries(schemas)) {
-    ajv.addSchema(nachJsonSchema(schema) as object, `#/components/schemas/${schluessel}`);
-  }
-  return ajv.compile({
-    type: "array",
-    items: { $ref: `#/components/schemas/${name}` },
+    const ajv = new Ajv({ strict: true, allErrors: true });
+    addFormats(ajv);
+    for (const [schluessel, schema] of Object.entries(schemas)) {
+      ajv.addSchema(nachJsonSchema(schema) as object, `#/components/schemas/${schluessel}`);
+    }
+    return ajv.compile({
+      type: "array",
+      items: { $ref: `#/components/schemas/${name}` },
+    });
   });
 }
 

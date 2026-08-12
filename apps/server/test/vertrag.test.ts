@@ -5,7 +5,13 @@ import { saeAus } from "../src/services/aussaat.js";
 import { setzeEinstellungen } from "../src/services/konnektorEinstellungen.js";
 import { baueEinen, type Pruefstand } from "./helpers/app.js";
 import { ITEM, legeProbeAn, type Probe } from "./helpers/konnektor.js";
-import { listenValidierer, mitTypeAlsZahl, validiererFuer, vertragsfehler } from "./helpers/vertrag.js";
+import {
+  SPEC_VORHANDEN,
+  listenValidierer,
+  mitTypeAlsZahl,
+  validiererFuer,
+  vertragsfehler,
+} from "./helpers/vertrag.js";
 
 /**
  * Vertragstests: jede Antwort der oeffentlichen API wird gegen das Schema aus
@@ -14,6 +20,12 @@ import { listenValidierer, mitTypeAlsZahl, validiererFuer, vertragsfehler } from
  * Nicht gegen abgeschriebene Typen. Wer die Schemata von Hand nachbaut, prueft seine
  * eigene Lesart der Spec und nicht die Spec.
  */
+
+/*
+ * Ohne die Spec danebenliegend gibt es nichts zu messen. Ein roter Test wegen einer
+ * fehlenden fremden Datei sagt nichts ueber den Code; ein uebersprungener mit Grund schon.
+ */
+const beschreibe = describe.skipIf(!SPEC_VORHANDEN);
 
 let stand: Pruefstand;
 let probe: Probe;
@@ -35,7 +47,7 @@ const werteListe = listenValidierer("ProductProperty");
 const versionen = validiererFuer("VersionsResponse");
 const ergebnis = validiererFuer("Result");
 
-describe("GET /health", () => {
+beschreibe("GET /health", () => {
   it("antwortet mit 200 und ohne Rumpf", async () => {
     const a = await stand.app.inject({ method: "GET", url: `${probe.wurzel}/health` });
     expect(a.statusCode).toBe(200);
@@ -43,7 +55,7 @@ describe("GET /health", () => {
   });
 });
 
-describe("GET /versions", () => {
+beschreibe("GET /versions", () => {
   it("haelt den Vertrag und liefert gueltiges Semver", async () => {
     const a = await stand.app.inject({ method: "GET", url: `${probe.wurzel}/versions` });
     expect(a.statusCode).toBe(200);
@@ -52,7 +64,7 @@ describe("GET /versions", () => {
   });
 });
 
-describe("GET /model", () => {
+beschreibe("GET /model", () => {
   it("haelt den Vertrag in der Zahlenstellung, der Vorgabe", async () => {
     const a = await stand.app.inject({ method: "GET", url: `${probe.wurzel}/model` });
     expect(a.statusCode).toBe(200);
@@ -104,7 +116,7 @@ describe("GET /model", () => {
   });
 });
 
-describe("Hierarchie", () => {
+beschreibe("Hierarchie", () => {
   it("liefert die Ebenen vertragskonform", async () => {
     const a = await stand.app.inject({ method: "GET", url: `${probe.wurzel}/product/hierarchy/levels` });
     expect(vertragsfehler(ebenenListe, a.json())).toBe("");
@@ -138,7 +150,7 @@ describe("Hierarchie", () => {
   });
 });
 
-describe("GET /product/ids", () => {
+beschreibe("GET /product/ids", () => {
   it("liefert alle Item-IDs, Vorgabe an", async () => {
     const a = await stand.app.inject({ method: "GET", url: `${probe.wurzel}/product/ids` });
     expect(a.statusCode).toBe(200);
@@ -153,7 +165,7 @@ describe("GET /product/ids", () => {
   });
 });
 
-describe("POST /values", () => {
+beschreibe("POST /values", () => {
   const werte = async (rumpf: unknown) =>
     await stand.app.inject({
       method: "POST",
@@ -265,7 +277,7 @@ describe("POST /values", () => {
   });
 });
 
-describe("Dokumente, die drei Abholwege", () => {
+beschreibe("Dokumente, die drei Abholwege", () => {
   const werte = async (ids: string[]) =>
     (
       await stand.app.inject({
@@ -347,7 +359,7 @@ describe("Dokumente, die drei Abholwege", () => {
   });
 });
 
-describe("Zugang", () => {
+beschreibe("Zugang", () => {
   it("antwortet auf einen unbekannten Schluessel mit 401 und Result", async () => {
     const a = await stand.app.inject({
       method: "GET",

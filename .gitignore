@@ -19,3 +19,11 @@ AXON Studio Design-System/
 e2e/.auth/
 test-results/
 playwright-report/
+
+# Der Connector Guide der DTI: fremdes Dokument, gehoert nicht in unsere Versionsgeschichte.
+#
+# Folge, und sie ist echt: die Vertragstests messen gegen `connector-1.0.0.json`. Liegt der
+# Ordner nicht daneben, ueberspringen sie sich mit Grund, statt rot zu werden. In einem
+# frischen Klon prueft also niemand mehr gegen die Spec, und das faellt nur auf, wenn man auf
+# die Zahl der uebersprungenen Tests schaut.
+Connector Guide/
