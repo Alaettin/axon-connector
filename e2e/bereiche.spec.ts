@@ -41,6 +41,26 @@ test.afterAll(async ({ playwright }, testInfo) => {
   await anfrage.dispose();
 });
 
+test("Konnektorliste: sie fuehrt in einen Konnektor hinein", async ({ page }) => {
+  /*
+   * Der erste Bildschirm nach der Anmeldung, und bis zum 12.08.2026 der einzige ohne
+   * Abnahme. Deshalb fiel monatelang nicht auf, dass die Zeile zwar "Adresse kopieren" und
+   * "Entfernen" trug, aber **keinen Weg hinein**: wer sich anmeldete, kam nicht an seine
+   * Daten. Ein Bildschirm ohne Pruefung ist ein Bildschirm, dessen Fehler niemand sieht.
+   */
+  await page.goto("/konnektoren");
+  await expect(page.getByRole("heading", { name: "Konnektoren" })).toBeVisible();
+
+  // Der Kopf traegt die Kennzahlen des Kontingents, nicht nur einen Titel.
+  await expect(page.getByText("Konnektoren", { exact: true }).last()).toBeVisible();
+
+  const zeile = page.getByText(k.name, { exact: true });
+  await expect(zeile).toBeVisible();
+  await zeile.click();
+  await page.waitForURL(`**/k/${k.id}/assets`, { timeout: 15_000 });
+  await expect(page.getByRole("heading", { name: "Assets und Werte" })).toBeVisible();
+});
+
 test("Assets und Werte: das Raster zeigt die echten Daten und speichert eine Aenderung", async ({
   page,
 }) => {
