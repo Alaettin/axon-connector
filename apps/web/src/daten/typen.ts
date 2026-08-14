@@ -141,6 +141,23 @@ export interface Beanstandung {
   zeile?: number;
 }
 
+/** Eine Eigenschaft, wie sie aus einem Datenmodellblatt gelesen wurde. */
+export interface Modelleigenschaft {
+  propertyId: string;
+  name: string;
+  beschreibung: string;
+  typ: "property" | "document";
+  mlp: boolean;
+  semanticIds: string[];
+  filter: Record<string, string[]>;
+}
+
+export interface Modellvorschau {
+  eigenschaften: Modelleigenschaft[];
+  beanstandungen: Beanstandung[];
+  ueberblick: { blatt: string; eigenschaften: number };
+}
+
 export interface ExcelVorschau {
   beanstandungen: Beanstandung[];
   ueberblick: {

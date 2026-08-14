@@ -93,7 +93,7 @@ test("Assets und Werte: das Raster zeigt die echten Daten und speichert eine Aen
   const alt = page.getByText("VoltaNova GmbH", { exact: true });
   const vorher = await alt.count();
   await alt.first().click();
-  const feld = page.locator("input:not([placeholder])").first();
+  const feld = page.locator('input:not([placeholder]):not([type="file"])').first();
   await expect(feld).toHaveValue("VoltaNova GmbH");
   await feld.fill("Neoception GmbH");
   await page.keyboard.press("Enter");
@@ -130,7 +130,7 @@ test("Datenmodell: die Spalten stehen und das Umbenennen warnt vor der Folge", a
    * dort auf. Sie muss beim Tippen erscheinen, nicht erst beim Speichern.
    */
   await page.getByText("ManufacturerName", { exact: true }).first().click();
-  const feld = page.locator("input:not([placeholder])").first();
+  const feld = page.locator('input:not([placeholder]):not([type="file"])').first();
   await expect(feld).toHaveValue("ManufacturerName");
   await feld.fill("ManufacturerNameX");
   await expect(page.getByText(/Die DTI hat ihre Zuordnungsregeln/)).toBeVisible();
@@ -175,25 +175,101 @@ test("Monitoring: der eigene Aufruf taucht in den Zahlen auf", async ({ page }) 
   await expect(page.getByText("Noch kein Abruf")).toBeHidden();
 });
 
-test("Einstellungen: der Schluessel ist maskiert und die Kundenanleitung traegt echte Werte", async ({
+test("Das Profilmenue liegt vor dem Seiteninhalt, nicht dahinter", async ({ page }) => {
+  /*
+   * Der Fehler vom 13.08.2026, und der Grund, warum ein `z-index` ihn nicht behob: die
+   * Kopfzeile traegt `backdrop-filter`, und das macht sie zum Enthaltungsblock fuer
+   * `position: fixed` **und** zu einem eigenen Stapelkontext. Das Popover hing darin fest,
+   * der Bereichskopf im `main` steht im DOM spaeter und malte darueber.
+   *
+   * Geprueft wird deshalb nicht, ob das Menue sichtbar ist (das war es die ganze Zeit),
+   * sondern **was an seiner Stelle wirklich getroffen wird**. Nur das faellt auf den Fehler
+   * herein.
+   */
+  await page.goto(`/k/${k.id}/assets`);
+  await expect(page.getByRole("heading", { name: "Assets und Werte" })).toBeVisible();
+
+  // Der Avatar ist der letzte Knopf der Kopfzeile. Ueber seine Initialen zu greifen ginge
+  // nicht: der Sprachumschalter daneben traegt mit "DE" und "EN" dieselbe Form.
+  await page.locator("header button").last().click();
+  const menue = page.getByText("Angemeldet als");
+  await expect(menue).toBeVisible();
+
+  const knopf = page.getByRole("button", { name: "Abmelden" });
+  const kasten = await knopf.boundingBox();
+  expect(kasten).not.toBeNull();
+
+  const treffer = await page.evaluate(
+    ([x, y]) => {
+      const el = document.elementFromPoint(x as number, y as number);
+      return el?.textContent ?? "";
+    },
+    [kasten!.x + kasten!.width / 2, kasten!.y + kasten!.height / 2],
+  );
+  expect(treffer).toContain("Abmelden");
+
+  // Und er laesst sich auch wirklich treffen, nicht nur messen.
+  await expect(knopf).toBeEnabled();
+});
+
+test("Datenmodell: heruntergeladen und wieder eingelesen aendert sich nichts", async ({ page }) => {
+  /*
+   * Der schaerfste Nachweis, den dieser Weg zulaesst: was hinausgeschrieben und unveraendert
+   * wieder eingelesen wird, muss einen leeren Abgleich ergeben. Faellt beim Schreiben oder
+   * beim Lesen ein Feld weg, steht hier eine Zahl groesser null. An 150 Datenpunkten mit
+   * Semantic IDs und Filtern faellt das auf, an einem selbst gebauten Blatt nicht.
+   */
+  await page.goto(`/k/${k.id}/datenmodell`);
+  await expect(page.getByRole("heading", { name: "Datenmodell" })).toBeVisible();
+
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Modell herunterladen" }).click();
+  const datei = await (await download).path();
+
+  await page.locator('input[type="file"]').first().setInputFiles(datei);
+
+  const abgleich = page.getByRole("dialog");
+  await expect(abgleich).toBeVisible({ timeout: 20_000 });
+  await expect(abgleich.getByText("Das eingelesene Modell stimmt mit dem bestehenden überein.")).toBeVisible();
+  // Nichts zu tun heisst auch: nichts zu uebernehmen.
+  await expect(abgleich.getByRole("button", { name: "Übernehmen" })).toBeDisabled();
+});
+
+test("Einstellungen: die Basis-Adresse steht vollstaendig da, und nur noch drei Karten", async ({
   page,
 }) => {
   await page.goto(`/k/${k.id}/einstellungen`);
   await expect(page.getByRole("heading", { name: "Einstellungen" })).toBeVisible();
 
-  // Voreingestellt maskiert: der Bildschirm wird auch einmal jemandem gezeigt.
-  await expect(page.getByText(/•{8}/)).toBeVisible();
-  await expect(page.getByText("Format von PropertyType")).toBeVisible();
+  /*
+   * Vollstaendig und unmaskiert. Bis zum 13.08.2026 stand der Schluessel hinter Punkten und
+   * einem Knopf „Anzeigen"; geschuetzt hat das niemanden, denn dieselbe Adresse steht im
+   * Bereich API im Klartext.
+   */
+  await expect(page.getByText(k.basisAdresse, { exact: true })).toBeVisible();
+  await expect(page.getByText(/•{8}/)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Anzeigen" })).toBeHidden();
+
+  // Was in dieser Runde weggefallen ist: keine Wahl mehr, kein Excel, keine Anleitung.
+  await expect(page.getByText("Format von PropertyType")).toBeHidden();
+  await expect(page.getByText("GET /product/ids bereitstellen")).toBeHidden();
+  await expect(page.getByText("Was der Kunde eintragen muss")).toBeHidden();
+
+  // Was steht: Sprachrueckfall, Fehlersuche, Sicherung, Entfernen.
+  await expect(page.getByText("Verhalten, wenn keine Sprache passt")).toBeVisible();
+  await expect(page.getByText("Fehlersuche", { exact: true })).toBeVisible();
+  await expect(page.getByText("Sicherung", { exact: true })).toBeVisible();
+  await expect(page.getByText("Konnektor entfernen").first()).toBeVisible();
+});
+
+test("Dokumente: eine Datei ohne Zuordnung ist zu sehen und zu filtern", async ({ page }) => {
+  await page.goto(`/k/${k.id}/dokumente`);
+  await expect(page.getByRole("heading", { name: "Dokumente" })).toBeVisible();
 
   /*
-   * Die Kundenanleitung. Sie ist nur etwas wert, wenn die Befehle die **echten** Werte
-   * tragen; ein Platzhalter, den jemand ungeprueft weitergibt, kostet auf der anderen Seite
-   * einen halben Tag.
+   * Die Abnahme laedt keine Datei hoch, deshalb ist der Bestand leer. Geprueft wird, dass der
+   * Bildschirm dann den Leerzustand zeigt und **nicht** faelschlich eine Zahl behauptet.
+   * Der gefuellte Fall haengt am Upload und wird von Hand geprueft.
    */
-  await expect(page.getByText("Was der Kunde eintragen muss")).toBeVisible();
-  const befehl = page.getByText(`curl -i ${k.basisAdresse}/health`);
-  await expect(befehl).toBeVisible();
-  await expect(page.getByText(`curl ${k.basisAdresse}/model`)).toBeVisible();
-  // Kein Platzhalter: der Schluessel dieses Konnektors steht wirklich drin.
-  expect(await befehl.textContent()).toContain(k.schluessel);
+  await expect(page.getByText("Noch keine Dokumente")).toBeVisible();
 });

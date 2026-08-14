@@ -2,7 +2,7 @@ import ExcelJS from "exceljs";
 import { badRequest } from "../errors.js";
 import type { Aussaat, AussaatEigenschaft, AussaatWert } from "./aussaat.js";
 import { knotenAusPfaden } from "./knoten.js";
-import type { Bestand } from "./bestand.js";
+import type { Bestand, BestandEigenschaft } from "./bestand.js";
 import { KENNUNG_ERLAUBT, warnungenZuItemId } from "./pruefungen.js";
 
 /**
@@ -373,4 +373,219 @@ export async function baueBlatt(bestand: Bestand): Promise<Buffer> {
   }
 
   return Buffer.from(await mappe.xlsx.writeBuffer());
+}
+
+/* ------------------------------------------------------------------------- *
+ * Das Datenmodell allein, als eigenes Blatt
+ * ------------------------------------------------------------------------- */
+
+/**
+ * Sieben Spalten, so wie der Bildschirm „Datenmodell" sie zeigt.
+ *
+ * **Ein eigenes Format, nicht das des Excel Connectors.** Dessen Blatt kennt nur `Element`
+ * und `Type`; `semanticIds`, `filters` und `description` haben dort keinen Platz, und genau
+ * das ist eine der Lücken, die dieses Projekt schließt. Wer die Werte mitnehmen will, nimmt
+ * den Bestandsexport, dieses Blatt trägt allein das Modell.
+ *
+ * Mehrfachwerte stehen als **weitere Zeilen in derselben Zelle**: mehrere Semantic IDs
+ * untereinander, ein Filter je Zeile als `schlüssel=wert|wert`. Das ist in einer
+ * Tabellenkalkulation ohne Erklärung zu pflegen, und es hält eine Eigenschaft auf einer Zeile.
+ */
+const MODELLKOPF = ["ID", "Name", "Beschreibung", "Typ", "MLP", "Semantic ID", "Filter"];
+const MODELLBLATT = "Data model";
+
+export interface ModellEigenschaft {
+  propertyId: string;
+  name: string;
+  beschreibung: string;
+  typ: "property" | "document";
+  mlp: boolean;
+  semanticIds: string[];
+  filter: Record<string, string[]>;
+}
+
+export interface Modellzerlegung {
+  eigenschaften: ModellEigenschaft[];
+  beanstandungen: Beanstandung[];
+  ueberblick: { blatt: string; eigenschaften: number };
+}
+
+/** `region=EU|US` wird zu `["region", ["EU", "US"]]`. Ohne `=` ist die Zeile unbrauchbar. */
+function trenneFilter(zeile: string): { schluessel: string; werte: string[] } | null {
+  const stelle = zeile.indexOf("=");
+  if (stelle <= 0) return null;
+  const schluessel = zeile.slice(0, stelle).trim();
+  if (schluessel === "") return null;
+  return {
+    schluessel,
+    werte: zeile
+      .slice(stelle + 1)
+      .split("|")
+      .map((w) => w.trim())
+      .filter((w) => w !== ""),
+  };
+}
+
+/** Die Zeilen einer Zelle, ohne Leerzeilen. Excel schreibt `\n`, kopierte Zellen `\r\n`. */
+function zellZeilen(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((z) => z.trim())
+    .filter((z) => z !== "");
+}
+
+export async function baueModellblatt(eigenschaften: BestandEigenschaft[]): Promise<Buffer> {
+  const mappe = new ExcelJS.Workbook();
+  const blatt = mappe.addWorksheet(MODELLBLATT);
+  blatt.addRow(MODELLKOPF);
+
+  for (const e of eigenschaften) {
+    const zeile = blatt.addRow([
+      e.propertyId,
+      e.name,
+      e.beschreibung,
+      e.typ === "document" ? "Document" : "Property",
+      e.mlp ? "ja" : "nein",
+      e.semanticIds.join("\n"),
+      Object.entries(e.filter)
+        .map(([k, w]) => `${k}=${w.join("|")}`)
+        .join("\n"),
+    ]);
+    // Ohne Umbruch zeigt Excel die Mehrfachwerte als eine lange Zeile mit Kästchen darin.
+    zeile.getCell(6).alignment = { wrapText: true, vertical: "top" };
+    zeile.getCell(7).alignment = { wrapText: true, vertical: "top" };
+  }
+
+  blatt.getRow(1).font = { bold: true };
+  blatt.columns.forEach((s, i) => {
+    s.width = [26, 26, 40, 13, 8, 34, 30][i] ?? 20;
+  });
+
+  return Buffer.from(await mappe.xlsx.writeBuffer());
+}
+
+export async function zerlegeModellblatt(daten: Buffer): Promise<Modellzerlegung> {
+  const mappe = new ExcelJS.Workbook();
+  await mappe.xlsx.load(daten as never);
+
+  const blaetter = mappe.worksheets;
+  if (blaetter.length === 0) throw badRequest("blatt-fehlt", "The workbook has no sheet.");
+  /*
+   * Das Blatt mit dem passenden Namen, sonst das erste. Wer den Bestandsexport aus Versehen
+   * hier einliest, soll das an einer Beanstandung merken und nicht daran, dass sein
+   * Datenmodell hinterher aus zwei Zeilen besteht.
+   */
+  const blatt = blaetter.find((b) => b.name === MODELLBLATT) ?? (blaetter[0] as ExcelJS.Worksheet);
+
+  const beanstandungen: Beanstandung[] = [];
+  const zeileAls = (n: number): string[] => {
+    const z = blatt.getRow(n);
+    const raus: string[] = [];
+    for (let s = 1; s <= MODELLKOPF.length; s += 1) raus.push(zellText(z.getCell(s)));
+    return raus;
+  };
+
+  const kopf = zeileAls(1);
+  if ((kopf[0] ?? "").toLowerCase() !== "id" || (kopf[3] ?? "").toLowerCase() !== "typ") {
+    beanstandungen.push({
+      art: "fehler",
+      zeile: 1,
+      text:
+        `Zeile 1 trägt nicht den erwarteten Kopf (${MODELLKOPF.join(", ")}). ` +
+        "Diese Tabelle sieht nicht nach einem Datenmodell aus.",
+    });
+    return {
+      eigenschaften: [],
+      beanstandungen,
+      ueberblick: { blatt: blatt.name, eigenschaften: 0 },
+    };
+  }
+
+  const eigenschaften: ModellEigenschaft[] = [];
+  const gesehen = new Set<string>();
+
+  for (let zeile = 2; zeile <= blatt.rowCount; zeile += 1) {
+    const z = zeileAls(zeile);
+    const propertyId = z[0] ?? "";
+    if (propertyId === "") continue; // Leerzeilen und Nachlauf
+
+    if (!KENNUNG_ERLAUBT.test(propertyId)) {
+      beanstandungen.push({
+        art: "fehler",
+        zeile,
+        text:
+          `Die ID "${propertyId}" enthält unzulässige Zeichen. Erlaubt sind Buchstaben, ` +
+          "Ziffern, Bindestrich und Unterstrich.",
+      });
+      continue;
+    }
+    if (gesehen.has(propertyId)) {
+      beanstandungen.push({
+        art: "fehler",
+        zeile,
+        text: `Die ID "${propertyId}" steht mehrfach in der Tabelle.`,
+      });
+      continue;
+    }
+    gesehen.add(propertyId);
+
+    const typRoh = (z[3] ?? "").toLowerCase();
+    if (typRoh !== "property" && typRoh !== "document") {
+      beanstandungen.push({
+        art: "warnung",
+        zeile,
+        text:
+          `In Spalte D steht "${z[3] ?? ""}" statt "Property" oder "Document". ` +
+          "Gelesen wird Property.",
+      });
+    }
+
+    const mlpRoh = (z[4] ?? "").toLowerCase();
+    const mlp = ["ja", "yes", "true", "x", "1"].includes(mlpRoh);
+    if (mlpRoh !== "" && !mlp && !["nein", "no", "false", "0"].includes(mlpRoh)) {
+      beanstandungen.push({
+        art: "warnung",
+        zeile,
+        text: `In Spalte E steht "${z[4] ?? ""}" statt "ja" oder "nein". Gelesen wird nein.`,
+      });
+    }
+
+    const filter: Record<string, string[]> = {};
+    for (const roh of zellZeilen(z[6] ?? "")) {
+      const teil = trenneFilter(roh);
+      if (teil === null) {
+        beanstandungen.push({
+          art: "warnung",
+          zeile,
+          text:
+            `Der Filter "${roh}" hat nicht die Form schlüssel=wert. Er wird ausgelassen.`,
+        });
+        continue;
+      }
+      filter[teil.schluessel] = teil.werte;
+    }
+
+    eigenschaften.push({
+      propertyId,
+      name: z[1] ?? "",
+      beschreibung: z[2] ?? "",
+      typ: typRoh === "document" ? "document" : "property",
+      mlp,
+      semanticIds: zellZeilen(z[5] ?? ""),
+      filter,
+    });
+  }
+
+  if (eigenschaften.length === 0 && beanstandungen.length === 0) {
+    beanstandungen.push({
+      art: "fehler",
+      text: "In der Tabelle steht unter der Kopfzeile kein einziger Datenpunkt.",
+    });
+  }
+
+  return {
+    eigenschaften,
+    beanstandungen,
+    ueberblick: { blatt: blatt.name, eigenschaften: eigenschaften.length },
+  };
 }

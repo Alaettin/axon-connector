@@ -1,5 +1,14 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
+import type { Beanstandung } from "@/daten/typen";
 
 /**
  * Die Bauteile, die in mehr als einem Bereich vorkommen.
@@ -37,10 +46,18 @@ export function Glaskarte({
 export function Bereichskopf({
   titel,
   kennzahlen = [],
+  nebenTitel,
   rechts,
 }: {
   titel: string;
   kennzahlen?: { wert: string; label: string; farbe?: string }[];
+  /**
+   * Was zum Titel gehört und deshalb **neben** ihm steht, nicht am anderen Ende der Zeile:
+   * die Basis-Adresse im API-Bereich ist keine Bedienung, sondern die Angabe, um die es auf
+   * dem ganzen Bildschirm geht. Rechts, zwischen Titel und Kennzahlen, sah sie aus wie ein
+   * Rest und wurde beschnitten.
+   */
+  nebenTitel?: ReactNode;
   rechts?: ReactNode;
 }) {
   return (
@@ -54,18 +71,22 @@ export function Bereichskopf({
         padding: "13px 18px",
       }}
     >
-      <h1
-        className="font-mark"
-        style={{
-          fontSize: "var(--t-page)",
-          letterSpacing: "var(--tr-page)",
-          fontWeight: 500,
-          lineHeight: 1.05,
-          margin: 0,
-        }}
-      >
-        {titel}
-      </h1>
+      <div style={{ display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
+        <h1
+          className="font-mark"
+          style={{
+            fontSize: "var(--t-page)",
+            letterSpacing: "var(--tr-page)",
+            fontWeight: 500,
+            lineHeight: 1.05,
+            margin: 0,
+            flex: "none",
+          }}
+        >
+          {titel}
+        </h1>
+        {nebenTitel}
+      </div>
       {rechts}
       {kennzahlen.length > 0 && (
         <div style={{ display: "flex", alignItems: "flex-end", gap: 26, paddingBottom: 4 }}>
@@ -86,6 +107,170 @@ export function Bereichskopf({
         </div>
       )}
     </Glaskarte>
+  );
+}
+
+/**
+ * Eine Zahl mit ihrer Beschriftung darunter, wie sie in jeder Vorschau steht.
+ *
+ * Bis zum 13.08.2026 stand sie nur in den Einstellungen. Seit der Excel-Weg auf „Assets und
+ * Werte" liegt und das Datenmodell denselben bekommt, wird sie an drei Stellen gebraucht.
+ */
+export function Zahl({ wert, text }: { wert: number | string; text: string }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <span className="font-mono" style={{ fontSize: 18 }}>{wert}</span>
+      <span className="mikro">{text}</span>
+    </div>
+  );
+}
+
+/**
+ * Eine Beanstandung aus einer eingelesenen Tabelle: Fehler rot, Warnung orange.
+ *
+ * Der Unterschied ist keine Farbfrage: ein Fehler sperrt das Übernehmen, eine Warnung nicht.
+ */
+export function Beanstandungszeile({ b }: { b: Beanstandung }) {
+  const { t } = useTranslation();
+  const istFehler = b.art === "fehler";
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "flex-start",
+        gap: 8,
+        padding: "8px 10px",
+        borderRadius: 4,
+        background: istFehler ? "rgb(226 59 78 / 0.12)" : "rgb(247 112 57 / 0.12)",
+        border: `1px solid ${istFehler ? "rgb(226 59 78 / 0.45)" : "rgb(247 112 57 / 0.45)"}`,
+      }}
+    >
+      <span
+        aria-hidden
+        style={{ width: 6, height: 6, borderRadius: "50%", marginTop: 5, flex: "none", background: istFehler ? "var(--c-fehler)" : "var(--c-warn)" }}
+      />
+      <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.45 }}>
+        {b.zeile !== undefined && (
+          <span className="font-mono" style={{ opacity: 0.7, marginRight: 6 }}>
+            {t("bausteine.zeile", { nummer: b.zeile })}
+          </span>
+        )}
+        {b.text}
+      </span>
+    </div>
+  );
+}
+
+/** Ein Knopf der Werkzeugleiste mit Pfeilsymbol, nach dem Entwurf. */
+export function Austauschknopf({
+  text,
+  titel,
+  pfad,
+  onClick,
+}: {
+  text: string;
+  titel?: string;
+  pfad: string;
+  onClick: () => void;
+}) {
+  const [ueber, setUeber] = useState(false);
+  return (
+    <button
+      onClick={onClick}
+      onMouseEnter={() => {
+        setUeber(true);
+      }}
+      onMouseLeave={() => {
+        setUeber(false);
+      }}
+      title={titel}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 7,
+        padding: "8px 12px",
+        borderRadius: 5,
+        cursor: "pointer",
+        border: `1px solid ${ueber ? "rgb(255 255 255 / 0.36)" : "rgb(255 255 255 / 0.18)"}`,
+        background: "rgb(255 255 255 / 0.04)",
+        color: ueber ? "#fff" : "rgb(255 255 255 / 0.8)",
+        fontSize: "var(--t-ui)",
+        letterSpacing: "var(--tr-ui)",
+        transition: "color 130ms, border-color 130ms",
+      }}
+    >
+      <svg
+        aria-hidden
+        viewBox="0 0 14 14"
+        width="13"
+        height="13"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        style={{ flex: "none" }}
+      >
+        <path d={pfad} />
+      </svg>
+      <span>{text}</span>
+    </button>
+  );
+}
+
+/** Die beiden Pfeile der Austauschknöpfe: heraus und herein. */
+export const PFEIL_HERAUS = "M7 1.6v7.2M4.2 6l2.8 2.8L9.8 6M1.8 11.2h10.4";
+export const PFEIL_HEREIN = "M7 8.8V1.6M4.2 4.4L7 1.6l2.8 2.8M1.8 11.2h10.4";
+
+/**
+ * Das Paar aus „herunterladen" und „einlesen", wie es über Assets und Datenmodell steht.
+ *
+ * Der Dateiwähler gehört hierher und nicht an die Aufrufstelle: er ist ein verstecktes Feld,
+ * das mit dem Knopf zusammen eine Einheit bildet, und ein zurückgesetztes `value` nach jeder
+ * Wahl ist Pflicht — sonst löst dieselbe Datei ein zweites Mal kein `change` aus.
+ */
+export function Tabellenaustausch({
+  herunterladen,
+  einlesen,
+  textHeraus,
+  textHerein,
+  titelHeraus,
+  titelHerein,
+  feld,
+}: {
+  herunterladen: () => void;
+  einlesen: (datei: File) => void;
+  textHeraus: string;
+  textHerein: string;
+  titelHeraus?: string;
+  titelHerein?: string;
+  /**
+   * Der versteckte Dateiwähler gehört dem Aufrufer, damit er ihn auch von anderswo öffnen
+   * kann, etwa aus einem Leerzustand heraus.
+   */
+  feld: RefObject<HTMLInputElement | null>;
+}) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 6, flex: "none" }}>
+      <Austauschknopf text={textHeraus} titel={titelHeraus} pfad={PFEIL_HERAUS} onClick={herunterladen} />
+      <Austauschknopf
+        text={textHerein}
+        titel={titelHerein}
+        pfad={PFEIL_HEREIN}
+        onClick={() => feld.current?.click()}
+      />
+      <input
+        ref={feld}
+        type="file"
+        accept=".xlsx"
+        hidden
+        onChange={(e) => {
+          const d = e.target.files?.[0];
+          if (d !== undefined) einlesen(d);
+          e.target.value = "";
+        }}
+      />
+    </div>
   );
 }
 
@@ -362,6 +547,15 @@ export function ankerVon(
   };
 }
 
+/**
+ * **Immer an `document.body`, nie dort, wo das Popover steht.**
+ *
+ * Gemessen am 13.08.2026: `[data-glas]` setzt `backdrop-filter`, und das erzeugt nicht nur
+ * einen eigenen Stapelkontext, sondern auch einen **Enthaltungsblock für `position: fixed`**.
+ * Das Profilmenü hängt in der Kopfzeile, also war sein `inset: 0` die Kopfzeile und sein
+ * `zIndex: 9` galt nur zwischen deren Kindern. Der Bereichskopf im `main` steht im DOM später
+ * und malte darüber. Die Ankerrechnung ist bereits in Fensterkoordinaten und passt erst hier.
+ */
 export function AnkerPopover({
   anker,
   breite = 320,
@@ -375,7 +569,7 @@ export function AnkerPopover({
   dunkeln?: boolean;
   children: ReactNode;
 }) {
-  return (
+  return createPortal(
     <div
       onClick={schliessen}
       style={{
@@ -406,7 +600,115 @@ export function AnkerPopover({
       >
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
+  );
+}
+
+/**
+ * Ein mittiger Dialog mit Titelzeile, Rumpf und einer Fußzeile für die Knöpfe.
+ *
+ * Am `document.body` aus demselben Grund wie `AnkerPopover`, und mit Escape zum Schließen:
+ * ein Dialog, den nur ein Klick auf den Rand schließt, ist auf der Tastatur eine Sackgasse.
+ */
+export function Dialog({
+  mikro,
+  titel,
+  breite = 560,
+  schliessen,
+  fuss,
+  children,
+}: {
+  mikro?: string;
+  titel: string;
+  breite?: number;
+  schliessen: () => void;
+  fuss?: ReactNode;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    function taste(e: KeyboardEvent) {
+      if (e.key === "Escape") schliessen();
+    }
+    window.addEventListener("keydown", taste);
+    return () => {
+      window.removeEventListener("keydown", taste);
+    };
+  }, [schliessen]);
+
+  return createPortal(
+    <div
+      onClick={schliessen}
+      style={{
+        position: "fixed",
+        inset: 0,
+        zIndex: 9,
+        background: "rgb(2 10 26 / 0.5)",
+        display: "grid",
+        placeItems: "center",
+        padding: 32,
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal
+        onClick={(e) => {
+          e.stopPropagation();
+        }}
+        style={{
+          width: breite,
+          maxWidth: "100%",
+          maxHeight: "100%",
+          display: "flex",
+          flexDirection: "column",
+          borderRadius: "var(--radius-karte)",
+          border: "1px solid rgb(255 255 255 / 0.22)",
+          background: "var(--c-dialog)",
+          boxShadow: "0 28px 70px rgb(2 10 26 / 0.6)",
+          overflow: "hidden",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 5,
+            padding: "16px 20px 14px",
+            borderBottom: "1px solid rgb(255 255 255 / 0.12)",
+            flex: "none",
+          }}
+        >
+          {mikro !== undefined && <span className="mikro">{mikro}</span>}
+          <span
+            className="font-mark"
+            style={{ fontSize: 19, letterSpacing: "-.012em", lineHeight: 1.15, fontWeight: 500 }}
+          >
+            {titel}
+          </span>
+        </div>
+
+        <div style={{ padding: "16px 20px", overflow: "auto", minHeight: 0, display: "flex", flexDirection: "column", gap: 14 }}>
+          {children}
+        </div>
+
+        {fuss !== undefined && (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 12,
+              flexWrap: "wrap",
+              padding: "13px 20px",
+              borderTop: "1px solid rgb(255 255 255 / 0.12)",
+              flex: "none",
+            }}
+          >
+            {fuss}
+          </div>
+        )}
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -511,36 +813,41 @@ export function Hinweiszeichen({ text, breite = 300 }: { text: string; breite?: 
         i
       </span>
 
-      {anker !== null && (
+      {anker !== null &&
         /*
          * Kein `title` des Browsers: der sieht auf jedem Rechner anders aus, kommt mit einer
          * Sekunde Verzögerung und trägt die Schrift des Betriebssystems mitten in eine
          * Oberfläche, die sonst durchgestaltet ist. Dieselbe Fläche wie die Popover, nur
          * kleiner und ohne Klickfang: ein Hinweis, den man wegklicken muss, ist keiner.
+         *
+         * An `document.body` aus demselben Grund wie `AnkerPopover`: in einer Glasfläche wäre
+         * `position: fixed` an deren Kasten gebunden.
          */
-        <div
-          role="tooltip"
-          style={{
-            position: "fixed",
-            top: anker.y,
-            left: anker.x,
-            width: breite,
-            zIndex: 10,
-            pointerEvents: "none",
-            borderRadius: "var(--radius-karte)",
-            background: "var(--c-dialog)",
-            border: "1px solid rgb(255 255 255 / 0.22)",
-            boxShadow: "0 18px 46px rgb(4 14 32 / 0.55)",
-            padding: "11px 13px",
-            fontSize: "var(--t-ui)",
-            lineHeight: 1.5,
-            color: "var(--c-schrift-still)",
-            textWrap: "pretty",
-          }}
-        >
-          {text}
-        </div>
-      )}
+        createPortal(
+          <div
+            role="tooltip"
+            style={{
+              position: "fixed",
+              top: anker.y,
+              left: anker.x,
+              width: breite,
+              zIndex: 10,
+              pointerEvents: "none",
+              borderRadius: "var(--radius-karte)",
+              background: "var(--c-dialog)",
+              border: "1px solid rgb(255 255 255 / 0.22)",
+              boxShadow: "0 18px 46px rgb(4 14 32 / 0.55)",
+              padding: "11px 13px",
+              fontSize: "var(--t-ui)",
+              lineHeight: 1.5,
+              color: "var(--c-schrift-still)",
+              textWrap: "pretty",
+            }}
+          >
+            {text}
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

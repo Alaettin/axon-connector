@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useOutletContext } from "react-router";
 import { api, apiUpload, ApiError } from "@/api/client";
@@ -15,32 +15,30 @@ import {
 import { groesseLesbar } from "@/lib/utils";
 import { useAnsicht } from "@/store/ansicht";
 import type { BereichKontext } from "@/daten/kontext";
-import type { Beanstandung, Einstellungen as Schalter, ExcelVorschau } from "@/daten/typen";
+import type { Einstellungen as Schalter } from "@/daten/typen";
 
 /**
- * Einstellungen: Zugang, Schalter, Excel, Paket.
+ * Einstellungen: Basis-Adresse, Verhalten der Schnittstelle, Fehlersuche, Sicherung,
+ * Entfernen.
  *
- * Der Entwurf hat drei Karten (API Key, Export, Import). Dazu kommen hier die sieben
- * Schalter, die der Server führt, und der Excel-Weg mit seiner Vorschau: **ohne sie fällt
- * eine verrutschte Hierarchie erst beim Kunden auf**, und genau das ist der Fortschritt
- * gegenüber dem Vorgänger.
+ * **Der Excel-Weg steht seit dem 13.08.2026 nicht mehr hier**, sondern auf „Assets und Werte",
+ * wo mit der Tabelle gearbeitet wird. Er stand hier nur, weil die Vorschau mit ihren
+ * Beanstandungen einen Ort brauchte; die ist jetzt ein Dialog auf dem Arbeitsbildschirm.
+ * Ebenfalls entfallen: die Kundenanleitung (sie wiederholte die Adresse und den Monitoring-
+ * Bereich) und die Wahl zwischen Zahl und Zeichenkette bei `PropertyType` (der Guide sagt
+ * Zahlen, also gibt es nichts zu wählen).
  */
 export function Einstellungen() {
   const { t } = useTranslation();
-  const { konnektor, bestand, neuLaden } = useOutletContext<BereichKontext>();
+  const { konnektor, neuLaden } = useOutletContext<BereichKontext>();
   const navigate = useNavigate();
 
   const sprache = useAnsicht((z) => z.sprache);
   const [schalter, setSchalter] = useState<Schalter | null>(null);
-  const [schluesselSichtbar, setSchluesselSichtbar] = useState(false);
   const [frage, setFrage] = useState<{ anker: { x: number; y: number } } | null>(null);
   const [loeschFrage, setLoeschFrage] = useState<{ anker: { x: number; y: number } } | null>(null);
-  const [vorschau, setVorschau] = useState<{ datei: File; ergebnis: ExcelVorschau } | null>(null);
   const [paketDatei, setPaketDatei] = useState<File | null>(null);
-  const [meldung, setMeldung] = useState<string | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
-  const [laeuft, setLaeuft] = useState(false);
-  const excelFeld = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (konnektor.id === "") return;
@@ -67,48 +65,11 @@ export function Einstellungen() {
     }
   }
 
-  async function excelVorschau(datei: File) {
-    setFehler(null);
-    setMeldung(null);
-    const form = new FormData();
-    form.append("datei", datei);
-    try {
-      const ergebnis = await apiUpload<ExcelVorschau>(
-        `/api/konnektoren/${konnektor.id}/excel/vorschau`,
-        form,
-      );
-      setVorschau({ datei, ergebnis });
-    } catch (ursache) {
-      setFehler(ursache instanceof ApiError ? ursache.text : t("einstellungen.fehlerLesen"));
-    }
-  }
-
-  async function excelUebernehmen() {
-    if (vorschau === null) return;
-    setLaeuft(true);
-    setFehler(null);
-    const form = new FormData();
-    form.append("datei", vorschau.datei);
-    try {
-      await apiUpload(`/api/konnektoren/${konnektor.id}/excel`, form);
-      setVorschau(null);
-      setMeldung(t("einstellungen.tabelleUebernommen"));
-      await neuLaden(true);
-    } catch (ursache) {
-      setFehler(ursache instanceof ApiError ? ursache.text : t("einstellungen.fehlerUebernahme"));
-    } finally {
-      setLaeuft(false);
-    }
-  }
-
-  const blockierend = (vorschau?.ergebnis.beanstandungen ?? []).filter((b) => b.art === "fehler");
-
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "22px 22px 14px", overflow: "auto", flex: 1 }}>
       <Bereichskopf titel={t("einstellungen.titel")} />
 
       {fehler !== null && <span role="alert" style={{ color: "var(--c-fehler-text)" }}>{fehler}</span>}
-      {meldung !== null && <span style={{ color: "var(--c-akzent-hell)" }}>{meldung}</span>}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 820, paddingBottom: 8 }}>
         <Karte titel={t("einstellungen.zugangTitel")}>
@@ -132,20 +93,13 @@ export function Einstellungen() {
                 }}
               >
                 {/*
-                  Voreingestellt maskiert. Der Entwurf zeigt den Schlüssel immer im Klartext,
-                  und er steht auf einem Bildschirm, den man auch einmal jemandem zeigt.
+                  Vollständig und unmaskiert. Bis zum 13.08.2026 stand der Schlüssel hinter
+                  Punkten und einem Knopf „Anzeigen": das schützt niemanden (die Adresse steht
+                  in derselben Anwendung im API-Bereich im Klartext) und kostet einen Griff
+                  genau dann, wenn man sie braucht, nämlich beim Eintragen.
                 */}
-                {schluesselSichtbar
-                  ? konnektor.basisAdresse
-                  : konnektor.basisAdresse.replace(konnektor.schluessel, "•".repeat(8))}
+                {konnektor.basisAdresse}
               </span>
-              <Knopf
-                onClick={() => {
-                  setSchluesselSichtbar(!schluesselSichtbar);
-                }}
-              >
-                {t(schluesselSichtbar ? "einstellungen.verbergen" : "einstellungen.anzeigen")}
-              </Knopf>
               <KopierKnopf text={konnektor.basisAdresse} titel={t("einstellungen.adresseKopieren")} />
             </div>
             <div style={{ display: "flex", gap: 16, alignItems: "center", flexWrap: "wrap" }}>
@@ -179,31 +133,15 @@ export function Einstellungen() {
           </div>
         </Karte>
 
-        <Kundenanleitung
-          adresse={konnektor.basisAdresse}
-          eigenschaften={bestand?.eigenschaften.length ?? null}
-        />
-
+        {/*
+          Was hier steht, ändert die Antworten an die DTI. Was **nicht** mehr hier steht:
+          `PropertyType` (der Guide sagt Zahlen, also gibt es nichts zu wählen) und
+          `GET /product/ids` (der Endpunkt ist immer erreichbar). Beide Felder führt der
+          Server weiter mit ihrer Vorgabe, sie sind nur keine Frage an den Benutzer mehr.
+        */}
         {schalter !== null && (
-          <Karte
-            titel={t("einstellungen.verhaltenTitel")}
-            satz={t("einstellungen.verhaltenSatz")}
-          >
+          <Karte titel={t("einstellungen.verhaltenTitel")}>
             <div style={{ padding: "16px 20px 18px", display: "flex", flexDirection: "column", gap: 16 }}>
-              <Zeile
-                titel={t("einstellungen.propertyTypeTitel")}
-                folge={t("einstellungen.propertyTypeFolge")}
-              >
-                <Segmentgruppe
-                  gewaehlt={schalter.propertyTypeFormat}
-                  setzen={(w) => void setzeSchalter({ propertyTypeFormat: w })}
-                  werte={[
-                    { schluessel: "zahl" as const, text: t("einstellungen.propertyTypeZahl") },
-                    { schluessel: "zeichenkette" as const, text: t("einstellungen.propertyTypeText") },
-                  ]}
-                />
-              </Zeile>
-
               <Zeile
                 titel={t("einstellungen.sprachTitel")}
                 folge={t("einstellungen.sprachFolge")}
@@ -217,18 +155,18 @@ export function Einstellungen() {
                   ]}
                 />
               </Zeile>
+            </div>
+          </Karte>
+        )}
 
-              <Zeile
-                titel={t("einstellungen.idsTitel")}
-                folge={t("einstellungen.idsFolge")}
-              >
-                <Kippschalter
-                  an={schalter.idsBereitstellen}
-                  setzen={(a) => void setzeSchalter({ idsBereitstellen: a })}
-                  text={schalter.idsBereitstellen ? "erreichbar" : "abgeschaltet"}
-                />
-              </Zeile>
-
+        {/*
+          Die vier Feldschalter sind keine Betriebseinstellung: sie dienen dazu, eine Antwort
+          auf das Nötigste zu bringen, wenn die Gegenseite an einem Feld hängenbleibt. Zwischen
+          Sprachrückfall und Sicherung standen sie wie eine Wahl, die jemand treffen müsste.
+        */}
+        {schalter !== null && (
+          <Karte titel={t("einstellungen.fehlersucheTitel")}>
+            <div style={{ padding: "16px 20px 18px" }}>
               <Zeile
                 titel={t("einstellungen.felderTitel")}
                 folge={t("einstellungen.felderFolge")}
@@ -254,88 +192,6 @@ export function Einstellungen() {
             </div>
           </Karte>
         )}
-
-        <Karte
-          titel={t("einstellungen.excelTitel")}
-          satz={t("einstellungen.excelSatz")}
-        >
-          <div style={{ padding: "16px 20px 18px", display: "flex", flexDirection: "column", gap: 14 }}>
-            <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-              <Knopf art="haupt" onClick={() => excelFeld.current?.click()}>
-                {t("einstellungen.excelEinlesen")}
-              </Knopf>
-              <Knopf
-                onClick={() => {
-                  window.location.assign(`/api/konnektoren/${konnektor.id}/excel`);
-                }}
-                style={{ color: "#fff" }}
-              >
-                {t("einstellungen.excelExport")}
-              </Knopf>
-              <input
-                ref={excelFeld}
-                type="file"
-                accept=".xlsx"
-                hidden
-                onChange={(e) => {
-                  const d = e.target.files?.[0];
-                  if (d !== undefined) void excelVorschau(d);
-                  e.target.value = "";
-                }}
-              />
-            </div>
-
-            {vorschau !== null && (
-              <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 14, borderRadius: "var(--radius-feld)", border: "1px solid var(--glas-rand)", background: "rgb(255 255 255 / 0.03)" }}>
-                <span className="mikro">Was gelesen wurde, Blatt „{vorschau.ergebnis.ueberblick.blatt}"</span>
-                <div style={{ display: "flex", gap: 22, flexWrap: "wrap" }}>
-                  <Zahl wert={vorschau.ergebnis.ueberblick.ebenen} text={t("einstellungen.ebenen")} />
-                  <Zahl wert={vorschau.ergebnis.ueberblick.assets} text={t("einstellungen.assets")} />
-                  <Zahl wert={vorschau.ergebnis.ueberblick.eigenschaften} text={t("einstellungen.eigenschaften")} />
-                  <Zahl wert={vorschau.ergebnis.ueberblick.werte} text={t("einstellungen.werte")} />
-                  <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-                    <span className="font-mono" style={{ fontSize: 18 }}>
-                      {vorschau.ergebnis.ueberblick.sprachen.map((s) => s.toUpperCase()).join(" ") || "—"}
-                    </span>
-                    <span className="mikro">{t("einstellungen.sprachen")}</span>
-                  </div>
-                </div>
-
-                {vorschau.ergebnis.beanstandungen.length > 0 && (
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                    <span className="mikro">{t("einstellungen.beanstandungen")}</span>
-                    {vorschau.ergebnis.beanstandungen.map((b, i) => (
-                      <Beanstandungszeile key={i} b={b} />
-                    ))}
-                  </div>
-                )}
-
-                <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-                  <Knopf
-                    art="haupt"
-                    disabled={blockierend.length > 0 || laeuft}
-                    onClick={() => void excelUebernehmen()}
-                  >
-                    {t(laeuft ? "einstellungen.uebernimmt" : "allgemein.uebernehmen")}
-                  </Knopf>
-                  <Knopf
-                    onClick={() => {
-                      setVorschau(null);
-                    }}
-                    style={{ color: "#fff" }}
-                  >
-                    {t("allgemein.verwerfen")}
-                  </Knopf>
-                  <span style={{ fontSize: "var(--t-ui)", color: "var(--c-warn-text)" }}>
-                    {blockierend.length > 0
-                      ? t("einstellungen.fehlerBlockieren")
-                      : t("einstellungen.ersetztBestand")}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-        </Karte>
 
         <Karte
           titel={t("einstellungen.paketTitel")}
@@ -444,10 +300,7 @@ export function Einstellungen() {
           Konnektor nur aus der Übersicht entfernen; wer in den Einstellungen stand und ihn
           loswerden wollte, musste erst wieder hinaus.
         */}
-        <Karte
-          titel={t("einstellungen.entfernenTitel")}
-          satz={t("einstellungen.entfernenSatz")}
-        >
+        <Karte titel={t("einstellungen.entfernenTitel")}>
           <div style={{ padding: "16px 20px 18px", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
             <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.5, color: "var(--c-schrift-still)", flex: 1, minWidth: 280, textWrap: "pretty" }}>
               {t("einstellungen.entfernenErklaerung")}
@@ -514,7 +367,6 @@ export function Einstellungen() {
             void (async () => {
               await api(`/api/konnektoren/${konnektor.id}/schluessel`, { method: "POST" });
               setFrage(null);
-              setSchluesselSichtbar(true);
               await neuLaden(true);
             })();
           }}
@@ -556,177 +408,3 @@ function Zeile({ titel, folge, children }: { titel: string; folge: string; child
   );
 }
 
-/**
- * Was der Kunde tun muss, mit den echten Werten dieses Konnektors.
- *
- * Der Eintrag in der DTI-Instanz ist der einzige Schritt außerhalb dieser Anwendung und
- * damit der einzige, an dem von hier aus niemand helfen kann. Deshalb steht die Anleitung
- * neben dem Zugang und nicht in einer Datei, die jemand pflegen müsste: hier sind die Werte
- * immer die aktuellen, und ein neuer Schlüssel ändert die Anleitung mit.
- *
- * Kein siebter Eintrag in der Seitenleiste. Die sechs Bereiche stehen.
- */
-function Kundenanleitung({
-  adresse,
-  eigenschaften,
-}: {
-  adresse: string;
-  eigenschaften: number | null;
-}) {
-  const { t } = useTranslation();
-  /*
-   * `curl -i` statt `curl`: `/health` antwortet ohne Rumpf, ein blankes `curl` zeigt also
-   * gar nichts, und "nichts" ist auf einer fremden Kommandozeile nicht von "hängt" zu
-   * unterscheiden. Mit `-i` steht die Statuszeile da.
-   */
-  const gesundheit = `curl -i ${adresse}/health`;
-  const modell = `curl ${adresse}/model`;
-
-  return (
-    <Karte
-      titel={t("einstellungen.anleitungTitel")}
-      satz={t("einstellungen.anleitungSatz")}
-    >
-      <div style={{ padding: "16px 20px 18px", display: "flex", flexDirection: "column", gap: 16 }}>
-        <Schritt nummer={1} titel={t("einstellungen.anleitung1Titel")}>
-          <p style={{ margin: 0 }}>
-            {t("einstellungen.anleitung1Text")}
-          </p>
-          <Befehl text={adresse} />
-        </Schritt>
-
-        <Schritt nummer={2} titel={t("einstellungen.anleitung2Titel")}>
-          <p style={{ margin: 0 }}>
-            {t("einstellungen.anleitung2Text", {
-              anzahl:
-                eigenschaften === null
-                  ? t("einstellungen.anleitung2Unbekannt")
-                  : t("einstellungen.anleitung2Zahl", { count: eigenschaften }),
-            })}
-          </p>
-          <Befehl text={gesundheit} />
-          <Befehl text={modell} />
-        </Schritt>
-
-        <Schritt nummer={3} titel={t("einstellungen.anleitung3Titel")}>
-          <p style={{ margin: 0 }}>
-            {t("einstellungen.anleitung3Text")}
-          </p>
-        </Schritt>
-      </div>
-    </Karte>
-  );
-}
-
-function Schritt({
-  nummer,
-  titel,
-  children,
-}: {
-  nummer: number;
-  titel: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div style={{ display: "flex", gap: 12 }}>
-      <span
-        className="font-mono"
-        aria-hidden
-        style={{
-          flexShrink: 0,
-          width: 22,
-          height: 22,
-          borderRadius: "50%",
-          border: "1px solid var(--glas-rand)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontSize: 11,
-          color: "var(--c-akzent-hell)",
-          marginTop: 1,
-        }}
-      >
-        {nummer}
-      </span>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, flex: 1 }}>
-        <span style={{ fontSize: "var(--t-body)", fontWeight: 500 }}>{titel}</span>
-        <div
-          style={{
-            fontSize: "var(--t-ui)",
-            lineHeight: 1.55,
-            color: "var(--c-schrift-still)",
-            maxWidth: "72ch",
-            textWrap: "pretty",
-          }}
-        >
-          {children}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** Eine Zeile zum Kopieren. Umbruch an jeder Stelle, denn die Adresse ist lang. */
-function Befehl({ text }: { text: string }) {
-  const { t } = useTranslation();
-  return (
-    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-      <span
-        className="font-mono"
-        style={{
-          flex: 1,
-          minWidth: 0,
-          padding: "8px 11px",
-          borderRadius: "var(--radius-feld)",
-          border: "1px solid var(--glas-rand)",
-          background: "rgb(255 255 255 / 0.05)",
-          fontSize: 11.5,
-          color: "var(--c-schrift)",
-          wordBreak: "break-all",
-        }}
-      >
-        {text}
-      </span>
-      <KopierKnopf text={text} titel={t("einstellungen.befehlKopieren")} />
-    </div>
-  );
-}
-
-function Zahl({ wert, text }: { wert: number; text: string }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-      <span className="font-mono" style={{ fontSize: 18 }}>{wert}</span>
-      <span className="mikro">{text}</span>
-    </div>
-  );
-}
-
-function Beanstandungszeile({ b }: { b: Beanstandung }) {
-  const istFehler = b.art === "fehler";
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "flex-start",
-        gap: 8,
-        padding: "8px 10px",
-        borderRadius: 4,
-        background: istFehler ? "rgb(226 59 78 / 0.12)" : "rgb(247 112 57 / 0.12)",
-        border: `1px solid ${istFehler ? "rgb(226 59 78 / 0.45)" : "rgb(247 112 57 / 0.45)"}`,
-      }}
-    >
-      <span
-        aria-hidden
-        style={{ width: 6, height: 6, borderRadius: "50%", marginTop: 5, flex: "none", background: istFehler ? "var(--c-fehler)" : "var(--c-warn)" }}
-      />
-      <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.45 }}>
-        {b.zeile !== undefined && (
-          <span className="font-mono" style={{ opacity: 0.7, marginRight: 6 }}>
-            Zeile {b.zeile}
-          </span>
-        )}
-        {b.text}
-      </span>
-    </div>
-  );
-}

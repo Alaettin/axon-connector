@@ -9,6 +9,9 @@ import { BLATT } from "./umgebung";
  * verrutschte Hierarchie **vor** dem Uebernehmen auf und nicht erst beim Kunden. Deshalb
  * wird hier nicht nur geprueft, dass etwas ankommt, sondern dass die Vorschau die richtigen
  * Zahlen zeigt und die fehlenden Dokumente **namentlich** meldet.
+ *
+ * **Der Weg liegt seit dem 13.08.2026 auf „Assets und Werte"**, nicht mehr in den
+ * Einstellungen: der Knopf oeffnet den Dateiwaehler, die Vorschau ist ein Dialog darueber.
  */
 
 let k: Angelegt;
@@ -32,15 +35,17 @@ test.afterAll(async ({ playwright }, testInfo) => {
 });
 
 test("die Datei laeuft durch Vorschau und Uebernahme in den Bestand", async ({ page }) => {
-  await page.goto(`/k/${k.id}/einstellungen`);
-  await expect(page.getByRole("heading", { name: "Einstellungen" })).toBeVisible();
+  await page.goto(`/k/${k.id}/assets`);
+  await expect(page.getByRole("heading", { name: "Assets und Werte" })).toBeVisible();
 
   await page.locator('input[type="file"]').first().setInputFiles(BLATT);
 
-  // Die Vorschau nennt die Zahlen aus der Datei: 7 Assets, 4 Ebenen.
-  await expect(page.getByText("7", { exact: true }).first()).toBeVisible({ timeout: 20_000 });
-  const vorschau = page.locator("[data-glas]").filter({ hasText: /Assets/ }).first();
-  await expect(vorschau).toBeVisible();
+  // Der Vorschaudialog nennt die Zahlen aus der Datei: 7 Assets, 4 Ebenen.
+  const vorschau = page.getByRole("dialog");
+  await expect(vorschau).toBeVisible({ timeout: 20_000 });
+  await expect(vorschau.getByText("Was gelesen wurde")).toBeVisible();
+  await expect(vorschau.getByText("7", { exact: true }).first()).toBeVisible();
+  await expect(vorschau.getByText("4", { exact: true }).first()).toBeVisible();
 
   /*
    * Die fehlenden Dokumente. Das Blatt verweist auf Dateien ueber ihren **Namen**, der
@@ -48,15 +53,16 @@ test("die Datei laeuft durch Vorschau und Uebernahme in den Bestand", async ({ p
    * Stelle mit einer Meldung ab, die den Namen nicht nannte, und niemand wusste, welche
    * Datei fehlt. Die Meldung muss den Namen tragen.
    */
-  const hinweis = page.getByText(/\.(png|jpg|jpeg|pdf|dwg|dxf)/i).first();
+  const hinweis = vorschau.getByText(/\.(png|jpg|jpeg|pdf|dwg|dxf)/i).first();
   if (await hinweis.count()) {
     await expect(hinweis).toBeVisible();
   }
 
-  await page.getByRole("button", { name: /Übernehmen/ }).click();
+  await vorschau.getByRole("button", { name: /Übernehmen/ }).click();
 
-  // Danach steht der Bestand wirklich im Raster, nicht nur in einer Erfolgsmeldung.
-  await page.goto(`/k/${k.id}/assets`);
+  // Der Dialog schliesst sich, und der Bestand steht wirklich im Raster, nicht nur in einer
+  // Erfolgsmeldung.
+  await expect(vorschau).toBeHidden({ timeout: 20_000 });
   await expect(page.getByText("VNDP77EV202504291", { exact: true }).first()).toBeVisible({
     timeout: 20_000,
   });

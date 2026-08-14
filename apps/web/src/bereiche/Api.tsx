@@ -160,7 +160,7 @@ export function Api() {
     <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "22px 22px 14px", minHeight: 0, flex: 1 }}>
       <Bereichskopf
         titel={t("api.titel")}
-        rechts={
+        nebenTitel={
           <div
             style={{
               display: "flex",
@@ -170,14 +170,18 @@ export function Api() {
               borderRadius: "var(--radius-knopf)",
               border: "1px solid rgb(255 255 255 / 0.14)",
               background: "rgb(255 255 255 / 0.04)",
-              maxWidth: "60%",
+              minWidth: 0,
             }}
           >
-            <span className="mikro">{t("api.basisAdresse")}</span>
-            <div aria-hidden style={{ width: 1, height: 13, background: "rgb(255 255 255 / 0.2)" }} />
+            <span className="mikro" style={{ flex: "none" }}>{t("api.basisAdresse")}</span>
+            <div aria-hidden style={{ width: 1, height: 13, background: "rgb(255 255 255 / 0.2)", flex: "none" }} />
+            {/*
+              Vollständig, ohne Beschneiden. Diese Adresse ist das, was beim Kunden eingetragen
+              wird; eine halbe Adresse mit drei Punkten ist an dieser Stelle wertlos.
+            */}
             <span
               className="font-mono"
-              style={{ fontSize: "var(--t-mono)", color: "rgb(255 255 255 / 0.78)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+              style={{ fontSize: "var(--t-mono)", color: "rgb(255 255 255 / 0.78)", wordBreak: "break-all" }}
             >
               {konnektor.basisAdresse}
             </span>

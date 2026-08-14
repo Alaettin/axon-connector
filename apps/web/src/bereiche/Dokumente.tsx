@@ -6,6 +6,7 @@ import {
   Bereichskopf,
   Bestaetigung,
   Glaskarte,
+  Kippschalter,
   Knopf,
   Kreuz,
   Ladeanzeige,
@@ -37,6 +38,7 @@ export function Dokumente() {
   const [dateien, setDateien] = useState<DateiEintrag[]>([]);
   const [gewaehlt, setGewaehlt] = useState<string | null>(null);
   const [suche, setSuche] = useState("");
+  const [nurOhne, setNurOhne] = useState(false);
   const [frage, setFrage] = useState<{ anker: { x: number; y: number }; datei: DateiEintrag } | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
   /*
@@ -82,10 +84,18 @@ export function Dokumente() {
   }
 
   const gefiltert = dateien.filter(
-    (d) => suche.trim() === "" || d.name.toLowerCase().includes(suche.trim().toLowerCase()),
+    (d) =>
+      (suche.trim() === "" || d.name.toLowerCase().includes(suche.trim().toLowerCase())) &&
+      (!nurOhne || d.zuordnungen === 0),
   );
   const aktiv = dateien.find((d) => d.id === gewaehlt) ?? gefiltert[0];
-  const zugeordnet = dateien.filter((d) => d.zuordnungen > 0).length;
+  /*
+   * **Gezählt wird, was fehlt, nicht was da ist.** Eine hochgeladene Datei ohne Zuordnung
+   * liefert die DTI nirgends aus: sie liegt auf dem Volume und tut nichts. Die Zahl der
+   * zugeordneten Dateien beantwortet die Frage nicht, ob noch etwas offen ist, die Gegenzahl
+   * schon. Solange nichts offen ist, steht die beruhigende Zahl da.
+   */
+  const ohneZuordnung = dateien.filter((d) => d.zuordnungen === 0).length;
 
   /*
    * Die Endung schlägt den Header. Beim Hochladen meldet der Browser für CAD-Dateien nichts,
@@ -107,7 +117,17 @@ export function Dokumente() {
         titel={t("dokumente.titel")}
         kennzahlen={[
           { wert: String(dateien.length), label: t("dokumente.dateien") },
-          { wert: String(zugeordnet), label: t("dokumente.zugeordnet"), farbe: "var(--c-akzent)" },
+          ohneZuordnung > 0
+            ? {
+                wert: String(ohneZuordnung),
+                label: t("dokumente.ohneZuordnung"),
+                farbe: "var(--c-warn)",
+              }
+            : {
+                wert: String(dateien.length - ohneZuordnung),
+                label: t("dokumente.zugeordnet"),
+                farbe: "var(--c-akzent)",
+              },
         ]}
       />
 
@@ -143,8 +163,8 @@ export function Dokumente() {
       ) : (
         <div style={{ display: "grid", gridTemplateColumns: "320px minmax(560px,1fr)", gap: 14, flex: 1, minHeight: 0 }}>
           <Glaskarte style={{ display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0 }}>
-            <div style={{ display: "flex", gap: 8, padding: "11px 12px", borderBottom: "1px solid var(--glas-rand)" }}>
-              <Suchfeld wert={suche} setzen={setSuche} platzhalter={t("dokumente.suchen")} breite={{ flex: 1 }} />
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "11px 12px", borderBottom: "1px solid var(--glas-rand)" }}>
+              <Suchfeld wert={suche} setzen={setSuche} platzhalter={t("dokumente.suchen")} breite={{ flex: 1, minWidth: 120 }} />
               <label
                 style={{
                   display: "flex",
@@ -168,6 +188,11 @@ export function Dokumente() {
                   }}
                 />
               </label>
+              {/*
+                Bei zweihundert Dateien ist eine Markierung an der Zeile nicht auffindbar: man
+                müsste die ganze Liste durchsehen, um zu wissen, ob noch etwas offen ist.
+              */}
+              <Kippschalter an={nurOhne} setzen={setNurOhne} text={t("dokumente.nurOhneZuordnung")} />
             </div>
 
             <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
@@ -188,11 +213,30 @@ export function Dokumente() {
                     boxShadow: d.id === aktiv?.id ? "inset 2px 0 0 0 var(--c-akzent)" : "none",
                   }}
                 >
+                  {/*
+                    Der Punkt steht **vor** dem Namen und nicht als Zusatz dahinter: er trägt
+                    die Aussage der Zeile, nicht eine Verzierung.
+                  */}
+                  {d.zuordnungen === 0 && (
+                    <span
+                      aria-hidden
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: "50%",
+                        flex: "none",
+                        marginLeft: -4,
+                        background: "var(--c-warn)",
+                      }}
+                    />
+                  )}
                   <span style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1, minWidth: 0 }}>
                     <span className="font-mono" style={{ fontSize: "var(--t-mono)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {d.name}
                     </span>
-                    <span className="mikro">{d.mimeType}</span>
+                    <span className="mikro" style={d.zuordnungen === 0 ? { color: "var(--c-warn-text)" } : undefined}>
+                      {d.zuordnungen === 0 ? t("dokumente.ohneZuordnung") : d.mimeType}
+                    </span>
                   </span>
                   <span className="font-mono" style={{ fontSize: 10, opacity: 0.64 }}>
                     {groesseLesbar(d.groesse)}
