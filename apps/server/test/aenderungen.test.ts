@@ -129,6 +129,60 @@ describe("Eigenschaften", () => {
   });
 });
 
+/**
+ * Die Stelle, an der ein neuer Eintrag landet.
+ *
+ * Bis zum 24.08.2026 wurde `sortierung` beim Anlegen nie gesetzt und fiel auf die Vorgabe
+ * `0`: jeder neue Datenpunkt sprang beim Speichern an den **Anfang**, egal an welcher Fuge
+ * das Pluszeichen geklickt wurde. Diese Gruppe misst das Gegenteil.
+ */
+describe("Reihenfolge", () => {
+  const kennungen = () => bestand().eigenschaften.map((e) => e.propertyId);
+  const assets = () => bestand().items.map((i) => i.itemId);
+
+  it("setzt einen neuen Datenpunkt an die gewuenschte Stelle", () => {
+    const vorher = kennungen();
+    expect(vorher.length).toBeGreaterThan(2);
+
+    anwenden([{ art: "eigenschaft-neu", propertyId: "AnZweiterStelle", stelle: 1 }]);
+
+    const nachher = kennungen();
+    expect(nachher[1]).toBe("AnZweiterStelle");
+    // Der Rest behaelt seine Reihenfolge, es wird nur eingeschoben.
+    expect(nachher.filter((k) => k !== "AnZweiterStelle")).toEqual(vorher);
+  });
+
+  it("haengt ohne Stelle hinten an, nicht vorn", () => {
+    anwenden([{ art: "eigenschaft-neu", propertyId: "OhneStelle" }]);
+    expect(kennungen().at(-1)).toBe("OhneStelle");
+  });
+
+  it("ordnet zwei Datenpunkte einer Sammeländerung richtig ein", () => {
+    const vorher = kennungen();
+    anwenden([
+      { art: "eigenschaft-neu", propertyId: "Erste", stelle: 0 },
+      { art: "eigenschaft-neu", propertyId: "Dritte", stelle: 2 },
+    ]);
+    const nachher = kennungen();
+    expect(nachher[0]).toBe("Erste");
+    expect(nachher[2]).toBe("Dritte");
+    expect(nachher[1]).toBe(vorher[0]);
+  });
+
+  it("zieht eine Stelle jenseits der Liste auf das Ende statt abzubrechen", () => {
+    anwenden([{ art: "eigenschaft-neu", propertyId: "WeitDraussen", stelle: 9999 }]);
+    expect(kennungen().at(-1)).toBe("WeitDraussen");
+  });
+
+  it("setzt auch ein neues Asset an die gewuenschte Stelle", () => {
+    const vorher = assets();
+    anwenden([{ art: "item-neu", itemId: "NEU-VORNE", stelle: 0 }]);
+    const nachher = assets();
+    expect(nachher[0]).toBe("NEU-VORNE");
+    expect(nachher.filter((k) => k !== "NEU-VORNE")).toEqual(vorher);
+  });
+});
+
 describe("Alles oder nichts", () => {
   it("laesst nach einem ungueltigen Eintrag KEINE der Aenderungen stehen", () => {
     const vorher = bestand();

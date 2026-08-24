@@ -34,8 +34,8 @@ import type { DateiEintrag } from "@/daten/typen";
 
 export function Dokumente() {
   const { t } = useTranslation();
-  const { konnektor, bestand, neuLaden } = useOutletContext<BereichKontext>();
-  const [dateien, setDateien] = useState<DateiEintrag[]>([]);
+  const { konnektor, bestand, dateien: geladen0, neuLaden } = useOutletContext<BereichKontext>();
+  const dateien = geladen0 ?? [];
   const [gewaehlt, setGewaehlt] = useState<string | null>(null);
   const [suche, setSuche] = useState("");
   const [nurOhne, setNurOhne] = useState(false);
@@ -46,40 +46,50 @@ export function Dokumente() {
    * der ersten Antwort von einem wirklich leeren Bestand nicht zu unterscheiden, und der
    * Leerzustand behauptet dann etwas Falsches über etwas, das gleich dasteht.
    */
-  const [geladen, setGeladen] = useState(false);
+  const geladen = geladen0 !== null;
   const [gross, setGross] = useState<DateiEintrag | null>(null);
   const feld = useRef<HTMLInputElement>(null);
 
-  const laden = async () => {
-    try {
-      const antwort = await api<{ dateien: DateiEintrag[] }>(
-        `/api/konnektoren/${konnektor.id}/dateien`,
-      );
-      setDateien(antwort.dateien);
-    } catch (ursache) {
-      setFehler(ursache instanceof ApiError ? ursache.text : t("dokumente.fehlerLaden"));
-    } finally {
-      setGeladen(true);
-    }
-  };
-
-  const konnektorId = konnektor.id;
-  useEffect(() => {
-    if (konnektorId !== "") void laden();
-  }, [konnektorId]);
-
-  async function hochladen(liste: FileList) {
+  /**
+   * Dateien hochladen und die letzte davon anzeigen.
+   *
+   * **Die neue Datei wird ausgewählt.** Ohne das blieb `gewaehlt` auf der vorher angeklickten
+   * stehen, das Dateiblatt rechts zeigte weiter die alte, und weil die Liste nach Namen
+   * sortiert ist, rutschte die neue Zeile irgendwo in eine gescrollte Liste. Für den Nutzer
+   * sah das aus, als sei nichts passiert; erst ein zweiter Klick zeigte die Datei.
+   *
+   * Die Filter werden dabei zurückgesetzt, wenn sie die neue Datei ausblenden würden. Eine
+   * Datei hochzuladen und sie danach wegen einer Sucheingabe von vorhin nicht zu sehen, ist
+   * derselbe Fehler noch einmal.
+   */
+  async function hochladen(liste: File[]) {
     setFehler(null);
+    const gescheitert: string[] = [];
+    let zuletzt: string | null = null;
     for (const datei of liste) {
       const form = new FormData();
       form.append("datei", datei);
       try {
-        await apiUpload(`/api/konnektoren/${konnektor.id}/dateien`, form);
+        const angelegt = await apiUpload<{ id: string }>(
+          `/api/konnektoren/${konnektor.id}/dateien`,
+          form,
+        );
+        zuletzt = angelegt.id;
       } catch (ursache) {
-        setFehler(ursache instanceof ApiError ? ursache.text : t("dokumente.fehlerHochladen"));
+        // Gesammelt, nicht überschrieben: bei fünf Dateien gewann sonst der letzte Fehler.
+        gescheitert.push(
+          `${datei.name} (${ursache instanceof ApiError ? ursache.text : t("dokumente.fehlerHochladen")})`,
+        );
       }
     }
-    await laden();
+    if (gescheitert.length > 0) {
+      setFehler(t("dokumente.fehlerHochladenListe", { dateien: gescheitert.join(", ") }));
+    }
+    if (zuletzt !== null) {
+      setGewaehlt(zuletzt);
+      setSuche("");
+      setNurOhne(false);
+    }
     await neuLaden(true);
   }
 
@@ -156,7 +166,16 @@ export function Dokumente() {
             multiple
             hidden
             onChange={(e) => {
-              if (e.target.files !== null) void hochladen(e.target.files);
+              /*
+               * Erst die Dateien herausnehmen, dann zurücksetzen. `value = ""` leert die
+               * `FileList` **an Ort und Stelle**; eine Referenz darauf, die vorher genommen
+               * wurde, ist danach leer, und der Upload geht nicht einmal hinaus. Das
+               * Zuruecksetzen selbst muss sein, sonst feuert dieselbe Datei beim zweiten Mal
+               * kein Ereignis.
+               */
+              const gewaehlte = Array.from(e.target.files ?? []);
+              e.target.value = "";
+              if (gewaehlte.length > 0) void hochladen(gewaehlte);
             }}
           />
         </Glaskarte>
@@ -184,7 +203,10 @@ export function Dokumente() {
                   multiple
                   hidden
                   onChange={(e) => {
-                    if (e.target.files !== null) void hochladen(e.target.files);
+                    // Siehe den Kommentar am Wähler des Leerzustands.
+                    const gewaehlte = Array.from(e.target.files ?? []);
+                    e.target.value = "";
+                    if (gewaehlte.length > 0) void hochladen(gewaehlte);
                   }}
                 />
               </label>
@@ -450,7 +472,6 @@ export function Dokumente() {
               });
               setFrage(null);
               setGewaehlt(null);
-              await laden();
               await neuLaden(true);
             })();
           }}

@@ -917,6 +917,67 @@ export function Kreuz({
   );
 }
 
+/**
+ * Eine Einfügemarke in einer Fuge des Rasters.
+ *
+ * **Sie ruht sichtbar.** Der Entwurf zeichnet sie unsichtbar bis zum Überfahren
+ * (`Assets und Werte.dc.html:203` und `:229`), und genau so war sie bis zum 24.08.2026
+ * gebaut: 20 × 20 px, Rahmen, Fläche und Schrift allesamt durchsichtig. Ein Kollege hat den
+ * Bildschirm daraufhin für „nur mit Excel zu füllen" gehalten und die Marke erst nach
+ * längerem Suchen entdeckt. Eine Schaltfläche, die niemand findet, gibt es nicht. Ruhend ist
+ * sie jetzt ein blasser Umriss, beim Überfahren wie im Entwurf grün.
+ *
+ * Sie stand zweimal fast gleich in `AssetsUndWerte` und `Datenmodell`; ausgerechnet die
+ * Sichtbarkeit an zwei Stellen zu pflegen wäre die Gelegenheit, sie auseinanderlaufen zu
+ * lassen.
+ */
+export function Einfuegemarke({
+  titel,
+  style,
+  onClick,
+}: {
+  titel: string;
+  style: CSSProperties;
+  onClick: () => void;
+}) {
+  const [ueber, setUeber] = useState(false);
+  return (
+    <button
+      onClick={onClick}
+      onMouseEnter={() => {
+        setUeber(true);
+      }}
+      onMouseLeave={() => {
+        setUeber(false);
+      }}
+      title={titel}
+      aria-label={titel}
+      style={{
+        position: "absolute",
+        width: 20,
+        height: 20,
+        padding: 0,
+        boxSizing: "border-box",
+        borderRadius: 5,
+        display: "grid",
+        placeItems: "center",
+        fontSize: 13,
+        fontWeight: 600,
+        lineHeight: 1,
+        zIndex: 2,
+        cursor: "pointer",
+        transition: "background 120ms, color 120ms, border-color 120ms",
+        border: `1px solid ${ueber ? "rgb(255 255 255 / 0.45)" : "rgb(255 255 255 / 0.14)"}`,
+        background: ueber ? "var(--c-akzent)" : "rgb(255 255 255 / 0.05)",
+        color: ueber ? "#fff" : "rgb(255 255 255 / 0.42)",
+        ...style,
+      }}
+    >
+      +
+    </button>
+  );
+}
+
 /** Der Kopierknopf, mit dem Hakenwechsel für 1400 ms. */
 export function KopierKnopf({ text, titel }: { text: string; titel?: string }) {
   const { t } = useTranslation();

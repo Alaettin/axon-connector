@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router";
 import {
@@ -6,6 +6,7 @@ import {
   AnkerPopover,
   Beanstandungszeile,
   Bereichskopf,
+  Einfuegemarke,
   Bestaetigung,
   Dialog,
   Glaskarte,
@@ -21,7 +22,7 @@ import {
   ankerVon,
 } from "@/bausteine/Bausteine";
 import { useTabellenweg, Vorschaufuss } from "@/components/Tabellenweg";
-import { api } from "@/api/client";
+import { useMeldeOffen } from "@/store/entwuerfe";
 import type { BereichKontext } from "@/daten/kontext";
 import type { Aenderung, BestandWert, DateiEintrag, ExcelVorschau } from "@/daten/typen";
 
@@ -66,7 +67,19 @@ function verboteneZeichen(text: string): string[] {
 
 export function AssetsUndWerte() {
   const { t } = useTranslation();
-  const { bestand, neuLaden, senden, konnektor } = useOutletContext<BereichKontext>();
+  const {
+    bestand,
+    dateien: geladeneDateien,
+    neuLaden,
+    senden,
+    konnektor,
+  } = useOutletContext<BereichKontext>();
+  /*
+   * Die Dateien kommen aus dem Rahmen, nicht aus einem eigenen Ladeweg. Der eigene lud nur
+   * beim Betreten des Bereichs: eine gerade hochgeladene Datei war in der Dokumentwahl nicht
+   * zu finden, bis man den Bereich verließ und neu betrat.
+   */
+  const dateien = geladeneDateien ?? [];
 
   const excel = useTabellenweg<ExcelVorschau>({
     herunterPfad: `/api/konnektoren/${konnektor.id}/excel`,
@@ -113,7 +126,6 @@ export function AssetsUndWerte() {
   const [ebeneEntwurf, setEbeneEntwurf] = useState<Record<number, string>>({});
   /** Zugeordnete Dateien, Schlüssel wie bei den Werten. `null` heißt: Zuordnung entfernen. */
   const [dokEntwurf, setDokEntwurf] = useState<Record<string, string | null>>({});
-  const [dateien, setDateien] = useState<DateiEintrag[]>([]);
   const [dokWahl, setDokWahl] = useState<{
     schluessel: string;
     anker: { x: number; y: number };
@@ -136,27 +148,6 @@ export function AssetsUndWerte() {
   const kopfspalte = useRef<HTMLDivElement | null>(null);
   const fokus = useRef<string | null>(null);
   const [sichtfenster, setSichtfenster] = useState({ top: 0, left: 0, h: 600, w: 900 });
-
-  /*
-   * Die Dateien des Konnektors, einmal geladen. Sie werden nur für die Dokumentwahl
-   * gebraucht; sie erst beim Öffnen des Popovers zu holen hieße, dass die Liste einen
-   * Augenblick leer aussieht, und eine leere Liste ist von „keine Dateien vorhanden" nicht zu
-   * unterscheiden.
-   */
-  useEffect(() => {
-    if (konnektor.id === "") return;
-    void (async () => {
-      try {
-        const antwort = await api<{ dateien: DateiEintrag[] }>(
-          `/api/konnektoren/${konnektor.id}/dateien`,
-        );
-        setDateien(antwort.dateien);
-      } catch {
-        // Ohne Dateiliste bleibt die Dokumentwahl leer und sagt das auch. Kein Grund, den
-        // ganzen Bildschirm mit einer Fehlermeldung zu belegen.
-      }
-    })();
-  }, [konnektor.id]);
 
   const sprachen = bestand?.sprachen ?? [];
   const breite = sprache === "alle" && sprachen.length > 1 ? SPALTE_BREIT : SPALTE;
@@ -296,6 +287,9 @@ export function AssetsUndWerte() {
     Object.keys(ebeneEntwurf).length +
     new Set(Object.keys(hEntwurf).map((k) => k.split("|")[0])).size;
 
+  // Dem Wächter im Rahmen melden, damit ein Bereichswechsel nicht still verwirft.
+  useMeldeOffen(offeneAenderungen);
+
   async function speichern() {
     setFehler(null);
     setSpeichert(true);
@@ -403,9 +397,23 @@ export function AssetsUndWerte() {
             titel={t("assets.leerTitel")}
             text={t("assets.leerText")}
             aktion={
-              <Knopf art="haupt" onClick={excel.waehlen}>
-                {t("assets.excelImportieren")}
-              </Knopf>
+              /*
+                Zwei Wege, nicht einer. Der Leerzustand bot bis zum 24.08.2026 allein den
+                Excel-Import an, und da im Leerzustand auch die Werkzeugleiste nicht steht,
+                gab es keinen Weg zum ersten Asset ohne eine Tabelle.
+              */
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
+                <Knopf art="haupt" onClick={excel.waehlen}>
+                  {t("assets.excelImportieren")}
+                </Knopf>
+                <Knopf
+                  onClick={() => {
+                    setNeuesAsset({ stelle: 0, name: "" });
+                  }}
+                >
+                  {t("assets.assetAnlegen")}
+                </Knopf>
+              </div>
             }
           />
           {/*
@@ -420,6 +428,22 @@ export function AssetsUndWerte() {
           <Werkzeugleiste>
             <Kippschalter an={nurBelegt} setzen={setNurBelegt} text={t("assets.nurBelegte")} />
             <Kippschalter an={hierarchieAn} setzen={setHierarchieAn} text={t("assets.hierarchie")} />
+            {/*
+              Der benannte Weg zu einer neuen Ebene. Die Einfügemarken an den Zeilenfugen
+              können ihn nicht ersetzen: sie entstehen aus den **vorhandenen** Ebenen, und bei
+              leerer Hierarchie gibt es keine einzige, an der eine Marke hängen könnte. Genau
+              deshalb war eine leere Hierarchie bis zum 24.08.2026 nicht zu füllen. Der Knopf
+              hängt ans Ende, wie die Marken auch immer nach unten einfügen.
+            */}
+            {hierarchieAn && (
+              <Knopf
+                onClick={() => {
+                  setNeueEbene({ level: ebenenZeilen.length + 1, name: "" });
+                }}
+              >
+                {t("assets.ebeneAnlegen")}
+              </Knopf>
+            )}
             <Segmentgruppe
               label={t("assets.zeilenart")}
               gewaehlt={zeilenart}
@@ -457,6 +481,19 @@ export function AssetsUndWerte() {
               }}
             >
               {t("assets.spaltenWaehlen", { anzahl: spalten.length })}
+            </Knopf>
+            {/*
+              Der benannte Weg zu einem neuen Asset. Bis zum 24.08.2026 gab es nur die
+              Einfügemarke in der Spaltenfuge: 20 Pixel breit und bis zum Überfahren
+              vollständig unsichtbar. Wer sie nicht kennt, findet sie nicht, und ein Kollege
+              hat den ganzen Bildschirm für „nur mit Excel zu füllen" gehalten.
+            */}
+            <Knopf
+              onClick={() => {
+                setNeuesAsset({ stelle: spalten.length, name: "" });
+              }}
+            >
+              {t("assets.assetAnlegen")}
             </Knopf>
             <div style={{ flex: 1 }} />
 
@@ -856,6 +893,30 @@ export function AssetsUndWerte() {
                           );
                         }
                         if (e === undefined) return null;
+                        /*
+                         * Eine mehrsprachige Eigenschaft **ohne jede Sprache** hat kein Feld,
+                         * in das etwas gehörte, und eine Zelle ohne Kind ist stumm: kein
+                         * Klick, kein Eingabefeld, kein Hinweis, warum. Genau daran ist der
+                         * erste Wert einer MultiLanguageProperty bis zum 24.08.2026
+                         * gescheitert. Statt der Leerfläche steht jetzt der Weg dorthin.
+                         */
+                        if (e.mlp && sprachen.length === 0) {
+                          return (
+                            <Zelle key={a} links={links} breite={breite}>
+                              <span
+                                title={t("assets.ohneSpracheHinweis")}
+                                style={{
+                                  padding: "0 9px",
+                                  fontSize: "var(--t-mikro)",
+                                  color: "var(--c-warn)",
+                                  alignSelf: "center",
+                                }}
+                              >
+                                {t("assets.ohneSprache")}
+                              </span>
+                            </Zelle>
+                          );
+                        }
                         const teile = sprache === "alle" && e.mlp ? sprachen : [e.mlp ? sprache : ""];
                         return (
                           <Zelle key={a} links={links} breite={breite}>
@@ -975,7 +1036,16 @@ export function AssetsUndWerte() {
             const stelle = neuesAsset.stelle;
             setNeuesAsset(null);
             void (async () => {
-              await sofort([{ art: "item-neu", itemId: kennung }]);
+              /*
+               * Die Stelle der Marke zählt in den **sichtbaren** Spalten, der Dienst ordnet
+               * aber den ganzen Bestand. Übersetzt wird über den linken Nachbarn: die neue
+               * Spalte steht hinter dem Asset, das links von der Fuge steht. An der ersten
+               * Fuge gibt es keinen Nachbarn, dort ist es die 0.
+               */
+              const nachbar = stelle === 0 ? null : (spalten[stelle - 1] ?? null);
+              const gesamtstelle =
+                nachbar === null ? 0 : alleAssets.indexOf(nachbar) + 1;
+              await sofort([{ art: "item-neu", itemId: kennung, stelle: gesamtstelle }]);
               // In die sichtbare Auswahl aufnehmen, an der Stelle der Marke: sonst legt man
               // ein Asset an und sieht es nicht.
               setAuswahl((v) => {
@@ -1106,59 +1176,6 @@ function Excelvorschau({ weg }: { weg: ReturnType<typeof useTabellenweg<ExcelVor
   );
 }
 
-/**
- * Eine Einfügemarke in einer Fuge des Rasters.
- *
- * Unsichtbar, bis man sie überfährt, dann grün. Genau so zeichnet der Entwurf sie
- * (`Assets und Werte.dc.html:203` und `:229`): sie soll die Fuge nicht mit einem Knopf
- * verstellen, sondern erst auftauchen, wenn die Maus danach sucht.
- */
-function Einfuegemarke({
-  titel,
-  style,
-  onClick,
-}: {
-  titel: string;
-  style: CSSProperties;
-  onClick: () => void;
-}) {
-  const [ueber, setUeber] = useState(false);
-  return (
-    <button
-      onClick={onClick}
-      onMouseEnter={() => {
-        setUeber(true);
-      }}
-      onMouseLeave={() => {
-        setUeber(false);
-      }}
-      title={titel}
-      aria-label={titel}
-      style={{
-        position: "absolute",
-        width: 20,
-        height: 20,
-        padding: 0,
-        boxSizing: "border-box",
-        borderRadius: 5,
-        display: "grid",
-        placeItems: "center",
-        fontSize: 13,
-        fontWeight: 600,
-        lineHeight: 1,
-        zIndex: 2,
-        cursor: "pointer",
-        transition: "background 120ms, color 120ms, border-color 120ms",
-        border: `1px solid ${ueber ? "rgb(255 255 255 / 0.45)" : "transparent"}`,
-        background: ueber ? "var(--c-akzent)" : "transparent",
-        color: ueber ? "#fff" : "transparent",
-        ...style,
-      }}
-    >
-      +
-    </button>
-  );
-}
 
 /**
  * Die Item-ID im Spaltenkopf: ruhend Text, beim Klick ein Feld.
@@ -1727,6 +1744,12 @@ function Teilfeld({
 
   return (
     <div
+      /*
+       * Der Griff für die Abnahme. Ein Teilfeld ist ein `div` ohne Rolle und ohne Text,
+       * solange nichts darin steht, und über seine Lage im virtualisierten Raster zu greifen
+       * hieße, die Prüfung an die Geometrie zu binden statt an die Zelle.
+       */
+      data-zelle={schluessel}
       onClick={
         istDokument
           ? (e) => {

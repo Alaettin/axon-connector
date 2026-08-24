@@ -9,6 +9,7 @@ import {
   Kippschalter,
   Knopf,
   KopierKnopf,
+  Kreuz,
   Segmentgruppe,
   ankerVon,
 } from "@/bausteine/Bausteine";
@@ -132,6 +133,22 @@ export function Einstellungen() {
             </div>
           </div>
         </Karte>
+
+        {/*
+          Die Sprachen stehen **vor** dem Sprachrückfall: erst gibt es Sprachen, dann eine
+          Regel, was ohne Treffer geschieht. Und sie sind der Ort, an dem der erste Wert einer
+          MultiLanguageProperty überhaupt möglich wird, siehe den Satz in der Karte.
+        */}
+        {schalter !== null && (
+          <Karte titel={t("einstellungen.sprachenTitel")} satz={t("einstellungen.sprachenSatz")}>
+            <div style={{ padding: "16px 20px 18px" }}>
+              <Sprachliste
+                sprachen={schalter.sprachen}
+                setzen={(liste) => void setzeSchalter({ sprachen: liste })}
+              />
+            </div>
+          </Karte>
+        )}
 
         {/*
           Was hier steht, ändert die Antworten an die DTI. Was **nicht** mehr hier steht:
@@ -392,6 +409,115 @@ function Karte({ titel, satz, children }: { titel: string; satz?: string; childr
       </div>
       {children}
     </Glaskarte>
+  );
+}
+
+/**
+ * Die gepflegten Sprachen als Marken, mit einem Feld zum Hinzufügen.
+ *
+ * Geprüft wird gegen dasselbe Muster wie im Dienst (`LOCALE`), damit ein Tippfehler hier
+ * auffällt und nicht als stillschweigend verworfener Eintrag zurückkommt. Der Dienst prüft
+ * trotzdem noch einmal: eine Prüfung in der Oberfläche ist Bequemlichkeit, keine Zusage.
+ */
+function Sprachliste({
+  sprachen,
+  setzen,
+}: {
+  sprachen: string[];
+  setzen: (liste: string[]) => void;
+}) {
+  const { t } = useTranslation();
+  const [eingabe, setEingabe] = useState("");
+  const [hinweis, setHinweis] = useState<string | null>(null);
+
+  function hinzufuegen() {
+    const wert = eingabe.trim();
+    if (wert === "") return;
+    if (!/^[A-Za-z]{2}(-[A-Za-z]{2})?$/.test(wert)) {
+      setHinweis(t("einstellungen.sprachenForm"));
+      return;
+    }
+    if (sprachen.some((s) => s.toLowerCase() === wert.toLowerCase())) {
+      setHinweis(t("einstellungen.sprachenDoppelt"));
+      return;
+    }
+    setHinweis(null);
+    setEingabe("");
+    setzen([...sprachen, wert]);
+  }
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {sprachen.length === 0 ? (
+        <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-still)" }}>
+          {t("einstellungen.sprachenLeer")}
+        </span>
+      ) : (
+        <div style={{ display: "flex", gap: 7, flexWrap: "wrap" }}>
+          {sprachen.map((s) => (
+            <span
+              key={s}
+              className="font-mono"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 3,
+                padding: "4px 4px 4px 9px",
+                borderRadius: 4,
+                fontSize: "var(--t-ui)",
+                background: "rgb(255 255 255 / 0.07)",
+                border: "1px solid rgb(255 255 255 / 0.1)",
+              }}
+            >
+              {s.toUpperCase()}
+              <Kreuz
+                gross={false}
+                titel={t("einstellungen.sprachenWeg", { sprache: s.toUpperCase() })}
+                onClick={() => {
+                  setzen(sprachen.filter((x) => x !== s));
+                }}
+              />
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <input
+          value={eingabe}
+          onChange={(e) => {
+            setEingabe(e.target.value);
+            setHinweis(null);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              hinzufuegen();
+            }
+          }}
+          placeholder={t("einstellungen.sprachenPlatzhalter")}
+          aria-label={t("einstellungen.sprachenFeld")}
+          className="font-mono"
+          style={{
+            width: 110,
+            padding: "7px 10px",
+            borderRadius: 5,
+            fontSize: "var(--t-ui)",
+            color: "#fff",
+            background: "rgb(255 255 255 / 0.05)",
+            border: "1px solid rgb(255 255 255 / 0.13)",
+            outline: "none",
+          }}
+        />
+        {/* `type="button"`: in einem Formular wäre ein Knopf ohne Typ ein Absendeknopf. */}
+        <Knopf onClick={hinzufuegen}>{t("einstellungen.sprachenHinzu")}</Knopf>
+        {hinweis !== null && (
+          <span role="alert" style={{ fontSize: "var(--t-ui)", color: "var(--c-fehler-text)" }}>
+            {hinweis}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 

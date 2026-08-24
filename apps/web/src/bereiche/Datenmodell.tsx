@@ -5,6 +5,7 @@ import {
   Aenderungszaehler,
   Beanstandungszeile,
   Bereichskopf,
+  Einfuegemarke,
   Bestaetigung,
   Dialog,
   Glaskarte,
@@ -19,6 +20,7 @@ import {
   ankerVon,
 } from "@/bausteine/Bausteine";
 import { useTabellenweg, Vorschaufuss } from "@/components/Tabellenweg";
+import { useMeldeOffen } from "@/store/entwuerfe";
 import type { BereichKontext } from "@/daten/kontext";
 import type {
   Aenderung,
@@ -184,6 +186,9 @@ export function Datenmodell() {
   const offen =
     Object.keys(entwuerfe).length + Object.keys(weg).length + neue.length;
 
+  // Dem Wächter im Rahmen melden, damit ein Bereichswechsel nicht still verwirft.
+  useMeldeOffen(offen);
+
   /** Ein freier Platzhaltername. Ein doppelter würde die Zeile mit einer anderen verwechseln. */
   function naechsterName(): string {
     for (let n = 1; ; n += 1) {
@@ -201,7 +206,15 @@ export function Datenmodell() {
     setSpeichert(true);
     try {
       const liste: Aenderung[] = [];
-      for (const n of neue) liste.push({ art: "eigenschaft-neu", propertyId: n.propertyId });
+      /*
+       * Von vorn nach hinten, und die Stelle geht mit. Der Dienst nummeriert nach jedem
+       * Einsetzen neu; werden zwei Datenpunkte an Stelle 3 und 5 angelegt, muss der an
+       * Stelle 3 zuerst kommen, sonst zählt die 5 gegen eine Liste, die noch eine Zeile
+       * kürzer ist.
+       */
+      for (const n of [...neue].sort((a, b) => a.stelle - b.stelle)) {
+        liste.push({ art: "eigenschaft-neu", propertyId: n.propertyId, stelle: n.stelle });
+      }
       for (const [propertyId, e] of Object.entries(entwuerfe)) {
         if (e.kennung !== undefined && e.kennung !== propertyId) {
           liste.push({ art: "eigenschaft-um", vorher: propertyId, nachher: e.kennung });
@@ -430,12 +443,14 @@ export function Datenmodell() {
                     >
                       {/*
                         Die Einfügemarke an der oberen Zeilenfuge, nach dem Entwurf
-                        (`Datenmodell.dc.html:151`): unsichtbar, bis man sie überfährt. Der neue
-                        Datenpunkt hängt in der Liste hinten an; die Reihenfolge im Datenmodell
-                        ist keine fachliche Aussage, sie folgt der Reihenfolge der Anlage.
+                        (`Datenmodell.dc.html:151`). Die geklickte Stelle geht als `stelle` mit
+                        hinaus und überlebt damit das Speichern; bis zum 24.08.2026 wurde sie an
+                        der API-Grenze weggeworfen und die neue Zeile sprang an den Anfang.
                       */}
                       <Einfuegemarke
                         titel={t("datenmodell.hierEinfuegen")}
+                        // An der oberen Fuge der Zeile, halb darüber hinausragend.
+                        style={{ top: -10, left: 6 }}
                         onClick={() => {
                           const name = naechsterName();
                           setNeue([
@@ -500,6 +515,8 @@ export function Datenmodell() {
                             />
                           ) : (
                             <span
+                              // Der Griff für die Abnahme, siehe `data-zelle` im Raster.
+                              data-kennung={kennung}
                               onClick={() => {
                                 setKennungEdit(e.propertyId);
                               }}
@@ -884,51 +901,6 @@ function Feld({
   );
 }
 
-/**
- * Die Einfügemarke an einer Zeilenfuge.
- *
- * Dieselbe wie im Raster: 20 x 20, unsichtbar bis zum Überfahren, dann grün. Der Entwurf
- * benutzt sie an allen drei Stellen gleich (`Datenmodell.dc.html:151`).
- */
-function Einfuegemarke({ titel, onClick }: { titel: string; onClick: () => void }) {
-  const [ueber, setUeber] = useState(false);
-  return (
-    <button
-      onClick={onClick}
-      onMouseEnter={() => {
-        setUeber(true);
-      }}
-      onMouseLeave={() => {
-        setUeber(false);
-      }}
-      title={titel}
-      aria-label={titel}
-      style={{
-        position: "absolute",
-        top: -10,
-        left: 6,
-        width: 20,
-        height: 20,
-        padding: 0,
-        boxSizing: "border-box",
-        borderRadius: 5,
-        display: "grid",
-        placeItems: "center",
-        fontSize: 13,
-        fontWeight: 600,
-        lineHeight: 1,
-        zIndex: 3,
-        cursor: "pointer",
-        transition: "background 120ms, color 120ms, border-color 120ms",
-        border: `1px solid ${ueber ? "rgb(255 255 255 / 0.45)" : "transparent"}`,
-        background: ueber ? "var(--c-akzent)" : "transparent",
-        color: ueber ? "#fff" : "transparent",
-      }}
-    >
-      +
-    </button>
-  );
-}
 
 /** Semantische Kennungen als Marken, nicht als JSON-Feld. */
 function Marken({

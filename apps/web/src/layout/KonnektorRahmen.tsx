@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Outlet, useParams } from "react-router";
+import { Outlet, useBlocker, useParams, type Location } from "react-router";
 import { api, ApiError } from "@/api/client";
+import { Dialog, Knopf } from "@/bausteine/Bausteine";
 import { Rahmen } from "@/layout/Rahmen";
-import type { Aenderung, Bestand, Konnektor } from "@/daten/typen";
+import { useEntwuerfe } from "@/store/entwuerfe";
+import type { Aenderung, Bestand, DateiEintrag, Konnektor } from "@/daten/typen";
 import type { BereichKontext } from "@/daten/kontext";
 
 /**
@@ -17,6 +19,7 @@ export function KonnektorRahmen() {
   const { konnektorId } = useParams();
   const [konnektor, setKonnektor] = useState<Konnektor | null>(null);
   const [bestand, setBestand] = useState<Bestand | null>(null);
+  const [dateien, setDateien] = useState<DateiEintrag[] | null>(null);
   const [laedt, setLaedt] = useState(true);
   /*
    * Läuft gerade eine Anfrage, die den Bestand verändert? Das ist etwas anderes als `laedt`:
@@ -48,6 +51,15 @@ export function KonnektorRahmen() {
             ? ""
             : `?assets=${assetauswahl.map(encodeURIComponent).join(",")}`;
         setBestand(await api<Bestand>(`/api/konnektoren/${konnektorId}/bestand${suffix}`));
+        /*
+         * Die Dateiliste hängt am selben Nachladen wie der Bestand. Sie ist klein (Namen,
+         * Größen, Zahl der Zuordnungen), und ein eigener Ladeweg je Bereich hat genau den
+         * Fehler erzeugt, den es zu vermeiden gilt: zwei Listen, von denen eine veraltet.
+         */
+        const d = await api<{ dateien: DateiEintrag[] }>(
+          `/api/konnektoren/${konnektorId}/dateien`,
+        );
+        setDateien(d.dateien);
         setFehler(null);
       } catch (ursache) {
         setFehler(ursache instanceof ApiError ? ursache.text : t("fehler.bestand"));
@@ -96,6 +108,7 @@ export function KonnektorRahmen() {
       basisAdresse: "",
     },
     bestand,
+    dateien,
     laedt,
     neuLaden,
     senden,
@@ -104,6 +117,7 @@ export function KonnektorRahmen() {
 
   return (
     <Rahmen laeuft={laeuft}>
+      <Wechselwaechter />
       {fehler !== null ? (
         <div role="alert" style={{ padding: 22, color: "var(--c-fehler-text)" }}>
           {fehler}
@@ -112,5 +126,83 @@ export function KonnektorRahmen() {
         <Outlet context={kontext} />
       )}
     </Rahmen>
+  );
+}
+
+/**
+ * Fragt nach, bevor offene Änderungen durch eine Navigation verlorengehen.
+ *
+ * **Er steht hier und nicht in den Bereichen.** Die Bereiche sind Kinderrouten; ein Klick in
+ * der Seitenleiste hängt ihre Komponente ab und nimmt jeden Entwurf mit, ohne ein Wort. Ein
+ * Wächter je Bildschirm wäre sechsmal dieselbe Gelegenheit, ihn zu vergessen, und hier greift
+ * er zugleich für den Konnektorwechsel in der Kopfzeile und den Weg zurück zur Liste.
+ *
+ * Zwei Wege hinaus, zwei Wächter: `useBlocker` fängt, was innerhalb der Anwendung
+ * navigiert, `beforeunload` fängt Neuladen und Schließen des Reiters. Der eine kann den
+ * anderen nicht ersetzen.
+ */
+function Wechselwaechter() {
+  const { t } = useTranslation();
+  const offen = useEntwuerfe((z) => z.offen);
+  const setzeOffen = useEntwuerfe((z) => z.setzeOffen);
+
+  const sperre = useBlocker(
+    useCallback(
+      ({ currentLocation, nextLocation }: { currentLocation: Location; nextLocation: Location }) =>
+        offen > 0 && currentLocation.pathname !== nextLocation.pathname,
+      [offen],
+    ),
+  );
+
+  useEffect(() => {
+    if (offen === 0) return;
+    function frage(e: BeforeUnloadEvent) {
+      e.preventDefault();
+    }
+    window.addEventListener("beforeunload", frage);
+    return () => {
+      window.removeEventListener("beforeunload", frage);
+    };
+  }, [offen]);
+
+  if (sperre.state !== "blocked") return null;
+
+  return (
+    <Dialog
+      titel={t("waechter.titel")}
+      breite={440}
+      schliessen={() => {
+        sperre.reset();
+      }}
+      fuss={
+        <>
+          <Knopf
+            onClick={() => {
+              sperre.reset();
+            }}
+          >
+            {t("waechter.bleiben")}
+          </Knopf>
+          <Knopf
+            art="gefahr"
+            onClick={() => {
+              /*
+               * Die Zahl vor dem Weiterlaufen zurücksetzen. Der Bereich räumt beim Abhängen
+               * ohnehin auf, aber das geschieht **nach** dem Navigieren, und bis dahin stünde
+               * die alte Zahl noch da.
+               */
+              setzeOffen(0);
+              sperre.proceed();
+            }}
+          >
+            {t("waechter.verwerfen")}
+          </Knopf>
+        </>
+      }
+    >
+      <span style={{ fontSize: "var(--t-body)", lineHeight: 1.55, textWrap: "pretty" }}>
+        {t("waechter.text", { count: offen })}
+      </span>
+    </Dialog>
   );
 }

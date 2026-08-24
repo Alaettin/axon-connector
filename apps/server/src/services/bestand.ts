@@ -1,6 +1,7 @@
 import { asc, eq, sql } from "drizzle-orm";
 import { abrufe, dateien, ebenen, eigenschaften, items } from "../db/schema.mandant.js";
 import type { Kontext } from "../kontext.js";
+import { holeEinstellungen } from "./konnektorEinstellungen.js";
 
 /**
  * Was die Oberfläche zum Anzeigen braucht.
@@ -141,19 +142,24 @@ export function holeBestand(
   `);
 
   /*
-   * Die Sprachen leiten sich aus den Daten ab, sie stehen nirgends fest. Ein Konnektor mit
-   * nur deutschen Werten soll keine leere Spalte „EN" zeigen, und einer mit `fr` soll sie
-   * bekommen, ohne dass jemand eine Liste pflegt.
+   * Die Sprachen sind die **Vereinigung** aus abgeleiteten und gepflegten.
+   *
+   * Abgeleitet, damit ein Konnektor mit `fr` in den Werten die Spalte bekommt, ohne dass
+   * jemand eine Liste pflegt. Gepflegt, weil eine rein abgeleitete Liste den **ersten** Wert
+   * nicht erzeugen kann: eine MultiLanguageProperty in einem frischen Konnektor hatte bis
+   * zum 24.08.2026 keine einzige Sprachspalte und war deshalb nie zu befuellen.
+   *
+   * Eine gepflegte Sprache aus der Liste zu nehmen loescht keine Werte. Steht sie noch in
+   * Werten, bleibt sie ueber die Ableitung sichtbar, und das ist richtig so: eine Spalte
+   * verschwinden zu lassen, in der Daten stehen, versteckt sie nur.
    */
-  const sprachen = [
-    ...new Set(
-      db
-        .all<{ sprache: string }>(
-          sql`select distinct sprache from werte where konnektor_id = ${konnektorId} and sprache <> ''`,
-        )
-        .map((z) => z.sprache),
-    ),
-  ].sort();
+  const abgeleitet = db
+    .all<{ sprache: string }>(
+      sql`select distinct sprache from werte where konnektor_id = ${konnektorId} and sprache <> ''`,
+    )
+    .map((z) => z.sprache);
+  const gepflegt = holeEinstellungen(ctx, mandantId, konnektorId).sprachen;
+  const sprachen = [...new Set([...abgeleitet, ...gepflegt])].sort();
 
   return {
     sprachen,

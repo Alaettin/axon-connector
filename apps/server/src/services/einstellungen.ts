@@ -6,6 +6,8 @@
  * ein alter Stand keine Wirkung entfaltet, die niemand mehr kennt.
  */
 
+import { LOCALE } from "./pruefungen.js";
+
 export interface Einstellungen {
   /**
    * `zahl` oder `zeichenkette`, das Format von `DataModelProperty.type` in `/model`.
@@ -48,6 +50,20 @@ export interface Einstellungen {
    * fehlender Wert. Ein fehlender Wert ist ehrlicher.
    */
   sprachRueckfall: "auslassen" | "en";
+  /**
+   * Die Sprachen, in denen dieser Konnektor gepflegt wird.
+   *
+   * **Gepflegt, nicht abgeleitet.** Bis zum 24.08.2026 kannte die Anwendung nur die Sprachen,
+   * die schon in Werten vorkamen. Eine Liste, die aus den Daten entsteht, kann den ersten
+   * Datensatz nicht erzeugen: eine MultiLanguageProperty in einem frischen Konnektor hatte
+   * keine einzige Sprachspalte und war damit nie zu befuellen. Wer hier eine Sprache eintraegt,
+   * bekommt die Spalte, bevor der erste Wert darin steht.
+   *
+   * Vorgabe leer, nicht `["de", "en"]`: ein Konnektor, der nur sprachunabhaengige Werte
+   * fuehrt, soll keine Spalten zeigen, die niemand braucht. Die abgeleiteten Sprachen kommen
+   * ohnehin dazu, siehe `holeBestand`.
+   */
+  sprachen: string[];
 }
 
 export const VORGABEN: Readonly<Einstellungen> = {
@@ -58,6 +74,7 @@ export const VORGABEN: Readonly<Einstellungen> = {
   documentsMimeType: true,
   documentsFilename: true,
   sprachRueckfall: "auslassen",
+  sprachen: [],
 };
 
 /**
@@ -90,7 +107,21 @@ export function leseEinstellungen(roh: string): Einstellungen {
     documentsMimeType: bool("documentsMimeType"),
     documentsFilename: bool("documentsFilename"),
     sprachRueckfall: gelesen["sprachRueckfall"] === "en" ? "en" : "auslassen",
+    sprachen: leseSprachen(gelesen["sprachen"]),
   };
+}
+
+/**
+ * Prueft die gepflegte Sprachliste: gueltige Kuerzel, entdoppelt, sortiert.
+ *
+ * Unfug faellt einzeln heraus statt die ganze Liste zu verwerfen. Ein einzelnes kaputtes
+ * Kuerzel darf nicht die uebrigen mitnehmen, und dieselbe Sprache zweimal zeigte zwei
+ * gleiche Spalten nebeneinander.
+ */
+function leseSprachen(roh: unknown): string[] {
+  if (!Array.isArray(roh)) return [];
+  const gut = roh.filter((s): s is string => typeof s === "string" && LOCALE.test(s));
+  return [...new Set(gut)].sort();
 }
 
 /**

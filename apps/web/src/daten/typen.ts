@@ -72,6 +72,8 @@ export interface Einstellungen {
   documentsMimeType: boolean;
   documentsFilename: boolean;
   sprachRueckfall: "auslassen" | "en";
+  /** Die gepflegten Sprachen. Sie erscheinen im Raster, bevor der erste Wert darin steht. */
+  sprachen: string[];
 }
 
 export interface Monitoring {
@@ -112,7 +114,14 @@ export type Aenderung =
       weg?: "wert" | "referenz" | "ticket";
       dateiId?: string | null;
     }
-  | { art: "eigenschaft-neu"; propertyId: string; name?: string; typ?: "property" | "document" }
+  /** `stelle` ist die Position von 0 an, an der der Datenpunkt stehen soll. Ohne sie: ans Ende. */
+  | {
+      art: "eigenschaft-neu";
+      propertyId: string;
+      name?: string;
+      typ?: "property" | "document";
+      stelle?: number;
+    }
   | {
       art: "eigenschaft-aendern";
       propertyId: string;
@@ -125,7 +134,7 @@ export type Aenderung =
     }
   | { art: "eigenschaft-um"; vorher: string; nachher: string }
   | { art: "eigenschaft-weg"; propertyId: string }
-  | { art: "item-neu"; itemId: string; hierarchiePfad?: string[] }
+  | { art: "item-neu"; itemId: string; hierarchiePfad?: string[]; stelle?: number }
   | { art: "item-um"; vorher: string; nachher: string }
   | { art: "item-weg"; itemId: string }
   /** Ein Asset umhängen. Betrifft **nur dieses** Asset, nicht alle mit demselben Knoten. */

@@ -1,4 +1,4 @@
-import type { Aenderung, Bestand, Konnektor } from "./typen";
+import type { Aenderung, Bestand, DateiEintrag, Konnektor } from "./typen";
 
 /**
  * Was jeder Bereich vom Rahmen bekommt.
@@ -10,6 +10,15 @@ import type { Aenderung, Bestand, Konnektor } from "./typen";
 export interface BereichKontext {
   konnektor: Konnektor;
   bestand: Bestand | null;
+  /**
+   * Die hochgeladenen Dateien, an **einer** Stelle geladen.
+   *
+   * Sie stand bis zum 24.08.2026 zweimal da, in „Dokumente" und in „Assets und Werte", und
+   * die zweite lud nur beim Betreten des Bereichs. Wer eine Datei hochlud und sie im Raster
+   * zuordnen wollte, fand sie dort nicht, bis er den Bereich verließ und neu betrat.
+   * `null` heißt „noch nicht geladen", und das ist etwas anderes als eine leere Liste.
+   */
+  dateien: DateiEintrag[] | null;
   laedt: boolean;
   /** `still` lässt den Ladehinweis weg, siehe den Kommentar bei `neuLaden`. */
   neuLaden: (still?: boolean) => Promise<void>;

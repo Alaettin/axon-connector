@@ -39,7 +39,20 @@ export type Aenderung =
       weg?: "wert" | "referenz" | "ticket";
       dateiId?: string | null;
     }
-  | { art: "eigenschaft-neu"; propertyId: string; name?: string; typ?: "property" | "document" }
+  /**
+   * Einen Datenpunkt anlegen.
+   *
+   * `stelle` ist die Position in der Liste, an der er stehen soll, von 0 an. Ohne sie hängt
+   * er hinten an. **Sie gehört dazu:** die Oberfläche zeigt die neue Zeile an der geklickten
+   * Fuge, und ohne die Stelle sprang sie beim Speichern an den Anfang.
+   */
+  | {
+      art: "eigenschaft-neu";
+      propertyId: string;
+      name?: string;
+      typ?: "property" | "document";
+      stelle?: number;
+    }
   | {
       art: "eigenschaft-aendern";
       propertyId: string;
@@ -60,7 +73,8 @@ export type Aenderung =
    */
   | { art: "eigenschaft-um"; vorher: string; nachher: string }
   | { art: "eigenschaft-weg"; propertyId: string }
-  | { art: "item-neu"; itemId: string; hierarchiePfad?: string[] }
+  /** Ein Asset anlegen. `stelle` wie bei `eigenschaft-neu`, hier die Spaltenposition. */
+  | { art: "item-neu"; itemId: string; hierarchiePfad?: string[]; stelle?: number }
   | { art: "item-um"; vorher: string; nachher: string }
   | { art: "item-weg"; itemId: string }
   /**
@@ -84,6 +98,29 @@ export type Aenderung =
   | { art: "ebene-um"; level: number; name: string }
   /** Eine Ebene entfernen. Der Eintrag an dieser Stelle fällt aus jedem Pfad heraus. */
   | { art: "ebene-weg"; level: number };
+
+/**
+ * Die Reihenfolge nach dem Einsetzen einer neuen Kennung an der Stelle `stelle`.
+ *
+ * Steht die Kennung schon in der Liste (ein zweiter Anlauf in derselben Sammeländerung), wird
+ * sie nicht verdoppelt, sondern verschoben. `stelle` ohne Angabe heißt ans Ende, und Werte
+ * außerhalb der Liste werden auf ihre Grenzen gezogen statt abgelehnt: eine Stelle, die die
+ * Oberfläche aus einer inzwischen veralteten Ansicht schickt, ist kein Grund, die ganze
+ * Transaktion zu verwerfen.
+ */
+export function neueReihenfolge(
+  bisher: string[],
+  neueKennung: string,
+  stelle: number | undefined,
+): string[] {
+  const liste = bisher.filter((k) => k !== neueKennung);
+  const ziel =
+    stelle === undefined || !Number.isFinite(stelle)
+      ? liste.length
+      : Math.max(0, Math.min(Math.trunc(stelle), liste.length));
+  liste.splice(ziel, 0, neueKennung);
+  return liste;
+}
 
 export interface AenderungsBericht {
   angewendet: number;
@@ -178,6 +215,57 @@ export function wendeAn(
           .where(and(eq(items.konnektorId, konnektorId), eq(items.itemId, itemId)))
           .run();
       }
+    };
+
+    /**
+     * Setzt `sortierung` neu, nachdem eine Zeile oder Spalte dazugekommen ist.
+     *
+     * **Neu durchnummeriert statt verschoben.** Ein Bestand, der vor dieser Runde angelegt
+     * wurde, trägt reihenweise die Vorgabe `0`; „alles ab der Stelle um eins schieben" ordnet
+     * eine Reihe von Nullen nicht. Gelesen wird deshalb in genau der Reihenfolge, die auch
+     * `holeBestand` liefert, die neue Kennung wird an ihrer Stelle eingesetzt, und danach
+     * bekommt jede Zeile ihre Laufnummer. Das heilt den Altbestand beim ersten Anlegen mit.
+     *
+     * `stelle` ohne Angabe heißt ans Ende. **Nicht** an den Anfang: genau das war der Fehler,
+     * die Vorgabe `0` der Spalte hat jeden neuen Eintrag nach oben gesetzt.
+     */
+    const nummeriereEigenschaften = (neueKennung: string, stelle: number | undefined) => {
+      const bisher = tx
+        .select({ kennung: eigenschaften.propertyId })
+        .from(eigenschaften)
+        .where(eq(eigenschaften.konnektorId, konnektorId))
+        .orderBy(asc(eigenschaften.sortierung), asc(eigenschaften.propertyId))
+        .all()
+        .map((z) => z.kennung);
+
+      neueReihenfolge(bisher, neueKennung, stelle).forEach((kennung, n) => {
+        tx.update(eigenschaften)
+          .set({ sortierung: n })
+          .where(
+            and(
+              eq(eigenschaften.konnektorId, konnektorId),
+              eq(eigenschaften.propertyId, kennung),
+            ),
+          )
+          .run();
+      });
+    };
+
+    const nummeriereItems = (neueKennung: string, stelle: number | undefined) => {
+      const bisher = tx
+        .select({ kennung: items.itemId })
+        .from(items)
+        .where(eq(items.konnektorId, konnektorId))
+        .orderBy(asc(items.sortierung), asc(items.itemId))
+        .all()
+        .map((z) => z.kennung);
+
+      neueReihenfolge(bisher, neueKennung, stelle).forEach((kennung, n) => {
+        tx.update(items)
+          .set({ sortierung: n })
+          .where(and(eq(items.konnektorId, konnektorId), eq(items.itemId, kennung)))
+          .run();
+      });
     };
 
     const typVon = (propertyId: string): "property" | "document" | null => {
@@ -289,6 +377,7 @@ export function wendeAn(
               typ: a.typ ?? "property",
             })
             .run();
+          nummeriereEigenschaften(a.propertyId, a.stelle);
           break;
         }
 
@@ -381,6 +470,7 @@ export function wendeAn(
               hierarchiePfad: JSON.stringify(a.hierarchiePfad ?? []),
             })
             .run();
+          nummeriereItems(a.itemId, a.stelle);
           // Ein neues Asset kann Knoten mitbringen, die es vorher nicht gab.
           baumNeu = true;
           break;

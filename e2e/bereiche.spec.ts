@@ -235,7 +235,7 @@ test("Datenmodell: heruntergeladen und wieder eingelesen aendert sich nichts", a
   await expect(abgleich.getByRole("button", { name: "Übernehmen" })).toBeDisabled();
 });
 
-test("Einstellungen: die Basis-Adresse steht vollstaendig da, und nur noch drei Karten", async ({
+test("Einstellungen: die Basis-Adresse steht vollstaendig da, und die Karten stimmen", async ({
   page,
 }) => {
   await page.goto(`/k/${k.id}/einstellungen`);
@@ -255,7 +255,8 @@ test("Einstellungen: die Basis-Adresse steht vollstaendig da, und nur noch drei 
   await expect(page.getByText("GET /product/ids bereitstellen")).toBeHidden();
   await expect(page.getByText("Was der Kunde eintragen muss")).toBeHidden();
 
-  // Was steht: Sprachrueckfall, Fehlersuche, Sicherung, Entfernen.
+  // Was steht: Sprachen, Sprachrueckfall, Fehlersuche, Sicherung, Entfernen.
+  await expect(page.getByText("Sprachen", { exact: true })).toBeVisible();
   await expect(page.getByText("Verhalten, wenn keine Sprache passt")).toBeVisible();
   await expect(page.getByText("Fehlersuche", { exact: true })).toBeVisible();
   await expect(page.getByText("Sicherung", { exact: true })).toBeVisible();
