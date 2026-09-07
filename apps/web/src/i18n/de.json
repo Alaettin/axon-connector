@@ -92,7 +92,9 @@
     "entfernenText": "Datenmodell, Assets, Werte und alle Dokumente dieses Konnektors werden gelöscht. Die Adresse antwortet danach mit 401, auch wenn sie in einer DTI-Instanz noch eingetragen ist. Das lässt sich nicht rückgängig machen.",
     "listeFehler": "Die Liste ließ sich nicht laden.",
     "arbeitsbereich": "Arbeitsbereich",
-    "persoenlich": "Persönlich"
+    "persoenlich": "Persönlich",
+    "konnektorenIn": "Konnektoren in {{bereich}}",
+    "ablageIn": "von {{grenze}} Ablage in {{bereich}}"
   },
   "waechter": {
     "titel": "Nicht gespeicherte Änderungen",

@@ -10,6 +10,7 @@ import {
   KopierKnopf,
   Ladeanzeige,
   Leerzustand,
+  Segmentgruppe,
   Suchfeld,
   ankerVon,
 } from "@/bausteine/Bausteine";
@@ -119,6 +120,12 @@ export function KonnektorenRoute() {
   // Die Kennzahlen zeigen den Bereich, in dem gerade angelegt wird. Eine Summe ueber alle
   // waere eine Zahl ueber Grenzen, die nichts miteinander zu tun haben.
   const stand = kontingente[zielBereich] ?? null;
+  // Der Name des gewaehlten Bereichs, wie er auch im Segment steht: der persoenliche heisst
+  // ueberall "Persoenlich" und nicht "Arbeitsbereich von ...".
+  const bereichsname =
+    arbeitsbereiche[0]?.id === zielBereich
+      ? t("liste.persoenlich")
+      : (arbeitsbereiche.find((b) => b.id === zielBereich)?.name ?? "");
   const voll = stand !== null && stand.konnektoren.belegt >= stand.konnektoren.grenze;
 
   async function anlegen(ereignis: React.FormEvent) {
@@ -216,20 +223,35 @@ export function KonnektorenRoute() {
         >
           <Bereichskopf
             titel={t("liste.titel")}
+            /*
+              Die Kennzahlen gelten fuer den **gewaehlten** Bereich, die Liste darunter zeigt
+              **alle**. Solange es nur einen gibt, faellt das nicht auf; mit zweien stand dort
+              "0 / 20", waehrend darunter ein Konnektor lag. Deshalb nennt die Beschriftung ab
+              dem zweiten Bereich den Bezug: eine Zahl ohne Bezugsrahmen ist keine Auskunft.
+            */
             kennzahlen={
               stand === null
                 ? []
                 : [
                     {
                       wert: `${String(stand.konnektoren.belegt)} / ${String(stand.konnektoren.grenze)}`,
-                      label: t("liste.konnektoren"),
+                      label:
+                        arbeitsbereiche.length > 1
+                          ? t("liste.konnektorenIn", { bereich: bereichsname })
+                          : t("liste.konnektoren"),
                       farbe: voll ? "var(--c-warn)" : undefined,
                     },
                     {
                       wert: groesseLesbar(stand.ablageBytes.belegt),
-                      label: t("liste.ablage", {
-                        grenze: groesseLesbar(stand.ablageBytes.grenze),
-                      }),
+                      label:
+                        arbeitsbereiche.length > 1
+                          ? t("liste.ablageIn", {
+                              grenze: groesseLesbar(stand.ablageBytes.grenze),
+                              bereich: bereichsname,
+                            })
+                          : t("liste.ablage", {
+                              grenze: groesseLesbar(stand.ablageBytes.grenze),
+                            }),
                     },
                   ]
             }
@@ -248,6 +270,11 @@ export function KonnektorenRoute() {
                 display: "flex",
                 alignItems: "center",
                 gap: 8,
+                // Vier Dinge nebeneinander, seit die Wahl des Arbeitsbereichs dazugehoert.
+                // Ohne den Umbruch schoebe ein langer Organisationsname den Knopf aus dem
+                // Bild; solange Platz ist, aendert die Zeile nichts.
+                flexWrap: "wrap",
+                rowGap: 8,
                 padding: "11px 12px",
                 borderBottom: "1px solid rgb(255 255 255 / 0.16)",
                 flex: "none",
@@ -279,32 +306,24 @@ export function KonnektorenRoute() {
               />
               {/*
                 Die Wahl erscheint **nur**, wenn es mehr als den eigenen Bereich gibt. Wer zu
-                keiner Organisation gehoert, soll das Wort nicht lernen muessen, und ein
-                Auswahlfeld mit genau einem Eintrag ist keine Wahl.
+                keiner Organisation gehoert, soll das Wort nicht lernen muessen, und eine
+                Auswahl mit genau einem Eintrag ist keine Wahl.
+
+                `Segmentgruppe` und kein `<select>`: das Bauteil steht im Entwurf schon
+                viermal (Zeilenart, Sprache, Zeitraum, Filter), und ein Feld, das der Browser
+                malt, waere in dieser Oberflaeche das einzige seiner Art gewesen.
               */}
               {arbeitsbereiche.length > 1 && (
-                <select
-                  value={zielBereich}
-                  onChange={(e) => {
-                    setZiel(e.target.value);
-                  }}
-                  aria-label={t("liste.arbeitsbereich")}
-                  className="outline-none"
-                  style={{
-                    padding: "7px 11px",
-                    borderRadius: "var(--radius-knopf)",
-                    border: "1px solid var(--glas-rand)",
-                    background: "rgb(255 255 255 / 0.05)",
-                    fontSize: "var(--t-mono)",
-                    color: "var(--c-schrift)",
-                  }}
-                >
-                  {arbeitsbereiche.map((bereich, i) => (
-                    <option key={bereich.id} value={bereich.id}>
-                      {i === 0 ? t("liste.persoenlich") : bereich.name}
-                    </option>
-                  ))}
-                </select>
+                <Segmentgruppe
+                  label={t("liste.arbeitsbereich")}
+                  werte={arbeitsbereiche.map((bereich, i) => ({
+                    schluessel: bereich.id,
+                    text: i === 0 ? t("liste.persoenlich") : bereich.name,
+                  }))}
+                  gewaehlt={zielBereich}
+                  setzen={setZiel}
+                  klein
+                />
               )}
               <Knopf
                 art="haupt"

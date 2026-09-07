@@ -108,7 +108,15 @@ for (let i = 0; i < 40 && !bereit; i += 1) {
 }
 console.log("2 Dienst gestartet       :", bereit ? "ja" : "NEIN");
 
-async function meldeAn() {
+/**
+ * Meldet an und gibt die Sitzungskekse zurueck.
+ *
+ * `bild` legt zusaetzlich ein Bildschirmfoto der Konnektorliste ab. Die Wahl des
+ * Arbeitsbereichs zeigt sich **nur** hier: sie erscheint erst ab dem zweiten Bereich, und
+ * die Browserabnahme laeuft im Passwortbetrieb, wo es nur einen gibt. Wer sie nicht ansieht,
+ * haelt sie fuer richtig.
+ */
+async function meldeAn(bild) {
   const browser = await chromium.launch();
   const seite = await browser.newPage();
   await seite.goto(`${DIENST}/api/auth/anmelden`, { waitUntil: "domcontentloaded" });
@@ -123,6 +131,10 @@ async function meldeAn() {
     await erlauben.click().catch(() => undefined);
   }
   await seite.waitForURL(/localhost:3210/, { timeout: 20000 }).catch(() => undefined);
+  if (bild !== undefined) {
+    await seite.goto(`${DIENST}/konnektoren`, { waitUntil: "networkidle" }).catch(() => undefined);
+    await seite.screenshot({ path: bild, fullPage: false }).catch(() => undefined);
+  }
   const stand = seite.url();
   const kekse = (await seite.context().cookies())
     .filter((k) => k.name.startsWith("axon_connector"))
@@ -172,6 +184,12 @@ try {
   const liste = await hole("/api/konnektoren", kekse);
   const zeile = (liste.body?.konnektoren ?? []).find((k) => k.id === neu.body?.id);
   console.log("6 Traegt die Organisation:", zeile?.arbeitsbereich?.name === NAME ? "ja" : "NEIN");
+
+  // Jetzt gibt es zwei Bereiche und einen Konnektor darin: das ist der Moment, in dem die
+  // Liste etwas zu zeigen hat.
+  const bild = join("test-results", "arbeitsbereiche.png");
+  await meldeAn(bild);
+  console.log("6b Bildschirmfoto        :", bild);
 
   const dateien = readdirSync(join(datenverzeichnis, "mandanten")).filter((d) => d.endsWith(".db"));
   // Der Kern der Datenhaltung: ein Arbeitsbereich ist **eine Datei**, nicht eine Spalte.
