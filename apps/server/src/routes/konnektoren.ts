@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { wurzelVon } from "../basisUrl.js";
-import { badRequest, unauthorized } from "../errors.js";
+import { badRequest, notFound, unauthorized } from "../errors.js";
 import type { Kontext } from "../kontext.js";
 import {
   entferneDatei,
@@ -28,19 +28,86 @@ import {
   listeKonnektoren,
   type Konnektor,
 } from "../services/konnektoren.js";
-import { kontingentstand, mandantVon } from "../services/mandanten.js";
+import {
+  arbeitsbereicheVon,
+  darfNutzen,
+  kontingentstand,
+  mandantVon,
+  mandantVonKonnektor,
+  pruefeAktiv,
+} from "../services/mandanten.js";
+
+declare module "fastify" {
+  interface FastifyRequest {
+    /** Gesetzt vom preHandler unten, sonst `null`. */
+    arbeitsbereich: string | null;
+  }
+}
 
 /**
  * Der Arbeitsbereich zur Anfrage.
  *
- * Wirft, wenn `requireAuth` nicht gelaufen ist. **Fail closed**: ohne diese Pruefung
+ * Wirft, wenn der preHandler nicht gelaufen ist. **Fail closed**: ohne diese Pruefung
  * lieferte ein vergessener Haken nicht etwa einen Fehler, sondern die Daten eines
  * unbestimmten Arbeitsbereichs.
  */
-function mandant(ctx: Kontext, req: FastifyRequest): string {
+function mandant(_ctx: Kontext, req: FastifyRequest): string {
+  const gewaehlt = req.arbeitsbereich;
+  if (gewaehlt === null) throw unauthorized();
+  return gewaehlt;
+}
+
+/**
+ * **Die eine Stelle, an der entschieden wird, in welchem Arbeitsbereich eine Anfrage
+ * arbeitet.**
+ *
+ * Seit es Organisationen gibt, hat ein Nutzer mehrere: seinen eigenen und je einen fuer jede
+ * Organisation, in der er ist. Die Entscheidung in fuenfundzwanzig Routen zu wiederholen
+ * waere fuenfundzwanzig Gelegenheiten, sie einmal falsch zu treffen.
+ *
+ * * Steht eine Konnektorkennung im Pfad, gilt **dessen** Arbeitsbereich. Nicht der aus dem
+ *   Rumpf: sonst koennte man mit einer eigenen Kennung im Rumpf auf einen fremden Konnektor
+ *   zeigen.
+ * * Sonst (Liste, Anlegen) gilt der angegebene, und ohne Angabe der persoenliche.
+ *
+ * Wer nicht Mitglied ist, bekommt **404 und nicht 403**: ein 403 verriete, dass es diesen
+ * Konnektor gibt, und die Liste der Kennungen waere damit abfragbar.
+ */
+async function loeseArbeitsbereichAuf(ctx: Kontext, req: FastifyRequest): Promise<void> {
   const benutzer = req.benutzer;
   if (benutzer === null) throw unauthorized();
-  return mandantVon(ctx, benutzer.id, benutzer.name).id;
+
+  const params = (req.params ?? {}) as { id?: string };
+  const rumpf = (req.body ?? {}) as { arbeitsbereich?: unknown };
+  const abfrage = (req.query ?? {}) as { arbeitsbereich?: unknown };
+
+  if (typeof params.id === "string" && params.id !== "") {
+    const gefunden = mandantVonKonnektor(ctx, params.id);
+    if (gefunden === null || !darfNutzen(ctx, benutzer.id, gefunden)) {
+      throw notFound("konnektor-unbekannt", "No such connector.");
+    }
+    pruefeAktiv(ctx, gefunden);
+    req.arbeitsbereich = gefunden;
+    return;
+  }
+
+  const gewuenscht =
+    typeof rumpf.arbeitsbereich === "string"
+      ? rumpf.arbeitsbereich
+      : typeof abfrage.arbeitsbereich === "string"
+        ? abfrage.arbeitsbereich
+        : null;
+
+  if (gewuenscht === null || gewuenscht === "") {
+    req.arbeitsbereich = mandantVon(ctx, benutzer.id, benutzer.name).id;
+    return;
+  }
+
+  if (!darfNutzen(ctx, benutzer.id, gewuenscht)) {
+    throw notFound("arbeitsbereich-unbekannt", "No such workspace.");
+  }
+  pruefeAktiv(ctx, gewuenscht);
+  req.arbeitsbereich = gewuenscht;
 }
 
 /**
@@ -74,15 +141,45 @@ function dateienNachName(ctx: Kontext, mandantId: string, konnektorId: string): 
 export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
   app.register((scope, _opts, fertig) => {
     scope.addHook("preHandler", app.requireAuth);
+    scope.addHook("preHandler", async (req) => {
+      await loeseArbeitsbereichAuf(ctx, req);
+    });
 
+    /**
+     * Die Liste geht ueber **alle** Arbeitsbereiche des Nutzers, nicht nur ueber den
+     * angefragten: wer in einer Organisation ist, soll seine und ihre Konnektoren an einer
+     * Stelle sehen und nicht zwischen zwei Ansichten umschalten muessen.
+     *
+     * Die Kontingente kommen je Bereich, denn jeder Mandant hat eigene. Eine einzelne Zahl
+     * waere eine Summe ueber Grenzen, die nichts miteinander zu tun haben.
+     */
     scope.get("/api/konnektoren", (req) => {
-      const m = mandant(ctx, req);
+      const benutzer = req.benutzer;
+      if (benutzer === null) throw unauthorized();
+      const bereiche = arbeitsbereicheVon(ctx, benutzer.id, benutzer.name);
+
       return {
-        konnektoren: listeKonnektoren(ctx, m).map((k) => nachAussen(req, ctx, k)),
-        kontingente: kontingentstand(ctx, m),
+        konnektoren: bereiche.flatMap((bereich) =>
+          listeKonnektoren(ctx, bereich.id).map((k) => ({
+            ...nachAussen(req, ctx, k),
+            arbeitsbereich: {
+              id: bereich.id,
+              name: bereich.name,
+              organisation: bereich.organisationId !== null && bereich.organisationId !== undefined,
+            },
+          })),
+        ),
+        kontingente: Object.fromEntries(
+          bereiche.map((bereich) => [bereich.id, kontingentstand(ctx, bereich.id)]),
+        ),
       };
     });
 
+    /**
+     * Angelegt wird in dem Bereich, der im Rumpf steht; ohne Angabe im persoenlichen. Die
+     * Vorgabe ist Absicht: ein Konnektor, der aus Versehen der ganzen Organisation gehoert,
+     * ist der unangenehmere Fehler von beiden.
+     */
     scope.post("/api/konnektoren", (req, reply) => {
       const m = mandant(ctx, req);
       const body = (req.body ?? {}) as { name?: unknown };

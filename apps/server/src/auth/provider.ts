@@ -51,7 +51,11 @@ export interface PasswortProvider extends Gemeinsam {
 export interface OidcProvider extends Gemeinsam {
   readonly art: "oidc";
   beginneAnmeldung(): Promise<AnmeldeAnlauf>;
-  schliesseAnmeldung(code: string, verifizierer: string, nonce: string): Promise<AuthUser>;
+  schliesseAnmeldung(
+    code: string,
+    verifizierer: string,
+    nonce: string,
+  ): Promise<{ benutzer: AuthUser; zugriffstoken: string | null }>;
 }
 
 export type AuthProvider = PasswortProvider | OidcProvider;
@@ -119,14 +123,21 @@ export class OidcAuthProvider implements OidcProvider {
     return { adresse, state, verifizierer, nonce };
   }
 
-  async schliesseAnmeldung(code: string, verifizierer: string, nonce: string): Promise<AuthUser> {
-    const { idToken } = await tauscheCode(this.konf, code, verifizierer);
+  async schliesseAnmeldung(
+    code: string,
+    verifizierer: string,
+    nonce: string,
+  ): Promise<{ benutzer: AuthUser; zugriffstoken: string | null }> {
+    const { idToken, zugriffstoken } = await tauscheCode(this.konf, code, verifizierer);
     const anspruch = await pruefeIdToken(this.konf, idToken, nonce);
     return {
-      id: anspruch.sub,
-      // Der Anzeigename, mit absteigender Genauigkeit. Die Kennung ist der letzte Ausweg,
-      // aber besser als ein leeres Feld in der Kopfzeile.
-      name: anspruch.name ?? anspruch.email ?? anspruch.sub,
+      benutzer: {
+        id: anspruch.sub,
+        // Der Anzeigename, mit absteigender Genauigkeit. Die Kennung ist der letzte Ausweg,
+        // aber besser als ein leeres Feld in der Kopfzeile.
+        name: anspruch.name ?? anspruch.email ?? anspruch.sub,
+      },
+      zugriffstoken,
     };
   }
 

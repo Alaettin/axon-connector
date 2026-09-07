@@ -111,8 +111,13 @@ describe("Arbeitsbereich bei der ersten Anmeldung", () => {
       headers: { cookie: kekse },
     });
     expect(ich.statusCode).toBe(200);
-    const rumpf = ich.json() as { arbeitsbereich: { name: string; status: string } };
-    expect(rumpf.arbeitsbereich.status).toBe("aktiv");
+    const rumpf = ich.json() as {
+      arbeitsbereiche: { name: string; status: string; organisation: boolean }[];
+    };
+    // Genau einer, und er ist der persoenliche: ohne Hub-Antwort gibt es keine Organisation.
+    expect(rumpf.arbeitsbereiche).toHaveLength(1);
+    expect(rumpf.arbeitsbereiche[0]?.status).toBe("aktiv");
+    expect(rumpf.arbeitsbereiche[0]?.organisation).toBe(false);
 
     // Die Datei liegt da, und zwar genau eine.
     const alle = stand.ctx.steuer.select({ id: mandanten.id }).from(mandanten).all();

@@ -181,7 +181,7 @@ export async function tauscheCode(
   konf: Konfiguration,
   code: string,
   verifizierer: string,
-): Promise<{ idToken: string }> {
+): Promise<{ idToken: string; zugriffstoken: string | null }> {
   const { token_endpoint } = await holeEntdeckung(konf.aussteller);
   const basic = Buffer.from(`${konf.clientId}:${konf.clientSecret}`).toString("base64");
 
@@ -200,13 +200,26 @@ export async function tauscheCode(
     signal: AbortSignal.timeout(15_000),
   });
 
-  const rumpf = (await antwort.json()) as { id_token?: string; error_description?: string };
+  const rumpf = (await antwort.json()) as {
+    id_token?: string;
+    access_token?: string;
+    error_description?: string;
+  };
   if (!antwort.ok || !rumpf.id_token) {
     throw new OidcFehler(
       rumpf.error_description ?? `Codetausch scheiterte (${String(antwort.status)}).`,
     );
   }
-  return { idToken: rumpf.id_token };
+  /*
+   * Das Zugriffstoken kommt mit, weil dieser Dienst den Hub **einmal** fragt, wozu der
+   * Angemeldete gehoert (`services/organisationen.ts`). Es bleibt im Server, wie das
+   * ID-Token auch, und wird nirgends gespeichert: gebraucht wird es genau in dem Moment,
+   * in dem die Anmeldung abgeschlossen wird.
+   *
+   * Fehlt es, ist das kein Grund, die Anmeldung abzubrechen. Ohne die Nachfrage bleibt es
+   * bei den Arbeitsbereichen, die der Nutzer schon hat.
+   */
+  return { idToken: rumpf.id_token, zugriffstoken: rumpf.access_token ?? null };
 }
 
 function base64urlZuJson(teil: string): Record<string, unknown> {

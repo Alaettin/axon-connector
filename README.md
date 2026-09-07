@@ -51,13 +51,35 @@ nicht in `pnpm test`.
 | `apps/web` | React 19, Vite, Tailwind 4, sechs Bereiche je Konnektor |
 | `e2e` | Browserabnahme |
 | `Connector Guide` | die OpenAPI, gegen die die Vertragstests messen. Sie liegt im Repo, weil die Tests die Datei lesen |
-| `scripts` | einmalige Werkzeuge, etwa die Anonymisierung der Testfixture |
+| `scripts` | Werkzeuge und Rundläufe, etwa `organisationen-rundlauf.mjs` gegen den echten Hub |
 
 Drei Schichten Daten: eine Steuer-DB, je Mandant eine eigene SQLite-Datei, und die Ablage
 für Dateien über 64 KB im Dateisystem, inhaltsadressiert über SHA-256.
 
+## Arbeitsbereiche
+
+Ein Nutzer hat seinen eigenen Arbeitsbereich, und dazu je einen für jede **Organisation**,
+in der AXON Studio ihn führt. Beim Anlegen eines Konnektors wählt er, wohin er gehört;
+vorausgewählt ist der eigene. Was der Organisation gehört, sehen und bearbeiten alle ihre
+Mitglieder, ohne Abstufung.
+
+Ein Arbeitsbereich ist **eine Datei**, auch der einer Organisation. Ein geteilter Konnektor
+in der Datei einer Person wäre ein Zugriff über eine Dateigrenze hinweg, also wieder eine
+Bedingung, die man vergessen kann; genau die vermeidet die Datenhaltung.
+
+Die Zugehörigkeit kommt **bei der Anmeldung** vom Hub (`konto`, Handlung `organisationen`)
+und wird in `mandanten.organisation_id` und `mitgliedschaften` nachgezogen. Eine Änderung
+dort wirkt also mit der nächsten Anmeldung, nicht sofort: der Hub entscheidet, wer
+hereinkommt, nicht im Minutentakt, wer drinnen bleibt. Antwortet er nicht, bleibt es bei den
+Bereichen, die der Nutzer schon hat.
+
+Belegt von `node scripts/organisationen-rundlauf.mjs`: der ganze Weg vom Hub bis in die
+zweite Mandantendatei, samt der Gegenprobe, dass eine zurückgenommene Zugehörigkeit den
+Konnektor mit der nächsten Anmeldung auf 404 setzt. Der Lauf braucht `pnpm build` und die
+OIDC-Werte der Umgebung `lokal` in der `.env`.
+
 ## Wo das Übrige steht
 
 Entscheidungen, verworfene Alternativen und Stolperfallen stehen in der Projektakte in
-Obsidian unter `01 Projekte/02 Arbeit/07 AXON Connector/`. Dieses Repo enthält Code, keine
-Projektgeschichte.
+Outline (`outline.adogan.de`) unter `01 Projekte → 02 Arbeit → 07 AXON Connector`. Dieses
+Repo enthält Code, keine Projektgeschichte.

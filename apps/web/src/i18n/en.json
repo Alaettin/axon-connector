@@ -90,7 +90,9 @@
     "adresseKopieren": "Copy address",
     "entfernenTitel": "Remove \"{{name}}\"",
     "entfernenText": "The data model, assets, values and all documents of this connector will be deleted. The address will then answer with 401, even if it is still entered in a DTI instance. This cannot be undone.",
-    "listeFehler": "The list could not be loaded."
+    "listeFehler": "The list could not be loaded.",
+    "arbeitsbereich": "Workspace",
+    "persoenlich": "Personal"
   },
   "waechter": {
     "titel": "Unsaved changes",

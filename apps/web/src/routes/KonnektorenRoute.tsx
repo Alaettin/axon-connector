@@ -18,6 +18,7 @@ import { Marke } from "@/components/Marke";
 import { Profilmenue } from "@/components/Profilmenue";
 import { Sprachknopf } from "@/components/Sprachknopf";
 import { groesseLesbar } from "@/lib/utils";
+import { useAuth } from "@/store/auth";
 import { useAnsicht } from "@/store/ansicht";
 
 interface Konnektor {
@@ -26,6 +27,11 @@ interface Konnektor {
   readonly status: string;
   readonly schluessel: string;
   readonly basisAdresse: string;
+  /**
+   * Wem er gehoert. Die Liste geht ueber alle Arbeitsbereiche des Nutzers, und ohne diese
+   * Angabe saehen ein eigener und ein geteilter Konnektor gleich aus.
+   */
+  readonly arbeitsbereich?: { id: string; name: string; organisation: boolean };
 }
 
 interface Kontingente {
@@ -59,7 +65,16 @@ export function KonnektorenRoute() {
   const sprache = useAnsicht((z) => z.sprache);
   const navigate = useNavigate();
   const [liste, setListe] = useState<Konnektor[]>([]);
-  const [kontingente, setKontingente] = useState<Kontingente | null>(null);
+  /** Je Arbeitsbereich eigene: jeder Mandant hat eigene Grenzen. */
+  const [kontingente, setKontingente] = useState<Record<string, Kontingente>>({});
+  const arbeitsbereiche = useAuth((z) => z.arbeitsbereiche);
+  /**
+   * Wo ein neuer Konnektor entsteht. Leer heisst: der persoenliche, und der steht vorn.
+   *
+   * **Vorausgewaehlt ist der persoenliche** (Entscheidung 07.09.2026). Ein Konnektor, der aus
+   * Versehen der ganzen Organisation gehoert, ist der unangenehmere der beiden Fehler.
+   */
+  const [ziel, setZiel] = useState("");
   const [name, setName] = useState("");
   const [suche, setSuche] = useState("");
   const [fehler, setFehler] = useState<string | null>(null);
@@ -78,9 +93,10 @@ export function KonnektorenRoute() {
   const neuLaden = useCallback(async (still = false) => {
     if (!still) setLaedtErstmals(true);
     try {
-      const antwort = await api<{ konnektoren: Konnektor[]; kontingente: Kontingente }>(
-        "/api/konnektoren",
-      );
+      const antwort = await api<{
+        konnektoren: Konnektor[];
+        kontingente: Record<string, Kontingente>;
+      }>("/api/konnektoren");
       setListe(antwort.konnektoren);
       setKontingente(antwort.kontingente);
     } catch (ursache) {
@@ -99,8 +115,11 @@ export function KonnektorenRoute() {
     return s === "" ? liste : liste.filter((k) => k.name.toLowerCase().includes(s));
   }, [liste, suche]);
 
-  const voll =
-    kontingente !== null && kontingente.konnektoren.belegt >= kontingente.konnektoren.grenze;
+  const zielBereich = ziel === "" ? (arbeitsbereiche[0]?.id ?? "") : ziel;
+  // Die Kennzahlen zeigen den Bereich, in dem gerade angelegt wird. Eine Summe ueber alle
+  // waere eine Zahl ueber Grenzen, die nichts miteinander zu tun haben.
+  const stand = kontingente[zielBereich] ?? null;
+  const voll = stand !== null && stand.konnektoren.belegt >= stand.konnektoren.grenze;
 
   async function anlegen(ereignis: React.FormEvent) {
     ereignis.preventDefault();
@@ -108,7 +127,7 @@ export function KonnektorenRoute() {
     try {
       const neu = await api<Konnektor>("/api/konnektoren", {
         method: "POST",
-        body: { name: name.trim() },
+        body: { name: name.trim(), arbeitsbereich: zielBereich },
       });
       setName("");
       await neuLaden(true);
@@ -198,18 +217,18 @@ export function KonnektorenRoute() {
           <Bereichskopf
             titel={t("liste.titel")}
             kennzahlen={
-              kontingente === null
+              stand === null
                 ? []
                 : [
                     {
-                      wert: `${String(kontingente.konnektoren.belegt)} / ${String(kontingente.konnektoren.grenze)}`,
+                      wert: `${String(stand.konnektoren.belegt)} / ${String(stand.konnektoren.grenze)}`,
                       label: t("liste.konnektoren"),
                       farbe: voll ? "var(--c-warn)" : undefined,
                     },
                     {
-                      wert: groesseLesbar(kontingente.ablageBytes.belegt),
+                      wert: groesseLesbar(stand.ablageBytes.belegt),
                       label: t("liste.ablage", {
-                        grenze: groesseLesbar(kontingente.ablageBytes.grenze),
+                        grenze: groesseLesbar(stand.ablageBytes.grenze),
                       }),
                     },
                   ]
@@ -258,6 +277,35 @@ export function KonnektorenRoute() {
                   color: "var(--c-schrift)",
                 }}
               />
+              {/*
+                Die Wahl erscheint **nur**, wenn es mehr als den eigenen Bereich gibt. Wer zu
+                keiner Organisation gehoert, soll das Wort nicht lernen muessen, und ein
+                Auswahlfeld mit genau einem Eintrag ist keine Wahl.
+              */}
+              {arbeitsbereiche.length > 1 && (
+                <select
+                  value={zielBereich}
+                  onChange={(e) => {
+                    setZiel(e.target.value);
+                  }}
+                  aria-label={t("liste.arbeitsbereich")}
+                  className="outline-none"
+                  style={{
+                    padding: "7px 11px",
+                    borderRadius: "var(--radius-knopf)",
+                    border: "1px solid var(--glas-rand)",
+                    background: "rgb(255 255 255 / 0.05)",
+                    fontSize: "var(--t-mono)",
+                    color: "var(--c-schrift)",
+                  }}
+                >
+                  {arbeitsbereiche.map((bereich, i) => (
+                    <option key={bereich.id} value={bereich.id}>
+                      {i === 0 ? t("liste.persoenlich") : bereich.name}
+                    </option>
+                  ))}
+                </select>
+              )}
               <Knopf
                 art="haupt"
                 typ="submit"
@@ -355,7 +403,28 @@ function Zeile({
       }}
     >
       <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0, flex: 1 }}>
-        <span style={{ fontSize: "var(--t-body)", fontWeight: 500 }}>{k.name}</span>
+        <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          <span style={{ fontSize: "var(--t-body)", fontWeight: 500 }}>{k.name}</span>
+          {/*
+            Nur die geteilten tragen ein Etikett. Der persoenliche Bereich bekommt keines:
+            eine Marke, die an jeder Zeile steht, unterscheidet nichts.
+          */}
+          {k.arbeitsbereich?.organisation === true && (
+            <span
+              className="font-mono"
+              style={{
+                fontSize: "var(--t-klein)",
+                color: "var(--c-schrift-leise)",
+                border: "1px solid var(--glas-rand)",
+                borderRadius: "var(--radius-knopf)",
+                padding: "1px 7px",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {k.arbeitsbereich.name}
+            </span>
+          )}
+        </span>
         {/*
           Die Adresse trägt den Schlüssel und ist damit selbst das Zugangsdatum. Auf diesem
           Bildschirm steht sie trotzdem im Klartext: hier wird sie kopiert und weitergegeben,

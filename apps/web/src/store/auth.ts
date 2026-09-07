@@ -7,8 +7,11 @@ export interface Benutzer {
 }
 
 export interface Arbeitsbereich {
+  readonly id: string;
   readonly name: string;
   readonly status: string;
+  /** Gehoert der Bereich einer Organisation? Sonst ist es der persoenliche. */
+  readonly organisation: boolean;
 }
 
 type Modus = "passwort" | "oidc";
@@ -16,7 +19,8 @@ type Modus = "passwort" | "oidc";
 interface AuthZustand {
   /** `null` heisst: noch nicht gefragt. Nicht "nicht angemeldet". */
   benutzer: Benutzer | null;
-  arbeitsbereich: Arbeitsbereich | null;
+  /** Der persoenliche zuerst, danach die der Organisationen. Leer, solange nichts geprueft ist. */
+  arbeitsbereiche: readonly Arbeitsbereich[];
   modus: Modus | null;
   geprueft: boolean;
   pruefe: () => Promise<void>;
@@ -38,7 +42,7 @@ interface AuthZustand {
  */
 export const useAuth = create<AuthZustand>((set) => ({
   benutzer: null,
-  arbeitsbereich: null,
+  arbeitsbereiche: [],
   modus: null,
   geprueft: false,
 
@@ -55,30 +59,30 @@ export const useAuth = create<AuthZustand>((set) => ({
     }
 
     try {
-      const antwort = await api<{ benutzer: Benutzer; arbeitsbereich: Arbeitsbereich }>(
+      const antwort = await api<{ benutzer: Benutzer; arbeitsbereiche: Arbeitsbereich[] }>(
         "/api/auth/me",
         { ohneWeiterleitung: true },
       );
       set({
         benutzer: antwort.benutzer,
-        arbeitsbereich: antwort.arbeitsbereich,
+        arbeitsbereiche: antwort.arbeitsbereiche,
         geprueft: true,
       });
     } catch {
-      set({ benutzer: null, arbeitsbereich: null, geprueft: true });
+      set({ benutzer: null, arbeitsbereiche: [], geprueft: true });
     }
   },
 
   anmelden: async (benutzer, passwort) => {
     await api("/api/auth/login", { method: "POST", body: { benutzer, passwort } });
-    const antwort = await api<{ benutzer: Benutzer; arbeitsbereich: Arbeitsbereich }>(
+    const antwort = await api<{ benutzer: Benutzer; arbeitsbereiche: Arbeitsbereich[] }>(
       "/api/auth/me",
     );
-    set({ benutzer: antwort.benutzer, arbeitsbereich: antwort.arbeitsbereich, geprueft: true });
+    set({ benutzer: antwort.benutzer, arbeitsbereiche: antwort.arbeitsbereiche, geprueft: true });
   },
 
   abmelden: async () => {
     await api("/api/auth/logout", { method: "POST" });
-    set({ benutzer: null, arbeitsbereich: null });
+    set({ benutzer: null, arbeitsbereiche: [] });
   },
 }));

@@ -4,7 +4,12 @@ import { clearSession, issueSession } from "../auth/session.js";
 import type { ServerEnv } from "../env.js";
 import { anmeldungFalsch, badRequest, unauthorized } from "../errors.js";
 import type { Kontext } from "../kontext.js";
-import { sicherstellenMandant } from "../services/mandanten.js";
+import {
+  arbeitsbereicheVon,
+  sicherstellenArbeitsbereiche,
+  sicherstellenMandant,
+} from "../services/mandanten.js";
+import { holeOrganisationen } from "../services/organisationen.js";
 
 interface LoginBody {
   benutzer?: unknown;
@@ -149,7 +154,7 @@ export function authRoutes(app: FastifyInstance, ctx: Kontext): void {
       if (!gleich(anlauf.state, abfrage.state)) return await zurueck("state");
 
       try {
-        const benutzer = await app.auth.schliesseAnmeldung(
+        const { benutzer, zugriffstoken } = await app.auth.schliesseAnmeldung(
           abfrage.code,
           anlauf.verifizierer,
           anlauf.nonce,
@@ -159,7 +164,20 @@ export function authRoutes(app: FastifyInstance, ctx: Kontext): void {
           { sub: benutzer.id, name: benutzer.name, exp: Date.now() + env.sessionTtlMs },
           env,
         );
-        sicherstellenMandant(ctx, benutzer.id, benutzer.name);
+
+        /*
+         * Die Zugehoerigkeit kommt **hier** herein, einmal je Anmeldung, und nicht bei jeder
+         * Anfrage: der Hub entscheidet, wer hereinkommt, nicht im Minutentakt, wer drinnen
+         * bleibt. Antwortet er nicht, bleibt es bei den Bereichen, die der Nutzer schon hat;
+         * eine Stoerung dort darf niemanden aus seinem eigenen Arbeitsbereich aussperren.
+         */
+        const organisationen =
+          zugriffstoken === null || env.oidc === null
+            ? null
+            : await holeOrganisationen(env.oidc.aussteller, zugriffstoken, (text) =>
+                req.log.warn({ hub: text }, "Organisationen nicht uebernommen"),
+              );
+        sicherstellenArbeitsbereiche(ctx, benutzer.id, benutzer.name, organisationen);
         return await reply.redirect("/konnektoren", 302);
       } catch (ursache) {
         // Der Grund gehoert ins Protokoll, nicht in die Adresszeile: er nennt mitunter
@@ -181,9 +199,20 @@ export function authRoutes(app: FastifyInstance, ctx: Kontext): void {
   app.get("/api/auth/me", async (req) => {
     const user = await app.auth.getUserFromRequest(req);
     if (user === null) throw unauthorized();
-    const mandant = sicherstellenMandant(ctx, user.id, user.name);
-    // Der Arbeitsbereich steht hier, damit die Oberflaeche ihn im Profilmenue zeigen kann,
-    // ohne einen zweiten Aufruf. Das Wort "Mandant" taucht dort nicht auf.
-    return { benutzer: user, arbeitsbereich: { name: mandant.name, status: mandant.status } };
+    /*
+     * Die Arbeitsbereiche stehen hier, damit die Oberflaeche sie ohne zweiten Aufruf hat: der
+     * eigene und die der Organisationen, der eigene zuerst. Das Wort "Mandant" taucht dort
+     * nicht auf, und wer nur seinen eigenen hat, sieht von der Wahl gar nichts.
+     */
+    const bereiche = arbeitsbereicheVon(ctx, user.id, user.name);
+    return {
+      benutzer: user,
+      arbeitsbereiche: bereiche.map((m) => ({
+        id: m.id,
+        name: m.name,
+        status: m.status,
+        organisation: m.organisationId !== null && m.organisationId !== undefined,
+      })),
+    };
   });
 }

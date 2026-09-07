@@ -8,6 +8,11 @@ export interface Konnektor {
   angelegtAm: number;
   geaendertAm: number;
   basisAdresse: string;
+  /**
+   * Wem er gehoert. Kommt aus der Liste, weil die ueber alle Bereiche geht: ohne die Angabe
+   * saehe man zwei Konnektoren gleichen Anblicks und wuesste nicht, welcher geteilt ist.
+   */
+  arbeitsbereich?: { id: string; name: string; organisation: boolean };
 }
 
 export interface Kontingente {

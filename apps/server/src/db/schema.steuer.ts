@@ -23,6 +23,20 @@ export const mandanten = sqliteTable("mandanten", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   /**
+   * Die Organisation aus AXON Studio, wenn dieser Bereich einer gehoert. Leer heisst: der
+   * persoenliche Bereich eines Nutzers.
+   *
+   * **Eindeutig**, denn eine Organisation hat genau einen Arbeitsbereich. Der Hub sagt, wer
+   * dazugehoert (Edge Function `konto`, Handlung `organisationen`); uebernommen wird das bei
+   * der Anmeldung, siehe `services/organisationen.ts`.
+   *
+   * Warum ein eigener Mandant und nicht eine Spalte am Konnektor: ein Arbeitsbereich ist hier
+   * eine eigene Datei, und genau das ist die Isolation. Ein geteilter Konnektor in der Datei
+   * einer Person waere ein Zugriff ueber eine Dateigrenze hinweg, also wieder eine Bedingung,
+   * die man vergessen kann.
+   */
+  organisationId: text("organisation_id").unique(),
+  /**
    * `aktiv` oder `stillgelegt`. Ein stillgelegter Mandant behaelt seine Daten, seine
    * Konnektoren antworten mit 503. Automatisch geloescht wird nichts.
    */

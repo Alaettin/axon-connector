@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Mandantenspeicher } from "../src/db/mandanten.js";
 import { abrufe, abrufeTage } from "../src/db/schema.mandant.js";
 import {
@@ -29,6 +29,17 @@ let verzeichnis: string;
 let speicher: Mandantenspeicher;
 
 beforeEach(() => {
+  /*
+   * Die Uhr wird auf `JETZT` gestellt, und das ist keine Feinheit: alle Zeilen dieser Datei
+   * liegen relativ zu diesem Zeitpunkt, `holeMonitoring` rechnet aber mit `Date.now()`.
+   * Ohne die feste Uhr wandert der Rueckblick mit dem Kalender davon, und der Test faellt
+   * irgendwann um, ohne dass jemand etwas geaendert haette: gemessen am 07.09.2026, als die
+   * "40 Tage alten" Abrufe aus einem 60-Tage-Fenster fielen, weil zwischen dem Schreiben des
+   * Tests und dem Lauf 26 echte Tage lagen. Nur `Date` wird ersetzt, nicht die Zeitgeber:
+   * hier laeuft nichts asynchron, und ein angehaltener `setTimeout` haette nur Nebenwirkungen.
+   */
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(JETZT);
   verzeichnis = mkdtempSync(join(tmpdir(), "axon-protokoll-"));
   speicher = new Mandantenspeicher(verzeichnis, MIGRATIONEN.mandant);
   vergissAufraeumstand();
@@ -36,6 +47,7 @@ beforeEach(() => {
 afterEach(() => {
   speicher.schliesseAlle();
   rmSync(verzeichnis, { recursive: true, force: true });
+  vi.useRealTimers();
 });
 
 /** Schreibt einen Abruf mit gewähltem Alter. */
