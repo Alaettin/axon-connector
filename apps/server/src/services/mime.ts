@@ -61,3 +61,26 @@ export function istInlineBild(mimeType: string): boolean {
   if (!mimeType.startsWith("image/")) return false;
   return !mimeType.startsWith("image/vnd.");
 }
+
+/** Der Abholweg eines Dokumentwerts. */
+export type Weg = "wert" | "referenz" | "ticket";
+
+/**
+ * Der Abholweg eines **gespeicherten** Dokuments, abgeleitet statt gewaehlt.
+ *
+ * Der Guide laesst hier keine Wahl. Seine Tabelle im Kapitel „Document Value Retrieval"
+ * fuehrt `By Value` als **„supported only for image documents"**, und `By Ticket` ist bei
+ * Bildern verboten. Fuer ein gespeichertes Dokument folgt daraus genau eine Zuordnung:
+ * Bild geht `wert`, alles andere geht `ticket`.
+ *
+ * Die Regel stand bisher nur in einer Richtung im Baum (`bild-kein-ticket` in
+ * `pruefeWeg`). Die andere fehlte, und der Excel-Import setzte jedes Datenblatt auf
+ * `wert`, also Base64 mitten in die Antwort von `/values`.
+ *
+ * `referenz` bleibt unberuehrt: eine Adresse ist eine Wahl des Kunden, und der Guide
+ * erlaubt sie fuer alles.
+ */
+export function wegFuerDokument(weg: Weg, mimeType: string | null): Weg {
+  if (weg === "referenz") return "referenz";
+  return mimeType !== null && istInlineBild(mimeType) ? "wert" : "ticket";
+}

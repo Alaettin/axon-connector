@@ -19,6 +19,7 @@ import {
   pruefeWeg,
   warnungenZuItemId,
 } from "./pruefungen.js";
+import { wegFuerDokument, type Weg } from "./mime.js";
 
 /**
  * Daten in einen Konnektor schreiben.
@@ -153,6 +154,13 @@ export function saeAus(
     dateiInfo.set(d.id, { mimeType: d.mimeType });
   }
 
+  /*
+   * Der entschiedene Weg je Wert. Er wird in der Pruefschleife bestimmt und beim Schreiben
+   * nur noch abgerufen: eine zweite Ableitung an der Einfuegestelle koennte von der
+   * geprueften abweichen, und dann steht in der Datenbank etwas anderes als geprueft wurde.
+   */
+  const wegJeWert = new Map<AussaatWert, Weg>();
+
   for (const w of eWerte) {
     if (!bekannteItems.has(w.itemId)) {
       throw badRequest("wert-item", `Value refers to unknown itemId "${w.itemId}".`);
@@ -163,21 +171,26 @@ export function saeAus(
     }
     pruefeSprache(w.sprache ?? "");
 
-    const weg = w.weg ?? "wert";
     const istDokument = (eigenschaft.typ ?? "property") === "document";
-    if (istDokument && weg !== "referenz" && w.dateiId === undefined) {
-      throw badRequest("datei-fehlt", `Document value for "${w.propertyId}" needs a dateiId.`);
-    }
     if (w.dateiId !== undefined && !dateiInfo.has(w.dateiId)) {
       throw badRequest("datei-unbekannt", `Unknown dateiId "${w.dateiId}".`);
     }
-    pruefeWeg(
-      w.propertyId,
-      istDokument,
-      weg,
-      w.wert ?? "",
-      w.dateiId === undefined ? null : (dateiInfo.get(w.dateiId)?.mimeType ?? null),
-    );
+    const mimeType =
+      w.dateiId === undefined ? null : (dateiInfo.get(w.dateiId)?.mimeType ?? null);
+
+    /*
+     * Ein **ausdruecklich genannter** Weg wird geprueft und nie umgeschrieben, sonst weicht
+     * der gespeicherte Weg von dem ab, was der Aufrufer geschickt hat. Nur die **Vorgabe**
+     * wird abgeleitet: bei Dokumenten laesst der Guide keine Wahl.
+     */
+    const weg: Weg =
+      w.weg ?? (istDokument ? wegFuerDokument("wert", mimeType) : "wert");
+    wegJeWert.set(w, weg);
+
+    if (istDokument && weg !== "referenz" && w.dateiId === undefined) {
+      throw badRequest("datei-fehlt", `Document value for "${w.propertyId}" needs a dateiId.`);
+    }
+    pruefeWeg(w.propertyId, istDokument, weg, w.wert ?? "", mimeType);
   }
 
   // --- Schreiben, in einer Transaktion ---
@@ -250,7 +263,8 @@ export function saeAus(
         propertyId: w.propertyId,
         sprache: w.sprache ?? "",
         wert: w.wert ?? "",
-        weg: w.weg ?? "wert",
+        // Der oben schon entschiedene Weg, damit hier nicht zum zweiten Mal abgeleitet wird.
+        weg: wegJeWert.get(w) ?? "wert",
         dateiId: w.dateiId ?? null,
       })),
       (teil) => {

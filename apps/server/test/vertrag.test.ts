@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { and, eq } from "drizzle-orm";
 import { mandanten } from "../src/db/schema.steuer.js";
+import { werte as werteTabelle } from "../src/db/schema.mandant.js";
 import { vergissAlles } from "../src/konnektorapi/aufloesung.js";
 import { saeAus } from "../src/services/aussaat.js";
 import { setzeEinstellungen } from "../src/services/konnektorEinstellungen.js";
@@ -339,6 +341,74 @@ beschreibe("Dokumente, die drei Abholwege", () => {
     expect(zeichnung?.["mimeType"]).toBe("image/vnd.dwg");
     // Waere sie ein Bild, muesste sie inline kommen und duerfte kein Ticket sein.
     expect(zeichnung?.["needsResolve"]).toBe(true);
+  });
+
+  it("liefert ein Dokument ohne ausdruecklichen Weg als Ticket, nicht als Base64", async () => {
+    /*
+     * Der haeufige Fall: der Excel-Import nennt keinen Abholweg. Vorher wurde daraus
+     * `weg: "wert"`, und das Dokument ging als Base64 mitten in die Antwort von /values.
+     * Der Guide erlaubt `By Value` allein fuer Bilder.
+     */
+    const [handbuch] = await werte(["Doc2Handbuch"]);
+    expect(handbuch?.["needsResolve"]).toBe(true);
+    expect(handbuch?.["value"]).toBe("Doc2Handbuch");
+    expect(handbuch?.["mimeType"]).toBe("application/pdf");
+  });
+
+  it("liefert eine Altzeile mit weg=wert trotzdem als Ticket", async () => {
+    /*
+     * Die Zeile wird **an der Pruefung vorbei** direkt in die Datenbank geschrieben, denn
+     * genau so liegt Altbestand aus der Zeit vor dieser Regel vor. Der Schreibweg laesst
+     * das heute nicht mehr zu, die Auslieferung muss es trotzdem richtig machen; sonst
+     * braeuchte jede bestehende Datenbank erst eine Migration, bevor die Antwort stimmt.
+     */
+    const db = stand.ctx.mandanten.hole(probe.mandantId);
+    db.update(werteTabelle)
+      .set({ weg: "wert" })
+      .where(
+        and(
+          eq(werteTabelle.konnektorId, probe.konnektorId),
+          eq(werteTabelle.propertyId, "Doc2Handbuch"),
+        ),
+      )
+      .run();
+
+    const [handbuch] = await werte(["Doc2Handbuch"]);
+    expect(handbuch?.["needsResolve"]).toBe(true);
+    expect(handbuch?.["value"]).toBe("Doc2Handbuch");
+
+    // Und der Rueckweg traegt: das Ticket loest sich auf, obwohl die Zeile `wert` sagt.
+    const a = await stand.app.inject({
+      method: "POST",
+      url: `${probe.wurzel}/product/${ITEM}/documents`,
+      payload: { propertyIds: ["Doc2Handbuch"], languages: [] },
+    });
+    expect(a.statusCode).toBe(200);
+    const [ausDocuments] = a.json() as Record<string, unknown>[];
+    expect(ausDocuments?.["needsResolve"]).toBe(false);
+    expect(String(ausDocuments?.["value"]).length).toBeGreaterThan(1000);
+  });
+
+  it("laesst ein Datenblatt gar nicht erst auf den Wertweg", () => {
+    /*
+     * Die Spiegelregel zu `bild-kein-ticket`. Die Tabelle des Guides fuehrt `By Value` als
+     * „supported only for image documents". Geprueft war lange nur die eine Richtung, und
+     * damit sah die Regel wie eine geprueffte Regel aus.
+     */
+    expect(() =>
+      saeAus(stand.ctx, probe.mandantId, probe.konnektorId, probe.schluessel, {
+        eigenschaften: [{ propertyId: "Doc1DigitalFile", typ: "document" }],
+        items: [{ itemId: ITEM }],
+        werte: [
+          {
+            itemId: ITEM,
+            propertyId: "Doc1DigitalFile",
+            weg: "wert",
+            dateiId: probe.dateien.datenblatt,
+          },
+        ],
+      }),
+    ).toThrow(/Only images may use the value path/);
   });
 
   it("laesst ein Bild gar nicht erst auf den Ticketweg", () => {

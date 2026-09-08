@@ -3,7 +3,7 @@ import { dateien } from "../db/schema.mandant.js";
 import { eq } from "drizzle-orm";
 import type { Kontext } from "../kontext.js";
 import type { Einstellungen } from "./einstellungen.js";
-import { istInlineBild } from "./mime.js";
+import { wegFuerDokument, type Weg } from "./mime.js";
 import type { ProductProperty, Wertzeile } from "./werte.js";
 
 /**
@@ -144,24 +144,31 @@ export async function nachAussen(
     };
 
     /*
+     * **Der Weg wird abgeleitet, nicht gelesen.** Bei einem gespeicherten Dokument laesst
+     * der Guide keine Wahl, siehe `wegFuerDokument`. Die Ableitung steht hier und nicht
+     * allein auf dem Schreibweg, damit Altbestand richtig herauskommt, auch bevor die
+     * Normalisierung gelaufen ist.
+     */
+    const weg = wegFuerDokument(z.weg as Weg, z.mimeType);
+
+    /*
      * `By Reference`: der Wert ist eine Adresse, die die **DTI** abruft, nicht wir. Deshalb
      * gibt es an dieser Stelle keinen SSRF-Fall: unser Server holt hier nichts.
      */
-    if (z.weg === "referenz") {
+    if (weg === "referenz") {
       raus.push({ ...gemeinsam, value: z.wert, needsResolve: false });
       continue;
     }
 
-    const istBild = z.mimeType !== null && istInlineBild(z.mimeType);
-
     /*
-     * `By Ticket`, aber nur bei `/values` und nur, wenn es kein Bild ist. Der Guide
-     * verbietet den Ticketweg fuer Bilder ausdruecklich, und die OpenAPI verlangt fuer
-     * Bilder sogar Base64. Kaeme hier trotzdem ein Bild mit `weg = "ticket"` an, waere das
-     * ein Datenfehler; wir liefern es dann als Wert aus, statt eine Antwort zu schicken,
-     * die die Gegenseite ablehnen muss. Verhindert wird der Fall schon beim Schreiben.
+     * `By Ticket`, aber nur bei `/values`. Bei `/documents` wird das Ticket eingeloest, und
+     * dann geht der Inhalt selbst hinaus.
+     *
+     * Ein Bild kommt hier nie an: `wegFuerDokument` gibt fuer Bilder `wert` zurueck. Der
+     * Guide verbietet den Ticketweg fuer Bilder ausdruecklich, und die OpenAPI verlangt
+     * fuer Bilder sogar Base64.
      */
-    if (z.weg === "ticket" && !aufloesen && !istBild) {
+    if (weg === "ticket" && !aufloesen) {
       raus.push({ ...gemeinsam, value: z.propertyId, needsResolve: true });
       continue;
     }

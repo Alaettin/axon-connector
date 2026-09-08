@@ -82,6 +82,9 @@ export async function legeProbeAn(stand: Pruefstand, name = "vn-produktdaten-01"
       { propertyId: "Image", name: "Produktbild", typ: "document", mlp: false },
       { propertyId: "Doc1DigitalFile", name: "Datenblatt", typ: "document", mlp: true },
       { propertyId: "Step", name: "CAD-Zeichnung", typ: "document", mlp: false },
+      // Ohne ausdruecklichen Abholweg, genau wie der Excel-Import ihn anlegt. Das ist der
+      // haeufige Fall, und lange war er der einzige ungeprueft.
+      { propertyId: "Doc2Handbuch", name: "Handbuch", typ: "document", mlp: false },
       { propertyId: "Webaddress", name: "Website", typ: "document", mlp: false },
       // Eine Eigenschaft ohne einen einzigen Wert. Ein zulaessiger Zwischenstand, und die
       // Antwort muss sie schlicht auslassen.
@@ -108,6 +111,8 @@ export async function legeProbeAn(stand: Pruefstand, name = "vn-produktdaten-01"
       { itemId: ITEM, propertyId: "Image", weg: "wert", dateiId: "" },
       { itemId: ITEM, propertyId: "Doc1DigitalFile", sprache: "de", weg: "ticket", dateiId: "" },
       { itemId: ITEM, propertyId: "Step", weg: "ticket", dateiId: "" },
+      // Kein `weg`: der Server leitet ihn ab. Ein PDF ist kein Bild, also das Ticket.
+      { itemId: ITEM, propertyId: "Doc2Handbuch", dateiId: "" },
       {
         itemId: ITEM,
         propertyId: "Webaddress",
@@ -122,6 +127,7 @@ export async function legeProbeAn(stand: Pruefstand, name = "vn-produktdaten-01"
     Image: bild.id,
     Doc1DigitalFile: datenblatt.id,
     Step: zeichnung.id,
+    Doc2Handbuch: datenblatt.id,
   };
   for (const w of aussaat.werte ?? []) {
     if (w.dateiId === "") w.dateiId = nachId[w.propertyId];

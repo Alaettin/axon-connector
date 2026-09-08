@@ -4,6 +4,7 @@ import type { Aussaat, AussaatEigenschaft, AussaatWert } from "./aussaat.js";
 import { knotenAusPfaden } from "./knoten.js";
 import type { Bestand, BestandEigenschaft } from "./bestand.js";
 import { KENNUNG_ERLAUBT, warnungenZuItemId } from "./pruefungen.js";
+import { mimeAusName, wegFuerDokument } from "./mime.js";
 
 /**
  * Das Blattformat des Excel Connectors, gelesen und geschrieben.
@@ -212,15 +213,14 @@ export async function zerlegeBlatt(daten: Buffer): Promise<Zerlegung> {
     assetIds.forEach((a, i) => {
       const wert = z[2 + i] ?? "";
       if (wert === "") return;
-      werte.push({
-        itemId: a,
-        propertyId: name,
-        sprache,
-        wert,
-        // Dokumente kommen aus dem Blatt als Dateiname. Die Zuordnung auf eine hochgeladene
-        // Datei geschieht beim Anwenden, nicht hier: die Zerlegung kennt keine Datenbank.
-        weg: "wert",
-      });
+      /*
+       * **Kein `weg`.** Dokumente kommen aus dem Blatt als Dateiname, und die Zuordnung auf
+       * eine hochgeladene Datei geschieht in `verknuepfeDateien`, nicht hier: die Zerlegung
+       * kennt keine Datenbank und damit auch keinen MIME-Typ. Ein `weg: "wert"` an dieser
+       * Stelle waere eine Behauptung, die sie nicht belegen kann, und genau die stand hier
+       * vorher.
+       */
+      werte.push({ itemId: a, propertyId: name, sprache, wert });
     });
   }
 
@@ -312,7 +312,21 @@ export function verknuepfeDateien(
       fehlend.add(name);
       continue;
     }
-    behalten.push({ ...w, wert: "", weg: "wert", dateiId: id });
+    /*
+     * Der Weg wird **abgeleitet**. Vorher stand hier fest `weg: "wert"`, und damit konnte
+     * der Excel-Weg gar kein Ticket erzeugen: jedes Datenblatt und jede STEP-Datei ging als
+     * Base64 mitten in die Antwort von `/values`. Der Guide erlaubt `By Value` nur fuer
+     * Bilder.
+     *
+     * Der MIME-Typ kommt aus der Endung, genau wie in `nimmDatei`, deshalb steht hier
+     * derselbe Wert wie an der Datei selbst.
+     */
+    behalten.push({
+      ...w,
+      wert: "",
+      weg: wegFuerDokument("wert", mimeAusName(name)),
+      dateiId: id,
+    });
   }
 
   zerlegung.aussaat.werte = behalten;

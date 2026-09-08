@@ -310,11 +310,19 @@ export function AssetsUndWerte() {
                 propertyId,
                 sprache: s,
                 dateiId,
-                // Den bisherigen Abholweg beibehalten, wenn es einen gibt: er ist eine
-                // Entscheidung des Nutzers und nicht Beiwerk der Datei.
-                weg:
-                  (werteNach.get(schluessel)?.weg as "wert" | "referenz" | "ticket" | undefined) ??
-                  "wert",
+                /*
+                 * Nur `referenz` wird beibehalten: eine Adresse ist eine Entscheidung des
+                 * Nutzers. Bei einer gespeicherten Datei gibt es keine Entscheidung, der
+                 * Guide erlaubt Base64 allein für Bilder. Der Weg wird deshalb hier
+                 * weggelassen und vom Server aus dem MIME-Typ abgeleitet.
+                 *
+                 * Würde der bisherige Weg mitgeschickt, liefe eine Altzeile mit `wert` an
+                 * einem Datenblatt in die Sperre `dokument-kein-wert`, und der Nutzer sähe
+                 * einen Fehler beim Anhängen einer Datei.
+                 */
+                ...(werteNach.get(schluessel)?.weg === "referenz"
+                  ? { weg: "referenz" as const }
+                  : {}),
               },
         );
       }

@@ -104,9 +104,22 @@ export function pruefeKnotenname(name: unknown): void {
 /**
  * Der Abholweg eines Dokumentwerts.
  *
- * **Der Ticketweg ist für Bilder nicht erlaubt.** Der Guide sagt es in seiner Tabelle
- * ausdrücklich, und die OpenAPI verlangt für Bilder sogar Base64. Ohne diese Sperre fällt es
- * erst im AAS Viewer auf.
+ * Die Tabelle des Guides im Kapitel „Document Value Retrieval" ordnet gespeicherten
+ * Dokumenten genau einen Weg zu, und die Regel hat **zwei Richtungen**:
+ *
+ * * **Der Ticketweg ist für Bilder nicht erlaubt.** Der Guide sagt es ausdrücklich, und die
+ *   OpenAPI verlangt für Bilder sogar Base64.
+ * * **`By Value` ist nur für Bilder erlaubt**, dort steht „supported only for image
+ *   documents". Ein Datenblatt gehört in den `documents`-Aufruf, nicht in die Antwort von
+ *   `/values`.
+ *
+ * Geprüft war lange nur die erste. Die zweite fehlte, und damit sah die Regel wie eine
+ * geprüfte Regel aus. Ohne diese Sperren fällt es erst im AAS Viewer auf.
+ *
+ * Ein ausdrücklich genannter Weg wird hier **abgelehnt** und nicht stillschweigend
+ * umgeschrieben: sonst weicht der gespeicherte Weg von dem ab, was der Aufrufer geschickt
+ * hat, und niemand erfährt davon. Wo der Weg nur vorbelegt ist, leitet `wegFuerDokument`
+ * ihn ab.
  */
 export function pruefeWeg(
   propertyId: string,
@@ -125,6 +138,13 @@ export function pruefeWeg(
     throw badRequest(
       "bild-kein-ticket",
       `Images must not use the ticket path (propertyId "${propertyId}", ${mimeType}).`,
+    );
+  }
+  if (weg === "wert" && istDokument && mimeType !== null && !istInlineBild(mimeType)) {
+    throw badRequest(
+      "dokument-kein-wert",
+      `Only images may use the value path, other documents must use the ticket path ` +
+        `(propertyId "${propertyId}", ${mimeType}).`,
     );
   }
 }

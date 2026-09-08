@@ -226,10 +226,17 @@ export async function lisP(
       propertyId: w.propertyId,
       sprache: w.sprache ?? "",
       wert: w.wert ?? "",
-      weg: (w.weg === "referenz" || w.weg === "ticket" ? w.weg : "wert") as
-        | "wert"
-        | "referenz"
-        | "ticket",
+      /*
+       * **Nur `referenz` wird uebernommen.** Eine Adresse ist eine Wahl des Kunden und
+       * steht so im Paket. Bei einem gespeicherten Dokument laesst der Guide dagegen keine
+       * Wahl, deshalb wird der Weg hier weggelassen und von `saeAus` aus dem MIME-Typ
+       * abgeleitet.
+       *
+       * Das macht die Wiederherstellung zugleich selbstheilend: ein aelteres Paket, in dem
+       * ein Datenblatt noch mit `weg: "wert"` steht, kommt danach richtig als Ticket
+       * heraus, statt an der neuen Pruefung zu scheitern.
+       */
+      ...(w.weg === "referenz" ? { weg: "referenz" as const } : {}),
       ...(w.dateiId == null ? {} : { dateiId: neueId.get(w.dateiId) }),
     })),
   };

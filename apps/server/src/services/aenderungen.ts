@@ -14,6 +14,7 @@ import {
   pruefeWeg,
   warnungenZuItemId,
 } from "./pruefungen.js";
+import { wegFuerDokument, type Weg } from "./mime.js";
 
 /**
  * Eine gesammelte Liste von Änderungen, in **einer** Transaktion angewendet.
@@ -305,8 +306,12 @@ export function wendeAn(
             );
           }
           const istDokument = typ === "document";
-          const weg = a.weg ?? "wert";
           const mime = mimeVon(a.dateiId);
+          /*
+           * Ein ausdruecklich genannter Weg wird geprueft, nicht umgeschrieben. Nur die
+           * Vorgabe wird abgeleitet: bei Dokumenten laesst der Guide keine Wahl.
+           */
+          const weg: Weg = a.weg ?? (istDokument ? wegFuerDokument("wert", mime) : "wert");
           pruefeWeg(a.propertyId, istDokument, weg, a.wert ?? "", mime);
 
           const wo = and(

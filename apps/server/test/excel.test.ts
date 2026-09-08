@@ -2,7 +2,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
-import { baueBlatt, zerlegeBlatt } from "../src/services/excel.js";
+import { baueBlatt, verknuepfeDateien, zerlegeBlatt } from "../src/services/excel.js";
+import { mimeAusName } from "../src/services/mime.js";
+import { pruefeWeg } from "../src/services/pruefungen.js";
 import type { Bestand } from "../src/services/bestand.js";
 
 /**
@@ -75,6 +77,97 @@ describe("Zerlegung der echten Kundendatei", () => {
     const z = await zerlegeBlatt(readFileSync(ECHTE_DATEI));
     const fehler = z.beanstandungen.filter((b) => b.art === "fehler");
     expect(fehler, JSON.stringify(fehler)).toEqual([]);
+  });
+
+  it("behauptet in der Zerlegung noch keinen Abholweg", async () => {
+    /*
+     * Die Zerlegung kennt keine Datenbank und damit keinen MIME-Typ. Vorher stand hier
+     * `weg: "wert"`, also `By Value`, und das ist laut Guide nur fuer Bilder erlaubt. Wer
+     * die Zerlegung ohne `verknuepfeDateien` weiterreicht, saete damit Datenblaetter auf
+     * dem Wertweg aus.
+     */
+    const z = await zerlegeBlatt(readFileSync(ECHTE_DATEI));
+    expect((z.aussaat.werte ?? []).every((w) => w.weg === undefined)).toBe(true);
+  });
+});
+
+describe("Der Abholweg entsteht beim Verknuepfen, nicht im Blatt", () => {
+  /*
+   * Der Weg, auf dem der Fehler entstand. `verknuepfeDateien` setzte fest `weg: "wert"`,
+   * und damit konnte der Excel-Import **gar kein Ticket erzeugen**: jedes PDF, jede
+   * STEP-Datei und jedes EDZ-Paket ging als Base64 mitten in die Antwort von `/values`.
+   *
+   * Die echte Kundendatei enthaelt genau diese Mischung, deshalb wird hier an ihr gemessen
+   * und nicht an einem selbst gebauten Blatt.
+   */
+  const verknuepft = async () => {
+    const z = await zerlegeBlatt(readFileSync(ECHTE_DATEI));
+    const namen = new Set(
+      (z.aussaat.werte ?? []).map((w) => (w.wert ?? "").trim()).filter((n) => n !== ""),
+    );
+    // Jeder genannte Dateiname gilt als hochgeladen, sonst laesst der Import ihn aus.
+    const nachName = new Map([...namen].map((n) => [n, `datei-${n}`]));
+    verknuepfeDateien(z, nachName);
+
+    /*
+     * `verknuepfeDateien` leert `wert`, sobald eine Datei haengt: der Inhalt kommt ab dann
+     * aus der Datei. Der MIME-Typ muss deshalb **an der Datei** abgelesen werden und nicht
+     * mehr am Zellwert, genau wie es `saeAus` ueber die Tabelle `dateien` tut.
+     */
+    const nameNachId = new Map([...nachName].map(([name, id]) => [id, name]));
+    const wegVon = (propertyId: string) =>
+      (z.aussaat.werte ?? []).find((w) => w.propertyId === propertyId)?.weg;
+    return { z, wegVon, nameNachId };
+  };
+
+  it("schickt ein PDF auf den Ticketweg", async () => {
+    const { wegVon } = await verknuepft();
+    expect(wegVon("Doc1DigitalFile")).toBe("ticket");
+    expect(wegVon("Doc2DigitalFile")).toBe("ticket");
+  });
+
+  it("schickt STEP und EDZ auf den Ticketweg", async () => {
+    const { wegVon } = await verknuepft();
+    expect(wegVon("Step")).toBe("ticket");
+    expect(wegVon("Step2")).toBe("ticket");
+    expect(wegVon("EDZ")).toBe("ticket");
+  });
+
+  it("laesst ein Bild auf dem Wertweg", async () => {
+    const { wegVon } = await verknuepft();
+    // Bilder duerfen `By Value`, und der Ticketweg ist fuer sie verboten.
+    expect(wegVon("Image")).toBe("wert");
+    expect(wegVon("MarkingFile1")).toBe("wert");
+    expect(wegVon("logo")).toBe("wert");
+  });
+
+  it("erzeugt nur Wege, die die Sperre der Aussaat passieren", async () => {
+    /*
+     * Die Gegenprobe zur neuen Sperre `dokument-kein-wert`: was der Excel-Weg baut, muss
+     * `pruefeWeg` passieren. Sonst ist der Fehler nur verschoben, und der Import bricht
+     * beim Kunden statt eine falsche Antwort zu schicken.
+     *
+     * Geprueft wird mit **derselben** Ableitung des MIME-Typs, die auch `nimmDatei`
+     * benutzt, denn genau der Wert steht spaeter an der Datei.
+     */
+    const { z, nameNachId } = await verknuepft();
+    const dokumente = new Set(
+      (z.aussaat.eigenschaften ?? []).filter((e) => e.typ === "document").map((e) => e.propertyId),
+    );
+
+    let geprueft = 0;
+    for (const w of z.aussaat.werte ?? []) {
+      const istDokument = dokumente.has(w.propertyId);
+      const dateiName = w.dateiId === undefined ? undefined : nameNachId.get(w.dateiId);
+      const mime = dateiName === undefined ? null : mimeAusName(dateiName);
+      expect(
+        () => pruefeWeg(w.propertyId, istDokument, w.weg ?? "wert", w.wert ?? "", mime),
+        `${w.propertyId} (${w.wert}) auf ${w.weg}`,
+      ).not.toThrow();
+      if (istDokument) geprueft += 1;
+    }
+    // Ein Durchlauf ohne ein einziges Dokument wuerde nichts beweisen.
+    expect(geprueft).toBeGreaterThan(5);
   });
 });
 
