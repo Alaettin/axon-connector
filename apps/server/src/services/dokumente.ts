@@ -140,7 +140,7 @@ export async function nachAussen(
       ...(mitMimeType ? { mimeType: z.mimeType } : {}),
       ...(mitFilename ? { filename: dateiname } : {}),
       size: z.groesse ?? 0,
-      languages: sprachen.get(z.propertyId) ?? null,
+      languages: sprachen.get(z.propertyId) ?? [],
     };
 
     /*

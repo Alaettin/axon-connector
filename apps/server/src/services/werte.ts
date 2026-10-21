@@ -24,7 +24,8 @@ export interface ProductProperty {
   mimeType?: string | null;
   filename?: string | null;
   size?: number | null;
-  languages?: string[] | null;
+  /** Die Spec erlaubt `null`, wir liefern ohne Sprache `[]`. */
+  languages?: string[];
   needsResolve?: boolean;
 }
 

@@ -297,6 +297,13 @@ beschreibe("Dokumente, die drei Abholwege", () => {
     expect(String(bild?.["value"])).toMatch(/^iVBORw0KGgo/);
   });
 
+  it("liefert languages ohne Sprache als leere Liste, nicht als null", async () => {
+    // Die Spec erlaubt beides, der Abnehmer erwartet `[]`.
+    for (const doku of await werte(["Image", "Step"])) {
+      expect(doku["languages"], String(doku["propertyId"])).toEqual([]);
+    }
+  });
+
   it("liefert eine Adresse als Verweis, ohne sie selbst abzurufen", async () => {
     const [seite] = await werte(["Webaddress"]);
     expect(seite?.["value"]).toBe("https://neoception.invalid/produkte/vn-dp77");
