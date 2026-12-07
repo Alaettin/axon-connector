@@ -250,7 +250,7 @@
     "datenpunktAnlegen": "Datenpunkt anlegen",
     "datenpunktPlus": "+ Datenpunkt",
     "hierEinfuegen": "Datenpunkt hier einfügen",
-    "semantikPlatzhalter": "Semantic ID",
+    "semantikPlatzhalter": "Semantic ID, Enter",
     "excelExport": "Modell herunterladen",
     "excelImport": "Modell einlesen",
     "excelExportHinweis": "Das Datenmodell als Excel-Datei (.xlsx) herunterladen",

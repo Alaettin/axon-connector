@@ -913,6 +913,16 @@ function Marken({
   platzhalter: string;
 }) {
   const [neu, setNeu] = useState("");
+  /*
+   * Übernommen wird bei Enter **und** beim Verlassen des Feldes. Bis zum 07.12.2026 nur bei
+   * Enter: wer tippte und dann auf Speichern klickte, sah den Text im Feld, gezählt wurde
+   * aber keine Änderung, und er ging still verloren.
+   */
+  function uebernehmen() {
+    const w = neu.trim();
+    if (w !== "" && !werte.includes(w)) setzen([...werte, w]);
+    setNeu("");
+  }
   return (
     <div style={{ padding: "11px 14px", display: "flex", flexDirection: "column", gap: 6, borderRight: "1px solid rgb(255 255 255 / 0.055)" }}>
       {werte.map((w) => (
@@ -945,11 +955,10 @@ function Marken({
           setNeu(e.target.value);
         }}
         onKeyDown={(e) => {
-          if (e.key !== "Enter") return;
-          const w = neu.trim();
-          if (w !== "" && !werte.includes(w)) setzen([...werte, w]);
-          setNeu("");
+          if (e.key === "Enter") uebernehmen();
+          if (e.key === "Escape") setNeu("");
         }}
+        onBlur={uebernehmen}
         placeholder={platzhalter}
         className="font-mono outline-none"
         style={{
@@ -977,6 +986,29 @@ function Filter({
   const { t } = useTranslation();
   const [neuerSchluessel, setNeuerSchluessel] = useState<string | null>(null);
   const [neuerWert, setNeuerWert] = useState<{ schluessel: string; text: string } | null>(null);
+  /*
+   * Wie bei den Semantic IDs: übernommen wird bei Enter **und** beim Verlassen des Feldes,
+   * nur Escape bricht ab. Bis zum 07.12.2026 verwarf das Verlassen den getippten Text.
+   * Der Merker fängt ein Blur ab, das beim Ausblenden nach Enter oder Escape noch eintrifft.
+   */
+  const erledigt = useRef(false);
+
+  function wertUebernehmen(schluessel: string, text: string) {
+    if (erledigt.current) return;
+    erledigt.current = true;
+    const werte = filter[schluessel] ?? [];
+    const w = text.trim();
+    if (w !== "" && !werte.includes(w)) setzen({ ...filter, [schluessel]: [...werte, w] });
+    setNeuerWert(null);
+  }
+
+  function schluesselUebernehmen(text: string) {
+    if (erledigt.current) return;
+    erledigt.current = true;
+    const s = text.trim();
+    if (s !== "" && filter[s] === undefined) setzen({ ...filter, [s]: [] });
+    setNeuerSchluessel(null);
+  }
 
   return (
     <div style={{ padding: "11px 14px", display: "flex", flexDirection: "column", gap: 9 }}>
@@ -1014,13 +1046,14 @@ function Filter({
                   setNeuerWert({ schluessel, text: e.target.value });
                 }}
                 onKeyDown={(e) => {
-                  if (e.key !== "Enter") return;
-                  const w = neuerWert.text.trim();
-                  if (w !== "" && !werte.includes(w)) setzen({ ...filter, [schluessel]: [...werte, w] });
-                  setNeuerWert(null);
+                  if (e.key === "Enter") wertUebernehmen(schluessel, neuerWert.text);
+                  if (e.key === "Escape") {
+                    erledigt.current = true;
+                    setNeuerWert(null);
+                  }
                 }}
                 onBlur={() => {
-                  setNeuerWert(null);
+                  wertUebernehmen(schluessel, neuerWert.text);
                 }}
                 placeholder={t("datenmodell.wertEnter")}
                 className="font-mono outline-none"
@@ -1029,6 +1062,7 @@ function Filter({
             ) : (
               <button
                 onClick={() => {
+                  erledigt.current = false;
                   setNeuerWert({ schluessel, text: "" });
                 }}
                 className="mikro"
@@ -1044,6 +1078,7 @@ function Filter({
       {neuerSchluessel === null ? (
         <button
           onClick={() => {
+            erledigt.current = false;
             setNeuerSchluessel("");
           }}
           className="mikro"
@@ -1059,13 +1094,14 @@ function Filter({
             setNeuerSchluessel(e.target.value);
           }}
           onKeyDown={(e) => {
-            if (e.key !== "Enter") return;
-            const s = neuerSchluessel.trim();
-            if (s !== "" && filter[s] === undefined) setzen({ ...filter, [s]: [] });
-            setNeuerSchluessel(null);
+            if (e.key === "Enter") schluesselUebernehmen(neuerSchluessel);
+            if (e.key === "Escape") {
+              erledigt.current = true;
+              setNeuerSchluessel(null);
+            }
           }}
           onBlur={() => {
-            setNeuerSchluessel(null);
+            schluesselUebernehmen(neuerSchluessel);
           }}
           placeholder={t("datenmodell.schluesselEnter")}
           className="font-mono outline-none"

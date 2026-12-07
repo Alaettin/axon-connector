@@ -139,6 +139,43 @@ test("Datenmodell: die Spalten stehen und das Umbenennen warnt vor der Folge", a
   await page.keyboard.press("Escape");
 });
 
+test("Datenmodell: Semantic ID und Filter werden auch ohne Enter gespeichert", async ({ page }) => {
+  /*
+   * Der Fehler vom 07.12.2026: die Eingabefelder der Marken-Spalten uebernahmen den Text nur
+   * bei Enter. Wer tippte und dann woanders hinklickte, sah den Text im Feld stehen, aber
+   * gezaehlt wurde keine Aenderung, und beim Speichern ging er still verloren. Geprueft wird
+   * deshalb ausdruecklich **ohne** Enter: das Feld verlassen muss genuegen.
+   */
+  const kennung = "urn:abnahme:semantik-ohne-enter";
+  await page.goto(`/k/${k.id}/datenmodell`);
+  await expect(page.getByRole("heading", { name: "Datenmodell" })).toBeVisible();
+
+  await page.getByPlaceholder(/^Semantic ID/).first().fill(kennung);
+  await page.getByRole("button", { name: "+ Schlüssel" }).first().click();
+  await page.getByPlaceholder("Schlüssel, Enter").fill("abnahmeschluessel");
+  // Das Feld verlassen, nicht bestaetigen.
+  await page.getByRole("heading", { name: "Datenmodell" }).click();
+
+  await expect(page.getByText(/Änderung(en)? offen/)).toBeVisible();
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText(/Änderung(en)? offen/)).toBeHidden({ timeout: 15_000 });
+
+  await page.reload();
+  await expect(page.getByText(kennung, { exact: true })).toBeVisible({ timeout: 15_000 });
+  const schluessel = page.getByText("abnahmeschluessel", { exact: true });
+  await expect(schluessel).toBeVisible();
+
+  // Und ein Wert unter dem neuen Schluessel, ebenfalls ohne Enter.
+  await schluessel.locator("xpath=../..").getByRole("button", { name: "+ Wert" }).click();
+  await page.getByPlaceholder("Wert, Enter").fill("abnahmewert");
+  await page.getByRole("heading", { name: "Datenmodell" }).click();
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText(/Änderung(en)? offen/)).toBeHidden({ timeout: 15_000 });
+
+  await page.reload();
+  await expect(page.getByText("abnahmewert", { exact: true })).toBeVisible({ timeout: 15_000 });
+});
+
 test("Dokumente: ohne Dateien ein Leerzustand, keine leere Flaeche", async ({ page }) => {
   await page.goto(`/k/${k.id}/dokumente`);
   await expect(page.getByText("Noch keine Dokumente")).toBeVisible();
