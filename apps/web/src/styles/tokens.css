@@ -415,6 +415,86 @@
 .nur-ueber:focus-within {
   opacity: 1;
 }
+/* Verschieben: Griff, „⋯"-Menü und die Linie, an der abgelegt wird (bausteine/Ziehen.tsx). */
+.griff {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 3px;
+  border-radius: 3px;
+  color: var(--c-rand-feld);
+  cursor: grab;
+  transition: color var(--dauer) var(--kurve);
+}
+.griff:hover,
+.kopfzelle:hover .griff,
+[data-zeile]:hover .griff {
+  color: var(--c-schrift-stiller);
+}
+.griff[data-gesperrt] {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+.menue-knopf {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--c-schrift-stiller);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background var(--dauer) var(--kurve);
+}
+.menue-knopf:hover,
+.menue-knopf[aria-expanded="true"] {
+  background: var(--c-mulde);
+  color: var(--c-schrift);
+}
+.menue-knopf:focus-visible,
+.menue-liste button:focus-visible {
+  outline: none;
+  box-shadow: var(--fokus-ring);
+}
+.menue-liste {
+  position: absolute;
+  width: 190px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  background: var(--c-dialog);
+  border: 1px solid var(--c-rand-feld);
+  box-shadow: 0 12px 32px rgb(27 29 38 / 0.14);
+}
+.menue-liste button {
+  text-align: left;
+  padding: 7px 10px;
+  border: 0;
+  background: transparent;
+  color: var(--c-schrift);
+  font: inherit;
+  font-size: var(--t-ui);
+  cursor: pointer;
+}
+.menue-liste button:hover:not(:disabled) {
+  background: var(--c-mulde);
+}
+.menue-liste button:disabled {
+  color: var(--c-schrift-stiller);
+  opacity: 0.5;
+  cursor: default;
+}
+.menue-liste button[data-gefahr] {
+  color: var(--c-fehler-text);
+}
+.einfuegelinie {
+  position: absolute;
+  background: var(--c-core);
+  pointer-events: none;
+  z-index: 5;
+}
 .platzhalter-balken {
   align-self: center;
   width: 55%;

@@ -295,3 +295,46 @@ describe("Bestand fuer die Oberflaeche", () => {
     ]);
   });
 });
+
+describe("Verschieben", () => {
+  const assets = () =>
+    holeBestand(stand.ctx, probe.mandantId, probe.konnektorId).items.map((i) => i.itemId);
+  const punkte = () =>
+    holeBestand(stand.ctx, probe.mandantId, probe.konnektorId).eigenschaften.map(
+      (e) => e.propertyId,
+    );
+  const an = (liste: Parameters<typeof wendeAn>[4]) =>
+    wendeAn(stand.ctx, probe.mandantId, probe.konnektorId, probe.schluessel, liste);
+
+  it("setzt ein Asset an den Anfang und zurueck ans Ende", () => {
+    const [erstes, zweites] = assets();
+    an([{ art: "item-verschieben", itemId: zweites as string, stelle: 0 }]);
+    expect(assets()).toEqual([zweites, erstes]);
+    // Ueber die Grenze hinaus wird geklemmt, nicht abgelehnt.
+    an([{ art: "item-verschieben", itemId: zweites as string, stelle: 99 }]);
+    expect(assets()).toEqual([erstes, zweites]);
+  });
+
+  it("setzt einen Datenpunkt an genau die genannte Stelle", () => {
+    const vorher = punkte();
+    const letzter = vorher.at(-1) as string;
+    an([{ art: "eigenschaft-verschieben", propertyId: letzter, stelle: 1 }]);
+    const erwartet = vorher.slice(0, -1);
+    erwartet.splice(1, 0, letzter);
+    expect(punkte()).toEqual(erwartet);
+  });
+
+  it("lehnt unbekannte Kennungen ab, ohne etwas zu aendern", () => {
+    const vorher = punkte();
+    expect(() =>
+      an([
+        { art: "eigenschaft-verschieben", propertyId: vorher[0] as string, stelle: 3 },
+        { art: "eigenschaft-verschieben", propertyId: "GibtEsNicht", stelle: 0 },
+      ]),
+    ).toThrow(/Unknown propertyId/);
+    expect(punkte()).toEqual(vorher);
+    expect(() => an([{ art: "item-verschieben", itemId: "GibtEsNicht", stelle: 0 }])).toThrow(
+      /Unknown itemId/,
+    );
+  });
+});

@@ -3,6 +3,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type DragEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -23,18 +24,25 @@ export function Glaskarte({
   style,
   className,
   title,
+  onDragOver,
+  onDrop,
 }: {
   children: ReactNode;
   style?: CSSProperties;
   className?: string;
   /** Ein erklärender Hinweis beim Überfahren, etwa für eine Kennzahl wie p95. */
   title?: string;
+  /** Für Flächen, in denen Spalten oder Zeilen verschoben werden. */
+  onDragOver?: (e: DragEvent) => void;
+  onDrop?: (e: DragEvent) => void;
 }) {
   return (
     <div
       data-glas
       className={className}
       title={title}
+      onDragOver={onDragOver}
+      onDrop={onDrop}
       style={{ borderRadius: "var(--radius-karte)", ...style }}
     >
       {children}

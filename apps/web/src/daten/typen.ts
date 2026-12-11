@@ -144,6 +144,8 @@ export type Aenderung =
   | { art: "item-neu"; itemId: string; hierarchiePfad?: string[]; stelle?: number }
   | { art: "item-um"; vorher: string; nachher: string }
   | { art: "item-weg"; itemId: string }
+  | { art: "item-verschieben"; itemId: string; stelle: number }
+  | { art: "eigenschaft-verschieben"; propertyId: string; stelle: number }
   /** Ein Asset umhängen. Betrifft **nur dieses** Asset, nicht alle mit demselben Knoten. */
   | { art: "item-hierarchie"; itemId: string; hierarchiePfad: string[] }
   /** Eine Ebene einfügen; alles darunter rutscht eine Stufe tiefer, samt aller Pfade. */

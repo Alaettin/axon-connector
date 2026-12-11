@@ -80,6 +80,12 @@ export type Aenderung =
   | { art: "item-um"; vorher: string; nachher: string }
   | { art: "item-weg"; itemId: string }
   /**
+   * Ein vorhandenes Asset oder einen Datenpunkt an eine andere Stelle setzen, von 0 an.
+   * Stellen außerhalb der Liste werden geklemmt, wie bei `neueReihenfolge`.
+   */
+  | { art: "item-verschieben"; itemId: string; stelle: number }
+  | { art: "eigenschaft-verschieben"; propertyId: string; stelle: number }
+  /**
    * Ein Asset umhängen: sein Hierarchiepfad wird ersetzt.
    *
    * Betrifft **nur dieses eine Asset**. Teilen zehn Assets denselben Knoten und wird einer
@@ -534,6 +540,26 @@ export function wendeAn(
             .where(and(eq(items.konnektorId, konnektorId), eq(items.itemId, a.itemId)))
             .run();
           baumNeu = true;
+          break;
+        }
+
+        case "item-verschieben": {
+          const da = tx
+            .select({ id: items.id })
+            .from(items)
+            .where(and(eq(items.konnektorId, konnektorId), eq(items.itemId, a.itemId)))
+            .get();
+          if (da === undefined) throw badRequest("item-unbekannt", `Unknown itemId "${a.itemId}".`);
+          // Die Reihenfolge der Assets berührt keinen Pfad, der Baum bleibt.
+          nummeriereItems(a.itemId, a.stelle);
+          break;
+        }
+
+        case "eigenschaft-verschieben": {
+          if (typVon(a.propertyId) === null) {
+            throw badRequest("property-unbekannt", `Unknown propertyId "${a.propertyId}".`);
+          }
+          nummeriereEigenschaften(a.propertyId, a.stelle);
           break;
         }
 

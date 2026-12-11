@@ -268,7 +268,10 @@
     "wirktSofort": "Values and documents are kept. Properties that are removed take their values with them.",
     "fehlerLesen": "The file could not be read.",
     "fehlerUebernahme": "Applying the model failed.",
-    "modellUebernommen": "The data model has been applied."
+    "modellUebernommen": "The data model has been applied.",
+    "zeileMenue": "Actions for \"{{id}}\"",
+    "zeileZiehen": "Drag to move the row",
+    "ziehenGesperrt": "Save the new rows first, then move"
   },
   "einstellungen": {
     "titel": "Settings",
@@ -386,6 +389,15 @@
     "plusEbeneHinweis": "New hierarchy level: type the name, Enter creates it",
     "typWechseln": "Switch type: property or document",
     "ebeneKurz": "Level {{n}}",
-    "propertyIdBelegt": "This data point already exists."
+    "propertyIdBelegt": "This data point already exists.",
+    "assetMenue": "Actions for \"{{id}}\"",
+    "assetEntfernen": "Remove asset",
+    "spalteZiehen": "Drag to move the column"
+  },
+  "verschieben": {
+    "nachLinks": "Move left",
+    "nachRechts": "Move right",
+    "nachOben": "Move up",
+    "nachUnten": "Move down"
   }
 }

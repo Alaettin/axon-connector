@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router";
 import {
@@ -19,6 +19,7 @@ import {
   Zahl,
   ankerVon,
 } from "@/bausteine/Bausteine";
+import { Griff, Menue, randRollen, stelleAusLuecke } from "@/bausteine/Ziehen";
 import { useTabellenweg, Vorschaufuss } from "@/components/Tabellenweg";
 import { useMeldeOffen } from "@/store/entwuerfe";
 import type { BereichKontext } from "@/daten/kontext";
@@ -130,6 +131,9 @@ export function Datenmodell() {
   const kennungFokus = useRef<string | null>(null);
   const warnUhr = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [modellLaeuft, setModellLaeuft] = useState(false);
+  /** Eine gezogene Zeile und die Fuge unter dem Zeiger, gezählt in der sichtbaren Liste. */
+  const [zug, setZug] = useState<{ propertyId: string; luecke: number } | null>(null);
+  const zeilenflaeche = useRef<HTMLDivElement | null>(null);
 
   const modell = useTabellenweg<Modellvorschau>({
     herunterPfad: `/api/konnektoren/${konnektor.id}/datenmodell/excel`,
@@ -282,6 +286,72 @@ export function Datenmodell() {
     }
   }
 
+  /**
+   * Eine Zeile an die Fuge `luecke` der **sichtbaren** Liste setzen.
+   *
+   * Suche und Typfilter blenden Zeilen aus, der Dienst zählt aber in der ganzen Liste. Die
+   * Fuge wird deshalb an der Zeile verankert, vor der sie liegt (oder hinter der letzten).
+   * Neue, ungespeicherte Zeilen gibt es dabei nicht: solange welche offen sind, ist das
+   * Verschieben gesperrt, sonst verrutschte ihre vorgemerkte Stelle.
+   */
+  async function verschiebe(propertyId: string, luecke: number) {
+    const voll = (bestand?.eigenschaften ?? []).map((e) => e.propertyId);
+    const anker = gefiltert[luecke];
+    const letzte = gefiltert.at(-1);
+    const ziel =
+      anker !== undefined
+        ? voll.indexOf(anker.propertyId)
+        : letzte !== undefined
+          ? voll.indexOf(letzte.propertyId) + 1
+          : -1;
+    if (ziel < 0) return;
+    const stelle = stelleAusLuecke(voll.indexOf(propertyId), ziel);
+    if (stelle === null) return;
+    setFehler(null);
+    setSpeichert(true);
+    try {
+      await senden([{ art: "eigenschaft-verschieben", propertyId, stelle }]);
+      await neuLaden(true);
+    } catch (ursache) {
+      setFehler(ursache instanceof Error ? ursache.message : t("fehler.speichern"));
+    } finally {
+      setSpeichert(false);
+    }
+  }
+
+  /** Die Zeilenfuge unter dem Zeiger: vor der ersten Zeile, deren Mitte tiefer liegt. */
+  function fugeUnter(clientY: number): number {
+    const zeilen = zeilenflaeche.current?.querySelectorAll<HTMLElement>("[data-zeile]") ?? [];
+    let n = 0;
+    for (const z of zeilen) {
+      const r = z.getBoundingClientRect();
+      if (clientY < r.top + r.height / 2) return n;
+      n += 1;
+    }
+    return n;
+  }
+
+  function ziehenUeber(e: DragEvent) {
+    if (zug === null || zeilenflaeche.current === null) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    randRollen(zeilenflaeche.current, e, "y");
+    const luecke = fugeUnter(e.clientY);
+    if (luecke !== zug.luecke) setZug({ ...zug, luecke });
+  }
+
+  function ablegen(e: DragEvent) {
+    if (zug === null) return;
+    e.preventDefault();
+    // Die Fuge vom letzten `dragover`, das ist die, an der die Linie stand.
+    setZug(null);
+    void verschiebe(zug.propertyId, zug.luecke);
+  }
+
+  const zugVon = zug === null ? -1 : gefiltert.findIndex((e) => e.propertyId === zug.propertyId);
+  const zugLuecke = zug !== null && stelleAusLuecke(zugVon, zug.luecke) !== null ? zug.luecke : null;
+  const ziehenGesperrt = neue.length > 0 || speichert;
+
   function tippeKennung(propertyId: string, roh: string, el: HTMLElement) {
     const sauber = roh.replace(KENNUNG_REIN, "").slice(0, 1000);
     if (sauber !== roh) {
@@ -376,7 +446,12 @@ export function Datenmodell() {
           )}
 
           <Glaskarte style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", overflow: "hidden" }}>
-            <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+            <div
+              ref={zeilenflaeche}
+              onDragOver={ziehenUeber}
+              onDrop={ablegen}
+              style={{ flex: 1, minHeight: 0, overflow: "auto" }}
+            >
               <div style={{ minWidth: "max-content" }}>
                 <div
                   style={{
@@ -432,8 +507,10 @@ export function Datenmodell() {
                   return (
                     <div
                       key={e.propertyId}
+                      data-zeile
                       style={{
                         position: "relative",
+                        opacity: zug?.propertyId === e.propertyId ? 0.45 : 1,
                         display: "grid",
                         gridTemplateColumns: RASTER,
                         alignItems: "stretch",
@@ -447,6 +524,19 @@ export function Datenmodell() {
                         hinaus und überlebt damit das Speichern; bis zum 24.08.2026 wurde sie an
                         der API-Grenze weggeworfen und die neue Zeile sprang an den Anfang.
                       */}
+                      {(zugLuecke === zeilennummer ||
+                        (zugLuecke === gefiltert.length && zeilennummer === gefiltert.length - 1)) && (
+                        <div
+                          className="einfuegelinie"
+                          data-einfuegelinie
+                          style={{
+                            left: 0,
+                            right: 0,
+                            height: 2,
+                            ...(zugLuecke === zeilennummer ? { top: -1 } : { bottom: -1 }),
+                          }}
+                        />
+                      )}
                       <Einfuegemarke
                         titel={t("datenmodell.hierEinfuegen")}
                         // An der oberen Fuge der Zeile, halb darüber hinausragend.
@@ -463,6 +553,17 @@ export function Datenmodell() {
                       {/* ID */}
                       <div style={{ padding: "8px 14px", display: "flex", flexDirection: "column", gap: 5, borderRight: "1px solid rgb(27 29 38 / 0.05)" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                          <Griff
+                            titel={ziehenGesperrt && !speichert ? t("datenmodell.ziehenGesperrt") : t("datenmodell.zeileZiehen")}
+                            gesperrt={ziehenGesperrt}
+                            bild={(g) => g.closest("[data-zeile]")}
+                            beimStart={() => {
+                              setZug({ propertyId: e.propertyId, luecke: zeilennummer });
+                            }}
+                            beimEnde={() => {
+                              setZug(null);
+                            }}
+                          />
                           {kennungEdit === e.propertyId ? (
                             <input
                               ref={(el) => {
@@ -526,19 +627,38 @@ export function Datenmodell() {
                               {kennung}
                             </span>
                           )}
-                          <Kreuz
-                            titel={t("datenmodell.zeileEntfernen")}
-                            style={{ padding: "2px 5px" }}
-                            onClick={(el) => {
-                              setFrage({
-                                anker: ankerVon(el, 320, 190),
-                                titel: t("datenmodell.entfernenTitel"),
-                                text: t("datenmodell.entfernenText", { kennung }),
-                                ja: () => {
-                                  setWeg((w) => ({ ...w, [e.propertyId]: true }));
+                          <Menue
+                            titel={t("datenmodell.zeileMenue", { id: kennung })}
+                            punkte={[
+                              {
+                                text: t("verschieben.nachOben"),
+                                aus: ziehenGesperrt || zeilennummer === 0,
+                                tun: () => {
+                                  void verschiebe(e.propertyId, zeilennummer - 1);
                                 },
-                              });
-                            }}
+                              },
+                              {
+                                text: t("verschieben.nachUnten"),
+                                aus: ziehenGesperrt || zeilennummer === gefiltert.length - 1,
+                                tun: () => {
+                                  void verschiebe(e.propertyId, zeilennummer + 2);
+                                },
+                              },
+                              {
+                                text: t("datenmodell.zeileEntfernen"),
+                                gefahr: true,
+                                tun: (el) => {
+                                  setFrage({
+                                    anker: ankerVon(el, 320, 190),
+                                    titel: t("datenmodell.entfernenTitel"),
+                                    text: t("datenmodell.entfernenText", { kennung }),
+                                    ja: () => {
+                                      setWeg((w) => ({ ...w, [e.propertyId]: true }));
+                                    },
+                                  });
+                                },
+                              },
+                            ]}
                           />
                         </div>
 

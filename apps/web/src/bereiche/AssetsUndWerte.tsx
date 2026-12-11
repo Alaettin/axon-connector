@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router";
 import {
@@ -21,6 +21,7 @@ import {
   Zahl,
   ankerVon,
 } from "@/bausteine/Bausteine";
+import { Griff, Menue, randRollen, stelleAusLuecke } from "@/bausteine/Ziehen";
 import { useTabellenweg, Vorschaufuss } from "@/components/Tabellenweg";
 import { useMeldeOffen } from "@/store/entwuerfe";
 import type { BereichKontext } from "@/daten/kontext";
@@ -184,6 +185,8 @@ export function AssetsUndWerte() {
   const [sprungziel, setSprungziel] = useState<string | null>(null);
   /** Kurz hervorgehobene Spalte, nach dem Anlegen. */
   const [hervor, setHervor] = useState<string | null>(null);
+  /** Eine gezogene Spalte und die Fuge unter dem Zeiger, von 0 (vor der ersten) an. */
+  const [zug, setZug] = useState<{ itemId: string; luecke: number } | null>(null);
   /** Der Entwurf einer Zelle, bevor ihre Bearbeitung begann; Escape stellt ihn wieder her. */
   const vorBearbeitung = useRef<{ schluessel: string; wert: string | undefined } | null>(null);
 
@@ -408,6 +411,41 @@ export function AssetsUndWerte() {
       setSpeichert(false);
     }
   }
+
+  /**
+   * Die Spaltenfuge unter dem Zeiger. Gerechnet über die Scrollfläche, deren linke Kante auch
+   * die des Kopfes ist; so stimmt sie trotz Virtualisierung für jede Spalte.
+   */
+  function fugeUnter(clientX: number): number | null {
+    const el = scroller.current;
+    if (el === null) return null;
+    const x = clientX - el.getBoundingClientRect().left + el.scrollLeft;
+    return Math.max(0, Math.min(spalten.length, Math.round(x / breite)));
+  }
+
+  function ziehenUeber(e: DragEvent) {
+    if (zug === null || scroller.current === null) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    randRollen(scroller.current, e, "x");
+    const luecke = fugeUnter(e.clientX);
+    if (luecke !== null && luecke !== zug.luecke) setZug({ ...zug, luecke });
+  }
+
+  function ablegen(e: DragEvent) {
+    if (zug === null) return;
+    e.preventDefault();
+    // Die Fuge vom letzten `dragover`, das ist die, an der die Linie stand.
+    const stelle = stelleAusLuecke(spalten.indexOf(zug.itemId), zug.luecke);
+    setZug(null);
+    if (stelle !== null) void sofort([{ art: "item-verschieben", itemId: zug.itemId, stelle }]);
+  }
+
+  /** Die Linie zeigt nur eine Fuge, an der sich etwas ändern würde. */
+  const zugLinie =
+    zug !== null && stelleAusLuecke(spalten.indexOf(zug.itemId), zug.luecke) !== null
+      ? zug.luecke * breite - 1
+      : null;
 
   /** Der Pfad eines Assets, mit den offenen Änderungen darin. */
   const pfadMitEntwurf = useCallback(
@@ -794,7 +832,11 @@ export function AssetsUndWerte() {
             </span>
           )}
 
-          <Glaskarte style={{ flex: 1, minHeight: 0, position: "relative", overflow: "hidden" }}>
+          <Glaskarte
+            style={{ flex: 1, minHeight: 0, position: "relative", overflow: "hidden" }}
+            onDragOver={ziehenUeber}
+            onDrop={ablegen}
+          >
             {/* Ecke */}
             <div
               style={{
@@ -831,8 +873,16 @@ export function AssetsUndWerte() {
               }}
             >
               <div ref={kopfzeile} style={{ position: "absolute", top: 0, left: 0, height: "100%" }}>
+                {zugLinie !== null && (
+                  <div
+                    className="einfuegelinie"
+                    data-einfuegelinie
+                    style={{ left: zugLinie, top: 0, width: 2, height: KOPFZEILE }}
+                  />
+                )}
                 {spalten.slice(vonSpalte, bisSpalte).map((a, i) => {
                   const pfad = pfadNach.get(a) ?? [];
+                  const k = vonSpalte + i;
                   return (
                     <div
                       key={a}
@@ -841,9 +891,10 @@ export function AssetsUndWerte() {
                       style={{
                         position: "absolute",
                         top: 0,
-                        left: (vonSpalte + i) * breite,
+                        left: k * breite,
                         width: breite,
                         height: KOPFZEILE,
+                        opacity: zug?.itemId === a ? 0.45 : 1,
                         padding: "8px 12px 0",
                         borderRight: "1px solid var(--glas-rand)",
                         display: "flex",
@@ -860,7 +911,17 @@ export function AssetsUndWerte() {
                         geht er in den Entwurf und nicht sofort hinaus: die DTI findet das Asset
                         danach unter der alten Kennung nicht mehr.
                       */}
-                      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 4, minWidth: 0 }}>
+                        <Griff
+                          titel={t("assets.spalteZiehen")}
+                          bild={(g) => g.closest(".kopfzelle")}
+                          beimStart={() => {
+                            setZug({ itemId: a, luecke: k });
+                          }}
+                          beimEnde={() => {
+                            setZug(null);
+                          }}
+                        />
                         <AssetName
                           id={assetEntwurf[a] ?? a}
                           geaendert={assetEntwurf[a] !== undefined && assetEntwurf[a] !== a}
@@ -868,21 +929,39 @@ export function AssetsUndWerte() {
                             setAssetEntwurf((v) => ({ ...v, [a]: w }));
                           }}
                         />
-                        <span className="nur-ueber">
-                          <Kreuz
-                            titel={t("assets.assetEntfernenTitel", { id: a })}
-                            onClick={(el) => {
-                              setFrage({
-                                anker: ankerVon(el, 340, 220),
-                                titel: t("assets.assetEntfernenTitel", { id: a }),
-                                text: t("assets.assetEntfernenText"),
-                                ja: () => {
-                                  void sofort([{ art: "item-weg", itemId: a }]);
-                                },
-                              });
-                            }}
-                          />
-                        </span>
+                        <Menue
+                          titel={t("assets.assetMenue", { id: a })}
+                          punkte={[
+                            {
+                              text: t("verschieben.nachLinks"),
+                              aus: k === 0 || speichert,
+                              tun: () => {
+                                void sofort([{ art: "item-verschieben", itemId: a, stelle: k - 1 }]);
+                              },
+                            },
+                            {
+                              text: t("verschieben.nachRechts"),
+                              aus: k === spalten.length - 1 || speichert,
+                              tun: () => {
+                                void sofort([{ art: "item-verschieben", itemId: a, stelle: k + 1 }]);
+                              },
+                            },
+                            {
+                              text: t("assets.assetEntfernen"),
+                              gefahr: true,
+                              tun: (el) => {
+                                setFrage({
+                                  anker: ankerVon(el, 340, 220),
+                                  titel: t("assets.assetEntfernenTitel", { id: a }),
+                                  text: t("assets.assetEntfernenText"),
+                                  ja: () => {
+                                    void sofort([{ art: "item-weg", itemId: a }]);
+                                  },
+                                });
+                              },
+                            },
+                          ]}
+                        />
                       </div>
                       {nebeneinander ? (
                         <div style={{ display: "flex", margin: "auto -12px 0", height: 17 }}>
@@ -1207,6 +1286,12 @@ export function AssetsUndWerte() {
                   );
                 })}
 
+                {zugLinie !== null && (
+                  <div
+                    className="einfuegelinie"
+                    style={{ left: zugLinie, top: 0, width: 2, height: zeilen.length * ZEILENHOEHE }}
+                  />
+                )}
                 {hervorgehoben !== null && spalten.includes(hervorgehoben) && (
                   <div
                     aria-hidden

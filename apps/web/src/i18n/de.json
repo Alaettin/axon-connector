@@ -268,7 +268,10 @@
     "wirktSofort": "Werte und Dokumente bleiben erhalten. Entfallende Datenpunkte nehmen ihre Werte mit.",
     "fehlerLesen": "Die Datei ließ sich nicht lesen.",
     "fehlerUebernahme": "Die Übernahme ist gescheitert.",
-    "modellUebernommen": "Das Datenmodell ist übernommen."
+    "modellUebernommen": "Das Datenmodell ist übernommen.",
+    "zeileMenue": "Aktionen für „{{id}}\"",
+    "zeileZiehen": "Ziehen, um die Zeile zu verschieben",
+    "ziehenGesperrt": "Erst die neuen Zeilen speichern, dann verschieben"
   },
   "einstellungen": {
     "titel": "Einstellungen",
@@ -386,6 +389,15 @@
     "plusEbeneHinweis": "Neue Hierarchieebene: Bezeichnung eingeben, Enter legt sie an",
     "typWechseln": "Typ wechseln: Property oder Document",
     "ebeneKurz": "Ebene {{n}}",
-    "propertyIdBelegt": "Diesen Datenpunkt gibt es schon."
+    "propertyIdBelegt": "Diesen Datenpunkt gibt es schon.",
+    "assetMenue": "Aktionen für „{{id}}\"",
+    "assetEntfernen": "Asset entfernen",
+    "spalteZiehen": "Ziehen, um die Spalte zu verschieben"
+  },
+  "verschieben": {
+    "nachLinks": "Nach links",
+    "nachRechts": "Nach rechts",
+    "nachOben": "Nach oben",
+    "nachUnten": "Nach unten"
   }
 }
