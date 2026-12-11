@@ -175,8 +175,9 @@ test("Eine hochgeladene Datei steht sofort da, im Dateiblatt und im Raster", asy
   });
 
   // Das Dateiblatt rechts zeigt die **neue** Datei, nicht die erste der Liste.
-  await expect(page.getByText("Dateiname")).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByText("aaa-danach.txt").nth(1)).toBeVisible();
+  await expect(
+    page.getByRole("complementary", { name: "Dateiblatt" }).getByText("aaa-danach.txt"),
+  ).toBeVisible({ timeout: 15_000 });
 
   /*
    * Und ohne den Bereich zu verlassen ist sie im Raster zu finden. Der Weg dorthin ist eine

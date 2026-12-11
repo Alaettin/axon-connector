@@ -702,3 +702,308 @@
   font-size: var(--t-ui);
   color: var(--c-schrift-still);
 }
+
+/* Dokumente: Kacheln, Dateiblatt, Ablage per Ziehen (11.12.2026). */
+.dokumente {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+.dokumente-werkzeuge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dokumente-inhalt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  flex: 1;
+  min-height: 0;
+}
+.dokumente-inhalt[data-mit-blatt] {
+  grid-template-columns: minmax(0, 1fr) 360px;
+}
+.kacheln-rahmen {
+  min-height: 0;
+  overflow: auto;
+  padding: 2px;
+}
+.kacheln {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+.dokumente-keintreffer {
+  font-size: var(--t-ui);
+  color: var(--c-schrift-still);
+}
+.kachel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--glas);
+  border: 1px solid var(--glas-rand);
+  box-shadow: var(--schatten-karte);
+  cursor: pointer;
+  outline: none;
+  transition: border-color var(--dauer) var(--kurve), box-shadow var(--dauer) var(--kurve);
+}
+.kachel:hover {
+  border-color: var(--c-rand-feld);
+  box-shadow: 0 6px 18px rgb(27 29 38 / 0.1);
+}
+.kachel:focus-visible {
+  box-shadow: var(--fokus-ring);
+}
+/* Als eigene Schicht über den Kindern: ein innerer Schatten läge unter dem Vorschaubild. */
+.kachel[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--c-akzent);
+  pointer-events: none;
+}
+.kachel[data-stand] {
+  cursor: default;
+}
+.kachel[data-stand="laeuft"] .kachel-bild {
+  animation: kachel-puls 1.2s ease-in-out infinite;
+}
+.kachel[data-stand="fehler"] {
+  border-color: var(--c-fehler);
+}
+.kachel[data-stand="fehler"] .kachel-angabe {
+  color: var(--c-fehler-text);
+}
+@keyframes kachel-puls {
+  50% {
+    opacity: 0.45;
+  }
+}
+.kachel-bild {
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--c-mulde);
+  border-bottom: 1px solid var(--glas-rand);
+}
+.kachel-bild img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.kachel-fuss {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px 10px;
+  min-width: 0;
+}
+.kachel-name {
+  font-size: var(--t-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kachel-angabe {
+  font-size: 11.5px;
+  color: var(--c-schrift-stiller);
+  overflow-wrap: anywhere;
+}
+.kachel-offen {
+  color: var(--c-warn-text);
+}
+.kachel-offen::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--c-warn);
+  vertical-align: 1px;
+}
+.kachel-menue {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  background: rgb(255 255 255 / 0.9);
+  border-radius: 999px;
+}
+.dateisymbol {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+}
+.dateisymbol-marke {
+  position: absolute;
+  left: -6%;
+  bottom: 22%;
+  padding: 2px 5px;
+  color: #fff;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+.dateiblatt {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 18px 20px;
+}
+.dateiblatt-kopf {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.dateiblatt-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  padding-top: 3px;
+}
+.dateiblatt-bild {
+  aspect-ratio: 4 / 3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--c-mulde);
+  border: 1px solid var(--glas-rand);
+}
+.dateiblatt-angaben {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 14px;
+}
+.dateiblatt-satz {
+  font-size: var(--t-ui);
+  line-height: 1.5;
+  color: var(--c-schrift-still);
+  text-wrap: pretty;
+}
+.knopf-gefahr {
+  padding: 8px 14px;
+  border: 1px solid rgb(194 78 30 / 0.5);
+  background: transparent;
+  color: var(--c-fehler-text);
+  font-size: var(--t-ui);
+  cursor: pointer;
+}
+.knopf-gefahr:hover {
+  background: var(--c-fehler-flaeche);
+}
+.zuordnungen {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--glas-rand);
+}
+.zuordnungen li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 11px;
+}
+.zuordnungen li + li {
+  border-top: 1px solid var(--glas-rand);
+}
+.zuordnung-asset {
+  font-size: var(--t-mono);
+  overflow-wrap: anywhere;
+}
+.zuordnung-zeile {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.zuordnung-punkt {
+  font-size: 11.5px;
+  color: var(--c-schrift-still);
+  overflow-wrap: anywhere;
+}
+.zuordnung-sprache {
+  flex: none;
+  font-size: 10.5px;
+  color: var(--c-schrift-stiller);
+}
+.ablage-flaeche {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--c-rand-feld);
+  background: var(--glas);
+}
+.ablage-schicht {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  pointer-events: none;
+  border: 2px dashed var(--c-akzent);
+  background: var(--c-akzent-flaeche);
+}
+.ablage-schicht-titel {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--c-akzent-hell);
+}
+.ablage-schicht-satz {
+  font-size: var(--t-ui);
+  color: var(--c-schrift-still);
+}
+.grossansicht {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  display: grid;
+  place-items: center;
+  padding: 48px;
+  background: rgb(4 14 32 / 0.86);
+}
+.grossansicht img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.grossansicht-name {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 40px;
+  text-align: center;
+  font-size: var(--t-mono);
+  color: #d5d7de;
+}
+.grossansicht-zu {
+  position: fixed;
+  top: 22px;
+  right: 26px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  background: transparent;
+  color: #fff;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+.grossansicht-zu:hover {
+  background: rgb(255 255 255 / 0.12);
+}

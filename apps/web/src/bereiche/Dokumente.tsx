@@ -14,22 +14,20 @@ import {
   Suchfeld,
   ankerVon,
 } from "@/bausteine/Bausteine";
+import { Menue } from "@/bausteine/Ziehen";
 import { groesseLesbar } from "@/lib/utils";
 import type { BereichKontext } from "@/daten/kontext";
 import type { DateiEintrag } from "@/daten/typen";
 
 /**
- * Der Bereich Dokumente: Liste links, Dateiblatt rechts.
+ * Der Bereich Dokumente: Kacheln mit Vorschau, rechts das Dateiblatt der gewählten Datei.
  *
- * Rechts stehen genau die vier Dinge, die der Entwurf zeigt: Vorschau, Dateiname, MIME-Typ
- * und Größe (`Dokumente.dc.html:131-152`).
+ * Seit dem 11.12.2026 Kacheln statt einer Namensliste: Bilder erkennt man am Bild, alles andere
+ * am Dateityp. Dateien lassen sich auf die ganze Seite ziehen; jede bekommt beim Hochladen eine
+ * eigene Kachel mit ihrem Stand, ein Fehler steht an der Datei, die ihn hat.
  *
- * **Der Abholweg stand hier bis zum 12.08.2026 und ist bewusst weg.** Er war eine reine
- * Beschreibung: drei Karten, keine davon anklickbar, die erklärten, welcher Weg für diese
- * Datei zulässig wäre. Verbindlich ist die Regel ohnehin an einer anderen Stelle, nämlich in
- * `services/pruefungen.ts` (`pruefeWeg`), und gesetzt wird der Weg je Zuordnung im Raster.
- * Eine zweite, unverbindliche Fassung derselben Regel ist keine Hilfe, sondern eine, die
- * irgendwann von der ersten abweicht.
+ * **Kein Abholweg hier** (seit dem 12.08.2026): verbindlich ist die Regel in
+ * `services/pruefungen.ts` (`pruefeWeg`), gesetzt wird der Weg je Zuordnung im Raster.
  */
 
 type Zuordnung = { itemId: string; propertyId: string; sprache: string };
@@ -37,12 +35,11 @@ type Zuordnung = { itemId: string; propertyId: string; sprache: string };
 /**
  * Wo eine Datei zugeordnet ist, eigens gefragt.
  *
- * Bis zum 11.12.2026 stand die Liste aus `bestand.werte`, und dafür lud der Rahmen jeden Wert
- * jedes Assets. Jetzt ein schmaler Aufruf je gewählter Datei. Er läuft neu, wenn die Dateiliste
- * nachgeladen wurde, denn dann kann sich auch eine Zuordnung geändert haben.
+ * Ein schmaler Aufruf je gewählter Datei statt aller Werte aller Assets. Er läuft neu, wenn die
+ * Dateiliste nachgeladen wurde, denn dann kann sich auch eine Zuordnung geändert haben.
  *
- * Eine ältere Antwort darf eine neuere nicht überschreiben: wer schnell durch die Liste klickt,
- * sähe sonst die Zuordnungen der vorletzten Datei unter dem Namen der letzten.
+ * Eine ältere Antwort darf eine neuere nicht überschreiben: wer schnell durch die Kacheln
+ * klickt, sähe sonst die Zuordnungen der vorletzten Datei unter dem Namen der letzten.
  */
 function useZuordnungen(
   konnektorId: string,
@@ -61,7 +58,7 @@ function useZuordnungen(
       })
       .catch(() => {
         // Die Liste ist eine Auskunft neben der Datei. Fehlt sie, bleibt der Leerzustand,
-        // und die Kennzahl der Zuordnungen in der Dateiliste stimmt trotzdem.
+        // und die Zahl der Zuordnungen an der Kachel stimmt trotzdem.
         if (gueltig) setStand({ dateiId, liste: [] });
       });
     return () => {
@@ -69,12 +66,66 @@ function useZuordnungen(
     };
   }, [konnektorId, dateiId, dateiliste]);
   /*
-   * Nur die Antwort zur gewählten Datei zählt, nie die einer vorher gewählten. `null` heißt
-   * „noch nicht da" und ist etwas anderes als eine leere Liste: sonst behauptete der
-   * Leerzustand „nirgends zugeordnet", bis die Antwort kommt.
+   * Nur die Antwort zur gewählten Datei zählt. `null` heißt „noch nicht da" und ist etwas
+   * anderes als eine leere Liste: sonst behauptete der Leerzustand „nirgends zugeordnet", bis
+   * die Antwort kommt.
    */
   if (dateiId === undefined) return [];
   return stand !== null && stand.dateiId === dateiId ? stand.liste : null;
+}
+
+/** Eine Datei auf dem Weg nach oben. Sie verschwindet, sobald die Dateiliste sie kennt. */
+interface Hochladung {
+  schluessel: string;
+  name: string;
+  stand: "laeuft" | "fertig" | "fehler";
+  fehler?: string;
+}
+
+/**
+ * Was der Browser selbst als Bild zeigen kann. `image/tiff` oder `image/vnd.dwg` gelten als
+ * Bild, ein `<img>` zeigt davon aber nichts; dort steht das Dateisymbol.
+ */
+const ZEIGBAR = /^image\/(png|jpeg|gif|webp|svg\+xml|avif|bmp)$/;
+
+/** Die Gruppe einer Datei nach ihrer Endung, für Farbe und Beschriftung des Symbols. */
+function dateiart(name: string): { kuerzel: string; farbe: string } {
+  const endung = name.includes(".") ? (name.split(".").pop() ?? "").toLowerCase() : "";
+  const kuerzel = endung === "" ? "?" : endung.slice(0, 4).toUpperCase();
+  if (endung === "pdf") return { kuerzel, farbe: "#c24e1e" };
+  if (["dwg", "dxf", "step", "stp", "igs", "iges", "stl", "eplan", "edz"].includes(endung))
+    return { kuerzel, farbe: "var(--c-core)" };
+  if (["zip", "7z", "rar", "gz", "tar", "aasx"].includes(endung))
+    return { kuerzel, farbe: "var(--c-dokument)" };
+  if (["xlsx", "xls", "csv"].includes(endung)) return { kuerzel, farbe: "var(--c-akzent-hell)" };
+  return { kuerzel, farbe: "var(--c-schrift-stiller)" };
+}
+
+function Dateisymbol({ name, gross = false }: { name: string; gross?: boolean }) {
+  const { kuerzel, farbe } = dateiart(name);
+  const b = gross ? 72 : 46;
+  return (
+    <span aria-hidden className="dateisymbol" style={{ width: b, height: b * 1.25 }}>
+      <svg viewBox="0 0 40 50" width={b} height={b * 1.25} fill="none">
+        <path d="M5 1.5h21l9 9v38H5z" fill="#fff" stroke="var(--c-rand-feld)" strokeWidth="1.5" />
+        <path d="M26 1.5v9h9" stroke="var(--c-rand-feld)" strokeWidth="1.5" />
+      </svg>
+      <span className="dateisymbol-marke" style={{ background: farbe, fontSize: gross ? 12 : 9.5 }}>
+        {kuerzel}
+      </span>
+    </span>
+  );
+}
+
+function herunterladen(quelle: string, name: string) {
+  // Ein Verweis mit `download`: der Browser kennt seinen Downloadordner, und der Dateiname
+  // kommt aus dem Bestand statt aus der Kennung in der Adresse.
+  const a = document.createElement("a");
+  a.href = quelle;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 export function Dokumente() {
@@ -85,50 +136,66 @@ export function Dokumente() {
   const [suche, setSuche] = useState("");
   const [nurOhne, setNurOhne] = useState(false);
   const [frage, setFrage] = useState<{ anker: { x: number; y: number }; datei: DateiEintrag } | null>(null);
-  const [fehler, setFehler] = useState<string | null>(null);
+  const [hochladungen, setHochladungen] = useState<Hochladung[]>([]);
+  const [ziehtDateien, setZiehtDateien] = useState(false);
+  /*
+   * `dragenter` und `dragleave` feuern an jedem Kindelement. Gezählt wird die Tiefe, sonst
+   * flackert die Ablageschicht bei jeder Kachel, über die die Maus fährt.
+   */
+  const tiefe = useRef(0);
   /*
    * `null` heißt „noch nicht gefragt". Ohne diesen dritten Zustand ist eine leere Liste vor
-   * der ersten Antwort von einem wirklich leeren Bestand nicht zu unterscheiden, und der
-   * Leerzustand behauptet dann etwas Falsches über etwas, das gleich dasteht.
+   * der ersten Antwort von einem wirklich leeren Bestand nicht zu unterscheiden.
    */
   const geladen = geladen0 !== null;
   const [gross, setGross] = useState<DateiEintrag | null>(null);
   const feld = useRef<HTMLInputElement>(null);
+  const quelle = (d: DateiEintrag) => `/api/konnektoren/${konnektor.id}/dateien/${d.id}`;
+
+  /*
+   * Eine Datei, die neben der Seite losgelassen wird (Kopfzeile, Reiter), öffnet der Browser
+   * sonst an Stelle der Anwendung, und ungespeicherte Arbeit ist weg.
+   */
+  useEffect(() => {
+    const abfangen = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes("Files") === true) e.preventDefault();
+    };
+    window.addEventListener("dragover", abfangen);
+    window.addEventListener("drop", abfangen);
+    return () => {
+      window.removeEventListener("dragover", abfangen);
+      window.removeEventListener("drop", abfangen);
+    };
+  }, []);
 
   /**
-   * Dateien hochladen und die letzte davon anzeigen.
+   * Dateien hochladen, eine nach der anderen, und die letzte gelungene anzeigen.
    *
-   * **Die neue Datei wird ausgewählt.** Ohne das blieb `gewaehlt` auf der vorher angeklickten
-   * stehen, das Dateiblatt rechts zeigte weiter die alte, und weil die Liste nach Namen
-   * sortiert ist, rutschte die neue Zeile irgendwo in eine gescrollte Liste. Für den Nutzer
-   * sah das aus, als sei nichts passiert; erst ein zweiter Klick zeigte die Datei.
-   *
-   * Die Filter werden dabei zurückgesetzt, wenn sie die neue Datei ausblenden würden. Eine
-   * Datei hochzuladen und sie danach wegen einer Sucheingabe von vorhin nicht zu sehen, ist
-   * derselbe Fehler noch einmal.
+   * **Die neue Datei wird ausgewählt**, und Filter, die sie ausblenden würden, werden
+   * zurückgesetzt: eine Datei hochzuladen und sie danach nicht zu sehen, sieht aus, als sei
+   * nichts passiert.
    */
   async function hochladen(liste: File[]) {
-    setFehler(null);
-    const gescheitert: string[] = [];
+    const neu = liste.map((datei, i) => ({
+      datei,
+      schluessel: `${String(Date.now())}-${String(i)}-${datei.name}`,
+    }));
+    setHochladungen((h) => [
+      ...h.filter((x) => x.stand !== "fertig"),
+      ...neu.map(({ datei, schluessel }) => ({ schluessel, name: datei.name, stand: "laeuft" as const })),
+    ]);
     let zuletzt: string | null = null;
-    for (const datei of liste) {
+    for (const { datei, schluessel } of neu) {
       const form = new FormData();
       form.append("datei", datei);
       try {
-        const angelegt = await apiUpload<{ id: string }>(
-          `/api/konnektoren/${konnektor.id}/dateien`,
-          form,
-        );
+        const angelegt = await apiUpload<{ id: string }>(`/api/konnektoren/${konnektor.id}/dateien`, form);
         zuletzt = angelegt.id;
+        setHochladungen((h) => h.map((x) => (x.schluessel === schluessel ? { ...x, stand: "fertig" } : x)));
       } catch (ursache) {
-        // Gesammelt, nicht überschrieben: bei fünf Dateien gewann sonst der letzte Fehler.
-        gescheitert.push(
-          `${datei.name} (${ursache instanceof ApiError ? ursache.text : t("dokumente.fehlerHochladen")})`,
-        );
+        const fehler = ursache instanceof ApiError ? ursache.text : t("dokumente.fehlerHochladen");
+        setHochladungen((h) => h.map((x) => (x.schluessel === schluessel ? { ...x, stand: "fehler", fehler } : x)));
       }
-    }
-    if (gescheitert.length > 0) {
-      setFehler(t("dokumente.fehlerHochladenListe", { dateien: gescheitert.join(", ") }));
     }
     if (zuletzt !== null) {
       setGewaehlt(zuletzt);
@@ -136,61 +203,101 @@ export function Dokumente() {
       setNurOhne(false);
     }
     await neuLaden(true);
+    // Erst jetzt kennt die Dateiliste die neuen Dateien; vorher verschwände die Kachel kurz.
+    setHochladungen((h) => h.filter((x) => x.stand !== "fertig"));
   }
+
+  const hatDateien = (e: React.DragEvent) => e.dataTransfer.types.includes("Files");
 
   const gefiltert = dateien.filter(
     (d) =>
       (suche.trim() === "" || d.name.toLowerCase().includes(suche.trim().toLowerCase())) &&
       (!nurOhne || d.zuordnungen === 0),
   );
-  const aktiv = dateien.find((d) => d.id === gewaehlt) ?? gefiltert[0];
+  const aktiv = dateien.find((d) => d.id === gewaehlt);
   /*
-   * **Gezählt wird, was fehlt, nicht was da ist.** Eine hochgeladene Datei ohne Zuordnung
-   * liefert die DTI nirgends aus: sie liegt auf dem Volume und tut nichts. Die Zahl der
-   * zugeordneten Dateien beantwortet die Frage nicht, ob noch etwas offen ist, die Gegenzahl
-   * schon. Solange nichts offen ist, steht die beruhigende Zahl da.
+   * **Gezählt wird, was fehlt, nicht was da ist.** Eine Datei ohne Zuordnung liefert die DTI
+   * nirgends aus. Solange nichts offen ist, steht die beruhigende Zahl da.
    */
   const ohneZuordnung = dateien.filter((d) => d.zuordnungen === 0).length;
-
-  /*
-   * Die Endung schlägt den Header. Beim Hochladen meldet der Browser für CAD-Dateien nichts,
-   * und ein Speicher liefert dann `application/octet-stream`; eine Endungstabelle dahinter
-   * liefe ins Leere. Der Server leitet bereits so ab, hier wird es nur gezeigt.
-   */
-  const endung = aktiv === undefined ? "" : `.${aktiv.name.split(".").pop() ?? ""}`;
   const zuordnungen = useZuordnungen(konnektor.id, aktiv?.id, geladen0);
-  const istBild = aktiv !== undefined && aktiv.mimeType.startsWith("image/") && !aktiv.mimeType.startsWith("image/vnd.");
+
+  const waehler = (
+    <input
+      ref={feld}
+      type="file"
+      multiple
+      hidden
+      onChange={(e) => {
+        /*
+         * Erst die Dateien herausnehmen, dann zurücksetzen. `value = ""` leert die `FileList`
+         * an Ort und Stelle. Das Zurücksetzen muss sein, sonst feuert dieselbe Datei beim
+         * zweiten Mal kein Ereignis.
+         */
+        const gewaehlte = Array.from(e.target.files ?? []);
+        e.target.value = "";
+        if (gewaehlte.length > 0) void hochladen(gewaehlte);
+      }}
+    />
+  );
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14, minHeight: 0, flex: 1 }}>
+    <div
+      className="dokumente"
+      onDragEnter={(e) => {
+        if (!hatDateien(e)) return;
+        e.preventDefault();
+        tiefe.current += 1;
+        setZiehtDateien(true);
+      }}
+      onDragOver={(e) => {
+        if (!hatDateien(e)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "copy";
+      }}
+      onDragLeave={(e) => {
+        if (!hatDateien(e)) return;
+        tiefe.current = Math.max(0, tiefe.current - 1);
+        if (tiefe.current === 0) setZiehtDateien(false);
+      }}
+      onDrop={(e) => {
+        if (!hatDateien(e)) return;
+        e.preventDefault();
+        tiefe.current = 0;
+        setZiehtDateien(false);
+        const abgelegt = Array.from(e.dataTransfer.files);
+        if (abgelegt.length > 0) void hochladen(abgelegt);
+      }}
+    >
       <Bereichskopf
         titel={t("dokumente.titel")}
-        kennzahlen={[
-          { wert: String(dateien.length), label: t("dokumente.dateien") },
-          ohneZuordnung > 0
-            ? {
-                wert: String(ohneZuordnung),
-                label: t("dokumente.ohneZuordnung"),
-                farbe: "var(--c-warn)",
-              }
-            : {
-                wert: String(dateien.length - ohneZuordnung),
-                label: t("dokumente.zugeordnet"),
-                farbe: "var(--c-akzent)",
-              },
-        ]}
+        kennzahlen={
+          dateien.length === 0
+            ? []
+            : [
+                { wert: String(dateien.length), label: t("dokumente.dateien") },
+                ohneZuordnung > 0
+                  ? { wert: String(ohneZuordnung), label: t("dokumente.ohneZuordnung"), farbe: "var(--c-warn)" }
+                  : { wert: String(dateien.length), label: t("dokumente.zugeordnet"), farbe: "var(--c-akzent)" },
+              ]
+        }
+        rechts={
+          dateien.length === 0 ? undefined : (
+            <Knopf art="haupt" onClick={() => feld.current?.click()}>
+              {t("dokumente.hochladen")}
+            </Knopf>
+          )
+        }
       />
-
-      {fehler !== null && (
-        <span role="alert" style={{ color: "var(--c-fehler-text)", fontSize: "var(--t-ui)" }}>{fehler}</span>
-      )}
+      {waehler}
 
       {!geladen ? (
         <Glaskarte style={{ flex: 1 }}>
           <Ladeanzeige text={t("dokumente.laedt")} />
         </Glaskarte>
-      ) : dateien.length === 0 ? (
-        <Glaskarte style={{ flex: 1 }}>
+      ) : dateien.length === 0 && hochladungen.length === 0 ? (
+        // Der Leerzustand ist selbst die Ablagefläche.
+        <div className="ablage-flaeche">
           <Leerzustand
             titel={t("dokumente.leerTitel")}
             text={t("dokumente.leerText")}
@@ -200,304 +307,154 @@ export function Dokumente() {
               </Knopf>
             }
           />
-          <input
-            ref={feld}
-            type="file"
-            multiple
-            hidden
-            onChange={(e) => {
-              /*
-               * Erst die Dateien herausnehmen, dann zurücksetzen. `value = ""` leert die
-               * `FileList` **an Ort und Stelle**; eine Referenz darauf, die vorher genommen
-               * wurde, ist danach leer, und der Upload geht nicht einmal hinaus. Das
-               * Zuruecksetzen selbst muss sein, sonst feuert dieselbe Datei beim zweiten Mal
-               * kein Ereignis.
-               */
-              const gewaehlte = Array.from(e.target.files ?? []);
-              e.target.value = "";
-              if (gewaehlte.length > 0) void hochladen(gewaehlte);
-            }}
-          />
-        </Glaskarte>
+        </div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "320px minmax(560px,1fr)", gap: 14, flex: 1, minHeight: 0 }}>
-          <Glaskarte style={{ display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0 }}>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "11px 12px", borderBottom: "1px solid var(--glas-rand)" }}>
-              <Suchfeld wert={suche} setzen={setSuche} platzhalter={t("dokumente.suchen")} breite={{ flex: 1, minWidth: 120 }} />
-              <label
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  padding: "6px 10px",
-                  borderRadius: "var(--radius-knopf)",
-                  border: "1px solid var(--glas-rand)",
-                  color: "var(--c-schrift-still)",
-                  cursor: "pointer",
-                  fontSize: "var(--t-ui)",
-                }}
-              >
-                <span style={{ fontSize: 13, fontWeight: 600 }}>+</span> {t("dokumente.datei")}
-                <input
-                  type="file"
-                  multiple
-                  hidden
-                  onChange={(e) => {
-                    // Siehe den Kommentar am Wähler des Leerzustands.
-                    const gewaehlte = Array.from(e.target.files ?? []);
-                    e.target.value = "";
-                    if (gewaehlte.length > 0) void hochladen(gewaehlte);
-                  }}
-                />
-              </label>
-              {/*
-                Bei zweihundert Dateien ist eine Markierung an der Zeile nicht auffindbar: man
-                müsste die ganze Liste durchsehen, um zu wissen, ob noch etwas offen ist.
-              */}
-              <Kippschalter an={nurOhne} setzen={setNurOhne} text={t("dokumente.nurOhneZuordnung")} />
-            </div>
+        <>
+          <div className="dokumente-werkzeuge">
+            <Suchfeld wert={suche} setzen={setSuche} platzhalter={t("dokumente.suchen")} breite={{ width: 260 }} />
+            <Kippschalter an={nurOhne} setzen={setNurOhne} text={t("dokumente.nurOhneZuordnung")} />
+          </div>
 
-            <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
-              {gefiltert.map((d) => (
-                <div
-                  key={d.id}
-                  onClick={() => {
-                    setGewaehlt(d.id);
-                  }}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 11,
-                    padding: "10px 12px",
-                    borderBottom: "1px solid rgb(27 29 38 / 0.045)",
-                    cursor: "pointer",
-                    background: d.id === aktiv?.id ? "var(--c-akzent-flaeche)" : "transparent",
-                    boxShadow: d.id === aktiv?.id ? "inset 2px 0 0 0 var(--c-akzent)" : "none",
-                  }}
-                >
-                  {/*
-                    Der Punkt steht **vor** dem Namen und nicht als Zusatz dahinter: er trägt
-                    die Aussage der Zeile, nicht eine Verzierung.
-                  */}
-                  {d.zuordnungen === 0 && (
-                    <span
-                      aria-hidden
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: "50%",
-                        flex: "none",
-                        marginLeft: -4,
-                        background: "var(--c-warn)",
-                      }}
-                    />
-                  )}
-                  <span style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1, minWidth: 0 }}>
-                    <span className="font-mono" style={{ fontSize: "var(--t-mono)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {d.name}
-                    </span>
-                    <span className="mikro" style={d.zuordnungen === 0 ? { color: "var(--c-warn-text)" } : undefined}>
-                      {d.zuordnungen === 0 ? t("dokumente.ohneZuordnung") : d.mimeType}
-                    </span>
-                  </span>
-                  <span className="font-mono" style={{ fontSize: 10, opacity: 0.64 }}>
-                    {groesseLesbar(d.groesse)}
-                  </span>
-                  <Kreuz
-                    titel={t("dokumente.entfernenTitel")}
-                    onClick={(el) => {
-                      setFrage({ anker: ankerVon(el, 320, 190), datei: d });
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
-          </Glaskarte>
-
-          <Glaskarte style={{ minHeight: 0, overflow: "auto" }}>
-            {aktiv === undefined ? (
-              <Leerzustand
-                titel={t("dokumente.keineGewaehlt")}
-                text={t("dokumente.keineGewaehltText")}
-              />
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 20, padding: "20px 22px 24px" }}>
-                <div style={{ display: "flex", alignItems: "flex-start", flexWrap: "wrap", gap: 20 }}>
-                  <div
-                    style={{
-                      width: 300,
-                      height: 220,
-                      borderRadius: "var(--radius-feld)",
-                      border: "1px solid rgb(27 29 38 / 0.132)",
-                      overflow: "hidden",
-                      display: "grid",
-                      placeItems: "center",
-                      background: istBild
-                        ? "rgb(0 0 0 / 0.2)"
-                        : "repeating-linear-gradient(135deg, rgb(27 29 38 / 0.088) 0 3px, transparent 3px 6px)",
-                    }}
-                  >
-                    {istBild && (
-                      /*
-                       * Der Entwurf zeigt hier immer nur die Schraffur, auch bei Bildern.
-                       * Eine Vorschau, die nie etwas vorzeigt, ist keine.
-                       *
-                       * 300 x 220 reichen, um eine Datei wiederzuerkennen, nicht um zu
-                       * prüfen, ob das richtige Bild zugeordnet ist. Deshalb der Klick auf
-                       * die große Ansicht; die Lupe erscheint beim Überfahren, damit die
-                       * Vorschau selbst ruhig bleibt.
-                       */
-                      <Vorschau
-                        quelle={`/api/konnektoren/${konnektor.id}/dateien/${aktiv.id}`}
-                        name={aktiv.name}
-                        titel={t("dokumente.gross")}
-                        oeffnen={() => {
-                          setGross(aktiv);
-                        }}
-                      />
-                    )}
-                  </div>
-
-                  <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1, minWidth: 240 }}>
-                    <Angabe label={t("dokumente.dateiname")} wert={aktiv.name} mono />
-                    <Angabe label={t("dokumente.mimeTyp", { endung })} wert={aktiv.mimeType} mono />
-                    <Angabe label={t("dokumente.groesse")} wert={groesseLesbar(aktiv.groesse)} mono />
-
-                    {/*
-                      Herunterladen als Verweis und nicht als Knopf mit `fetch`: der Browser
-                      kennt seinen Downloadordner, und `download` nimmt den Dateinamen aus
-                      dem Bestand statt der Kennung aus der Adresse.
-                    */}
-                    <a
-                      href={`/api/konnektoren/${konnektor.id}/dateien/${aktiv.id}`}
-                      download={aktiv.name}
-                      style={{
-                        alignSelf: "flex-start",
-                        marginTop: 4,
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 8,
-                        padding: "8px 13px",
-                        borderRadius: "var(--radius-knopf)",
-                        border: "1px solid var(--glas-rand)",
-                        background: "rgb(27 29 38 / 0.036)",
-                        color: "var(--c-schrift-still)",
-                        fontSize: "var(--t-ui)",
-                        textDecoration: "none",
-                      }}
-                    >
-                      <svg
-                        aria-hidden
-                        viewBox="0 0 14 14"
-                        width="13"
-                        height="13"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.4"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      >
-                        <path d="M7 1.6v7.2M4.2 6l2.8 2.8L9.8 6M1.8 11.2h10.4" />
-                      </svg>
-                      {t("dokumente.herunterladen")}
-                    </a>
-                  </div>
-                </div>
-
-                {/*
-                  Wohin diese Datei zugeordnet ist.
-                  Die Kennzahl oben sagt nur **wie viele**; wer eine Datei ersetzen oder
-                  entfernen will, muss wissen **wo**. Die Zeilen kommen aus einem eigenen,
-                  schmalen Aufruf, siehe `useZuordnungen`.
-                */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                  <span className="mikro">{t("dokumente.zuordnungen")}</span>
-                  {zuordnungen === null ? (
-                    <span
-                      style={{ fontSize: "var(--t-ui)", lineHeight: 1.5, color: "var(--c-schrift-still)" }}
-                    >
-                      {t("dokumente.zuordnungenLaedt")}
-                    </span>
-                  ) : zuordnungen.length === 0 ? (
-                    <span
-                      style={{
-                        fontSize: "var(--t-ui)",
-                        lineHeight: 1.5,
-                        color: "var(--c-schrift-still)",
-                        maxWidth: "70ch",
-                        textWrap: "pretty",
-                      }}
-                    >
-                      {t("dokumente.zuordnungenLeer")}
-                    </span>
-                  ) : (
-                    <div
-                      style={{
-                        borderRadius: "var(--radius-feld)",
-                        border: "1px solid var(--glas-rand)",
-                        overflow: "hidden",
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "minmax(180px,1fr) minmax(180px,1fr) 88px",
-                          background: "rgb(27 29 38 / 0.036)",
-                          borderBottom: "1px solid var(--glas-rand)",
-                        }}
-                      >
-                        <span className="mikro" style={{ padding: "9px 12px" }}>
-                          {t("dokumente.spalteAsset")}
-                        </span>
-                        <span className="mikro" style={{ padding: "9px 12px" }}>
-                          {t("dokumente.spalteDatenpunkt")}
-                        </span>
-                        <span className="mikro" style={{ padding: "9px 12px" }}>
-                          {t("dokumente.spalteSprache")}
+          <div className="dokumente-inhalt" data-mit-blatt={aktiv === undefined ? undefined : ""}>
+            <div className="kacheln-rahmen">
+              {gefiltert.length === 0 && hochladungen.length === 0 ? (
+                <span className="dokumente-keintreffer">{t("dokumente.keinTreffer")}</span>
+              ) : (
+                <div className="kacheln">
+                  {hochladungen.map((h) => (
+                    <div key={h.schluessel} className="kachel" data-stand={h.stand}>
+                      <div className="kachel-bild">
+                        <Dateisymbol name={h.name} />
+                      </div>
+                      <div className="kachel-fuss">
+                        <span className="kachel-name font-mono" title={h.name}>{h.name}</span>
+                        <span className="kachel-angabe" role={h.stand === "fehler" ? "alert" : undefined}>
+                          {h.stand === "laeuft"
+                            ? t("dokumente.laedtHoch")
+                            : h.stand === "fertig"
+                              ? t("dokumente.hochgeladen")
+                              : h.fehler}
                         </span>
                       </div>
-                      {zuordnungen.map((z) => (
-                        <div
-                          key={`${z.itemId}|${z.propertyId}|${z.sprache}`}
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: "minmax(180px,1fr) minmax(180px,1fr) 88px",
-                            borderBottom: "1px solid rgb(27 29 38 / 0.045)",
-                          }}
-                        >
-                          <span
-                            className="font-mono"
-                            style={{ padding: "9px 12px", fontSize: "var(--t-mono)", wordBreak: "break-all" }}
-                          >
-                            {z.itemId}
-                          </span>
-                          <span
-                            className="font-mono"
-                            style={{ padding: "9px 12px", fontSize: "var(--t-mono)", wordBreak: "break-all" }}
-                          >
-                            {z.propertyId}
-                          </span>
-                          <span
-                            className="font-mono"
-                            style={{ padding: "9px 12px", fontSize: "var(--t-mono)", opacity: 0.7 }}
-                          >
-                            {z.sprache === "" ? t("dokumente.ohneSprache") : z.sprache.toUpperCase()}
-                          </span>
-                        </div>
-                      ))}
+                      {h.stand === "fehler" && (
+                        <span className="kachel-menue">
+                          <Kreuz
+                            gross={false}
+                            titel={t("dokumente.meldungSchliessen")}
+                            onClick={() => {
+                              setHochladungen((alle) => alle.filter((x) => x.schluessel !== h.schluessel));
+                            }}
+                          />
+                        </span>
+                      )}
                     </div>
-                  )}
-                </div>
+                  ))}
 
-              </div>
+                  {gefiltert.map((d) => (
+                    <div
+                      key={d.id}
+                      className="kachel"
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={d.id === aktiv?.id}
+                      onClick={() => {
+                        setGewaehlt(d.id === aktiv?.id ? null : d.id);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setGewaehlt(d.id === aktiv?.id ? null : d.id);
+                        }
+                      }}
+                    >
+                      <div className="kachel-bild">
+                        {ZEIGBAR.test(d.mimeType) ? (
+                          <img src={quelle(d)} alt="" loading="lazy" />
+                        ) : (
+                          <Dateisymbol name={d.name} />
+                        )}
+                      </div>
+                      <div className="kachel-fuss">
+                        <span className="kachel-name font-mono" title={d.name}>{d.name}</span>
+                        <span className="kachel-angabe">
+                          {groesseLesbar(d.groesse)}
+                          <span aria-hidden> · </span>
+                          {d.zuordnungen === 0 ? (
+                            <span className="kachel-offen">{t("dokumente.ohneZuordnung")}</span>
+                          ) : (
+                            t("dokumente.zuordnungenAnzahl", { count: d.zuordnungen })
+                          )}
+                        </span>
+                      </div>
+                      {/*
+                        Die Menüpunkte liegen in einem Portal, ihre Ereignisse laufen aber durch
+                        den React-Baum bis zur Kachel. Ohne diese Sperre wählte jeder Menüklick
+                        die Kachel mit.
+                      */}
+                      <span
+                        className="kachel-menue"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                        }}
+                        onKeyDown={(e) => {
+                          e.stopPropagation();
+                        }}
+                      >
+                        <Menue
+                          titel={t("dokumente.aktionen", { name: d.name })}
+                          punkte={[
+                            {
+                              text: t("dokumente.herunterladen"),
+                              tun: () => {
+                                herunterladen(quelle(d), d.name);
+                              },
+                            },
+                            {
+                              text: t("dokumente.entfernen"),
+                              gefahr: true,
+                              tun: (knopf) => {
+                                setFrage({ anker: ankerVon(knopf, 320, 190), datei: d });
+                              },
+                            },
+                          ]}
+                        />
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {aktiv !== undefined && (
+              <Dateiblatt
+                datei={aktiv}
+                quelle={quelle(aktiv)}
+                zuordnungen={zuordnungen}
+                schliessen={() => {
+                  setGewaehlt(null);
+                }}
+                gross={() => {
+                  setGross(aktiv);
+                }}
+                entfernen={(knopf) => {
+                  setFrage({ anker: ankerVon(knopf, 320, 190), datei: aktiv });
+                }}
+              />
             )}
-          </Glaskarte>
+          </div>
+        </>
+      )}
+
+      {ziehtDateien && (
+        <div className="ablage-schicht" aria-hidden>
+          <span className="ablage-schicht-titel">{t("dokumente.ablegen")}</span>
+          <span className="ablage-schicht-satz">{t("dokumente.ablegenSatz")}</span>
         </div>
       )}
 
       {gross !== null && (
         <Grossansicht
-          quelle={`/api/konnektoren/${konnektor.id}/dateien/${gross.id}`}
+          quelle={quelle(gross)}
           name={gross.name}
           schliessenTitel={t("dokumente.schliessen")}
           schliessen={() => {
@@ -517,7 +474,7 @@ export function Dokumente() {
                 method: "DELETE",
               });
               setFrage(null);
-              setGewaehlt(null);
+              if (gewaehlt === frage.datei.id) setGewaehlt(null);
               await neuLaden(true);
             })();
           }}
@@ -530,11 +487,99 @@ export function Dokumente() {
   );
 }
 
-function Angabe({ label, wert, mono = false }: { label: string; wert: string; mono?: boolean }) {
+/**
+ * Das Dateiblatt: Vorschau, Angaben, Herunterladen und Entfernen, und **wo** die Datei
+ * zugeordnet ist. Die Zahl an der Kachel sagt nur wie viele; wer eine Datei ersetzen oder
+ * entfernen will, muss wissen wo.
+ */
+function Dateiblatt({
+  datei,
+  quelle,
+  zuordnungen,
+  schliessen,
+  gross,
+  entfernen,
+}: {
+  datei: DateiEintrag;
+  quelle: string;
+  zuordnungen: Zuordnung[] | null;
+  schliessen: () => void;
+  gross: () => void;
+  entfernen: (knopf: HTMLElement) => void;
+}) {
+  const { t } = useTranslation();
+  const zeigbar = ZEIGBAR.test(datei.mimeType);
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-      <span className="mikro" style={{ overflowWrap: "anywhere" }}>{label}</span>
-      <span className={mono ? "font-mono" : undefined} style={{ fontSize: mono ? 14 : "var(--t-body)" }}>
+    <aside aria-label={t("dokumente.dateiblatt")} className="dateiblatt" data-glas>
+      <div className="dateiblatt-kopf">
+        <span className="font-mono dateiblatt-name">{datei.name}</span>
+        <Kreuz titel={t("dokumente.blattSchliessen")} onClick={schliessen} />
+      </div>
+
+      <div className="dateiblatt-bild">
+        {zeigbar ? (
+          <Vorschau quelle={quelle} name={datei.name} titel={t("dokumente.gross")} oeffnen={gross} />
+        ) : (
+          <Dateisymbol name={datei.name} gross />
+        )}
+      </div>
+
+      <div className="dateiblatt-angaben">
+        <Angabe label={t("dokumente.mimeTyp")} wert={datei.mimeType} />
+        <Angabe label={t("dokumente.groesse")} wert={groesseLesbar(datei.groesse)} />
+      </div>
+
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <Knopf
+          onClick={() => {
+            herunterladen(quelle, datei.name);
+          }}
+        >
+          {t("dokumente.herunterladen")}
+        </Knopf>
+        <button
+          type="button"
+          className="knopf-gefahr"
+          onClick={(e) => {
+            entfernen(e.currentTarget);
+          }}
+        >
+          {t("dokumente.entfernen")}
+        </button>
+      </div>
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <span className="mikro">{t("dokumente.zuordnungen")}</span>
+        {zuordnungen === null ? (
+          <span className="dateiblatt-satz">{t("dokumente.zuordnungenLaedt")}</span>
+        ) : zuordnungen.length === 0 ? (
+          <span className="dateiblatt-satz">{t("dokumente.zuordnungenLeer")}</span>
+        ) : (
+          <ul className="zuordnungen">
+            {zuordnungen.map((z) => (
+              <li key={`${z.itemId}|${z.propertyId}|${z.sprache}`}>
+                <span className="font-mono zuordnung-asset">{z.itemId}</span>
+                <span className="zuordnung-zeile">
+                  <span className="font-mono zuordnung-punkt">{z.propertyId}</span>
+                  <span className="font-mono zuordnung-sprache">
+                    {z.sprache === "" ? t("dokumente.ohneSprache") : z.sprache.toUpperCase()}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function Angabe({ label, wert }: { label: string; wert: string }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
+      <span className="mikro">{label}</span>
+      <span className="font-mono" style={{ fontSize: "var(--t-mono)", overflowWrap: "anywhere" }}>
         {wert}
       </span>
     </div>
@@ -542,10 +587,8 @@ function Angabe({ label, wert, mono = false }: { label: string; wert: string; mo
 }
 
 /**
- * Die Bildvorschau: ruhig, bis die Maus darüber liegt, dann eine Lupe.
- *
- * Die Lupe erscheint erst beim Überfahren, weil sie sonst dauerhaft im Bild läge, und das
- * Bild ist hier die Hauptsache. Ein Klick öffnet die große Ansicht.
+ * Die Bildvorschau: ruhig, bis die Maus darüber liegt, dann eine Lupe. Ein Klick öffnet die
+ * große Ansicht.
  */
 function Vorschau({
   quelle,
@@ -603,18 +646,9 @@ function Vorschau({
             height: 40,
             borderRadius: "50%",
             background: "rgb(7 31 69 / 0.8)",
-            border: "1px solid rgb(27 29 38 / 0.193)",
           }}
         >
-          <svg
-            viewBox="0 0 18 18"
-            width="18"
-            height="18"
-            fill="none"
-            stroke="var(--c-schrift)"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-          >
+          <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="#fff" strokeWidth="1.5" strokeLinecap="round">
             <circle cx="7.6" cy="7.6" r="5.2" />
             <path d="M11.4 11.4 15.6 15.6M5.4 7.6h4.4M7.6 5.4v4.4" />
           </svg>
@@ -625,11 +659,8 @@ function Vorschau({
 }
 
 /**
- * Die große Ansicht eines Bildes.
- *
- * Sie füllt das Fenster, statt in einem Kasten fester Größe zu sitzen: der Zweck ist, ein
- * Detail zu erkennen, und dafür zählt jeder Pixel. Escape und ein Klick daneben schließen;
- * ein Fenster, das nur ein Kreuz wieder loswird, hält die Tastatur auf.
+ * Die große Ansicht eines Bildes. Sie füllt das Fenster, denn der Zweck ist, ein Detail zu
+ * erkennen. Escape und ein Klick daneben schließen.
  */
 function Grossansicht({
   quelle,
@@ -642,8 +673,6 @@ function Grossansicht({
   schliessenTitel: string;
   schliessen: () => void;
 }) {
-  const [ueber, setUeber] = useState(false);
-
   useEffect(() => {
     const beiTaste = (e: KeyboardEvent) => {
       if (e.key === "Escape") schliessen();
@@ -655,74 +684,16 @@ function Grossansicht({
   }, [schliessen]);
 
   return (
-    <div
-      onClick={schliessen}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 11,
-        background: "rgb(4 14 32 / 0.86)",
-        display: "grid",
-        placeItems: "center",
-        padding: 48,
-      }}
-    >
+    <div className="grossansicht" onClick={schliessen}>
       <img
         onClick={(e) => {
           e.stopPropagation();
         }}
         src={quelle}
         alt={name}
-        style={{
-          maxWidth: "100%",
-          maxHeight: "100%",
-          objectFit: "contain",
-          borderRadius: 6,
-          boxShadow: "0 30px 90px rgb(27 29 38 / 0.14)",
-        }}
       />
-      <span
-        className="font-mono"
-        style={{
-          position: "fixed",
-          left: 0,
-          right: 0,
-          bottom: 40,
-          textAlign: "center",
-          fontSize: "var(--t-mono)",
-          color: "var(--c-schrift-still)",
-        }}
-      >
-        {name}
-      </span>
-      <button
-        onClick={schliessen}
-        onMouseEnter={() => {
-          setUeber(true);
-        }}
-        onMouseLeave={() => {
-          setUeber(false);
-        }}
-        title={schliessenTitel}
-        aria-label={schliessenTitel}
-        style={{
-          position: "fixed",
-          top: 22,
-          right: 26,
-          width: 34,
-          height: 34,
-          display: "grid",
-          placeItems: "center",
-          borderRadius: 6,
-          border: `1px solid ${ueber ? "var(--c-schrift-stiller)" : "rgb(27 29 38 / 0.11)"}`,
-          background: ueber ? "rgb(27 29 38 / 0.066)" : "transparent",
-          color: ueber ? "var(--c-schrift)" : "var(--c-schrift-still)",
-          fontSize: 17,
-          lineHeight: 1,
-          cursor: "pointer",
-          transition: "background 130ms, color 130ms, border-color 130ms",
-        }}
-      >
+      <span className="font-mono grossansicht-name">{name}</span>
+      <button type="button" className="grossansicht-zu" onClick={schliessen} title={schliessenTitel} aria-label={schliessenTitel}>
         ×
       </button>
     </div>
