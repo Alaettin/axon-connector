@@ -10,7 +10,13 @@ import {
 } from "../services/dateien.js";
 import { wendeAn, type Aenderung } from "../services/aenderungen.js";
 import { saeAus, type Aussaat } from "../services/aussaat.js";
-import { holeBestand, holeDateien, holeMonitoring, holeZuordnungen } from "../services/bestand.js";
+import {
+  holeBestand,
+  holeDateien,
+  holeMonitoring,
+  holeWerte,
+  holeZuordnungen,
+} from "../services/bestand.js";
 import {
   baueBlatt,
   baueModellblatt,
@@ -297,6 +303,23 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
         roh === undefined || roh.trim() === "" ? undefined : roh.split(",").filter(Boolean);
       // `?werte=keine` laesst die Werte ganz weg. Ohne Angabe bleibt alles wie bisher.
       return holeBestand(ctx, m, id, auswahl, abfrage.werte === "keine" && auswahl === undefined);
+    });
+
+    /*
+     * Nur die Werte, und nur fuer die genannten Assets. Das Raster fragt damit die Spalten
+     * nach, die ins Bild kommen; die Struktur hat es schon aus `/bestand?werte=keine`.
+     * Ohne Asset gibt es nichts: eine leere Liste hiesse sonst "alle", und genau das soll
+     * dieser Weg nie liefern.
+     */
+    scope.get("/api/konnektoren/:id/werte", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      holeKonnektor(ctx, m, id);
+      const roh = (req.query as { assets?: string }).assets ?? "";
+      const assets = [...new Set(roh.split(",").filter(Boolean))];
+      if (assets.length === 0) throw badRequest("assets-fehlen", "Query parameter assets is required.");
+      if (assets.length > 500) throw badRequest("assets-zuviele", "At most 500 assets per request.");
+      return { werte: holeWerte(ctx, m, id, assets), assets };
     });
 
     scope.get("/api/konnektoren/:id/monitoring", (req) => {

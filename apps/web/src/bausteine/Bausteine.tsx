@@ -47,9 +47,12 @@ export function Bereichskopf({
   titel,
   kennzahlen = [],
   nebenTitel,
+  untertitel,
   rechts,
 }: {
   titel: string;
+  /** Ein Satz unter dem Titel, etwa der Überblick über den Bestand. */
+  untertitel?: ReactNode;
   kennzahlen?: { wert: string; label: string; farbe?: string }[];
   /**
    * Was zum Titel gehört und deshalb **neben** ihm steht, nicht am anderen Ende der Zeile:
@@ -61,52 +64,48 @@ export function Bereichskopf({
   rechts?: ReactNode;
 }) {
   return (
-    <Glaskarte
+    <div
       style={{
         display: "flex",
         alignItems: "flex-end",
         justifyContent: "space-between",
+        flexWrap: "wrap",
         gap: 24,
         flex: "none",
-        padding: "13px 18px",
+        padding: "2px 0 0",
       }}
     >
+      <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 16, minWidth: 0 }}>
         <h1
           className="font-mark"
           style={{
             fontSize: "var(--t-page)",
             letterSpacing: "var(--tr-page)",
-            fontWeight: 500,
-            lineHeight: 1.05,
+            fontWeight: 700,
+            lineHeight: 1.15,
             margin: 0,
             flex: "none",
+            color: "var(--c-schrift)",
           }}
         >
           {titel}
         </h1>
         {nebenTitel}
       </div>
-      {rechts}
-      {kennzahlen.length > 0 && (
-        <div style={{ display: "flex", alignItems: "flex-end", gap: 26, paddingBottom: 4 }}>
-          {kennzahlen.map((k) => (
-            <div
-              key={k.label}
-              style={{ display: "flex", flexDirection: "column", gap: 3, textAlign: "right" }}
-            >
-              <span
-                className="font-mono"
-                style={{ fontSize: 18, letterSpacing: "-.01em", color: k.farbe ?? "#fff" }}
-              >
-                {k.wert}
-              </span>
-              <span className="mikro">{k.label}</span>
-            </div>
-          ))}
-        </div>
+      {/*
+        Kennzahlen als Satz unter dem Titel, nicht als große Zahlen am rechten Rand: dort
+        standen sie bis zum 11.12.2026 und lasen sich wie ein Armaturenbrett, auf einem
+        Bildschirm, der zum Arbeiten da ist.
+      */}
+      {(untertitel !== undefined || kennzahlen.length > 0) && (
+        <span style={{ fontSize: "var(--t-body)", color: "var(--c-schrift-still)" }}>
+          {untertitel ?? kennzahlen.map((k) => `${k.wert} ${k.label}`).join(" · ")}
+        </span>
       )}
-    </Glaskarte>
+      </div>
+      {rechts}
+    </div>
   );
 }
 
@@ -141,8 +140,8 @@ export function Beanstandungszeile({ b }: { b: Beanstandung }) {
         gap: 8,
         padding: "8px 10px",
         borderRadius: 4,
-        background: istFehler ? "rgb(226 59 78 / 0.12)" : "rgb(247 112 57 / 0.12)",
-        border: `1px solid ${istFehler ? "rgb(226 59 78 / 0.45)" : "rgb(247 112 57 / 0.45)"}`,
+        background: istFehler ? "rgb(194 78 30 / 0.12)" : "rgb(247 112 57 / 0.12)",
+        border: `1px solid ${istFehler ? "rgb(194 78 30 / 0.45)" : "rgb(247 112 57 / 0.45)"}`,
       }}
     >
       <span
@@ -188,12 +187,14 @@ export function Austauschknopf({
         display: "flex",
         alignItems: "center",
         gap: 7,
-        padding: "8px 12px",
-        borderRadius: 5,
+        padding: "7px 14px",
+        borderRadius: "var(--radius-knopf)",
         cursor: "pointer",
-        border: `1px solid ${ueber ? "rgb(255 255 255 / 0.36)" : "rgb(255 255 255 / 0.18)"}`,
-        background: "rgb(255 255 255 / 0.04)",
-        color: ueber ? "#fff" : "rgb(255 255 255 / 0.8)",
+        fontFamily: "inherit",
+        fontWeight: 500,
+        border: `1px solid ${ueber ? "var(--c-schrift)" : "var(--c-rand-feld)"}`,
+        background: "#fff",
+        color: "var(--c-schrift)",
         fontSize: "var(--t-ui)",
         letterSpacing: "var(--tr-ui)",
         transition: "color 130ms, border-color 130ms",
@@ -277,18 +278,17 @@ export function Tabellenaustausch({
 /** Die Werkzeugleiste über einer Tabelle. */
 export function Werkzeugleiste({ children }: { children: ReactNode }) {
   return (
-    <Glaskarte
+    <div
       style={{
         display: "flex",
         alignItems: "center",
         flexWrap: "wrap",
         gap: 10,
         flex: "none",
-        padding: "11px 14px",
       }}
     >
       {children}
-    </Glaskarte>
+    </div>
   );
 }
 
@@ -312,13 +312,15 @@ export function Segmentgruppe<T extends string>({
   return (
     <div
       style={{
-        display: "flex",
+        // inline-flex: in einer Spalte gestreckt sah sie aus wie ein Eingabefeld.
+        display: "inline-flex",
+        alignSelf: "flex-start",
         alignItems: "center",
-        gap: 2,
-        padding: 3,
+        gap: 0,
+        padding: 2,
         borderRadius: "var(--radius-knopf)",
-        border: "1px solid rgb(255 255 255 / 0.15)",
-        background: "rgb(255 255 255 / 0.04)",
+        border: "1px solid var(--c-rand-feld)",
+        background: "#fff",
       }}
     >
       {label !== undefined && <span className="mikro" style={{ padding: "0 8px 0 6px" }}>{label}</span>}
@@ -329,13 +331,16 @@ export function Segmentgruppe<T extends string>({
             setzen(w.schluessel);
           }}
           style={{
-            padding: klein ? "5px 10px" : "6px 11px",
-            borderRadius: 4,
+            padding: klein ? "4px 11px" : "6px 13px",
+            borderRadius: "var(--radius-knopf)",
             border: 0,
-            fontSize: klein ? "11.5px" : "var(--t-ui)",
-            background: gewaehlt === w.schluessel ? "rgb(255 255 255 / 0.92)" : "transparent",
-            color: gewaehlt === w.schluessel ? "#071F45" : "var(--c-schrift-still)",
-            transition: "color 130ms, background 130ms",
+            fontFamily: "inherit",
+            fontWeight: 600,
+            fontSize: klein ? "12px" : "var(--t-ui)",
+            cursor: "pointer",
+            background: gewaehlt === w.schluessel ? "var(--c-schrift)" : "transparent",
+            color: gewaehlt === w.schluessel ? "#fff" : "var(--c-schrift)",
+            transition: "color var(--dauer) var(--kurve), background var(--dauer) var(--kurve)",
           }}
         >
           {w.text}
@@ -367,11 +372,13 @@ export function Kippschalter({
         display: "flex",
         alignItems: "center",
         gap: 10,
-        padding: "8px 14px 8px 11px",
+        padding: "6px 4px",
         borderRadius: "var(--radius-knopf)",
-        border: `1px solid ${an ? "rgb(0 165 135 / 0.5)" : "var(--glas-rand)"}`,
-        background: "rgb(255 255 255 / 0.04)",
-        color: an ? "#fff" : "var(--c-schrift-still)",
+        border: 0,
+        background: "transparent",
+        fontFamily: "inherit",
+        cursor: "pointer",
+        color: "var(--c-schrift)",
         fontSize: "var(--t-ui)",
         transition: "color 140ms, border-color 140ms",
       }}
@@ -380,10 +387,11 @@ export function Kippschalter({
         aria-hidden
         style={{
           position: "relative",
-          width: 26,
-          height: 15,
-          borderRadius: 8,
-          background: an ? "var(--c-akzent)" : "rgb(255 255 255 / 0.2)",
+          width: 32,
+          height: 18,
+          borderRadius: 9,
+          flex: "none",
+          background: an ? "var(--c-akzent)" : "var(--c-rand-feld)",
           transition: "background 180ms",
         }}
       >
@@ -391,11 +399,12 @@ export function Kippschalter({
           style={{
             position: "absolute",
             top: 2,
-            left: an ? 13 : 2,
-            width: 11,
-            height: 11,
+            left: an ? 16 : 2,
+            width: 14,
+            height: 14,
             borderRadius: "50%",
             background: "#fff",
+            boxShadow: "0 1px 2px rgb(27 29 38 / 0.2)",
             transition: "left 180ms cubic-bezier(.2,.7,.3,1)",
           }}
         />
@@ -423,28 +432,31 @@ export function Suchfeld({
         display: "flex",
         alignItems: "center",
         gap: 8,
-        padding: "7px 11px",
-        borderRadius: "var(--radius-knopf)",
-        border: "1px solid var(--glas-rand)",
-        background: "rgb(255 255 255 / 0.05)",
+        padding: "0 12px",
+        height: 36,
+        borderRadius: 0,
+        border: "1px solid var(--c-rand-feld)",
+        background: "#fff",
         ...breite,
       }}
     >
-      <span className="font-mono" style={{ fontSize: "var(--t-mono)", opacity: 0.5 }}>
-        /
-      </span>
+      <svg aria-hidden viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6" style={{ flex: "none", color: "var(--c-schrift-stiller)" }}>
+        <circle cx="7" cy="7" r="4.5" />
+        <path d="M10.5 10.5L14 14" strokeLinecap="round" />
+      </svg>
       <input
         value={wert}
         onChange={(e) => {
           setzen(e.target.value);
         }}
         placeholder={platzhalter}
-        className="font-mono outline-none"
+        className="outline-none"
         style={{
           border: 0,
           background: "transparent",
           color: "var(--c-schrift)",
-          fontSize: "var(--t-mono)",
+          fontFamily: "inherit",
+          fontSize: "var(--t-ui)",
           width: "100%",
         }}
       />
@@ -480,27 +492,28 @@ export function Knopf({
 }) {
   const stile: Record<string, CSSProperties> = {
     haupt: {
-      background: disabled === true ? "rgb(0 165 135 / 0.35)" : "var(--c-akzent)",
-      border: "1px solid rgb(0 165 135 / 0.55)",
+      background: disabled === true ? "var(--c-rand-feld)" : "var(--c-akzent)",
+      border: "1px solid transparent",
       color: "#fff",
-      fontWeight: 500,
+      fontWeight: 600,
     },
     still: {
-      background: "transparent",
-      border: "1px solid var(--glas-rand)",
-      color: "var(--c-schrift-still)",
+      background: "#fff",
+      border: "1px solid var(--c-rand-feld)",
+      color: "var(--c-schrift)",
+      fontWeight: 500,
     },
     gefahr: {
-      background: "rgb(226 59 78 / 0.85)",
-      border: "1px solid rgb(226 59 78 / 0.6)",
+      background: "var(--c-fehler)",
+      border: "1px solid transparent",
       color: "#fff",
-      fontWeight: 500,
+      fontWeight: 600,
     },
     warn: {
-      background: "rgb(247 112 57 / 0.85)",
-      border: "1px solid rgb(247 112 57 / 0.6)",
+      background: "var(--c-warn-text)",
+      border: "1px solid transparent",
       color: "#fff",
-      fontWeight: 500,
+      fontWeight: 600,
     },
   };
   return (
@@ -513,11 +526,14 @@ export function Knopf({
         display: "flex",
         alignItems: "center",
         gap: 8,
-        padding: "8px 14px",
+        padding: "8px 16px",
         borderRadius: "var(--radius-knopf)",
         fontSize: "var(--t-ui)",
+        fontFamily: "inherit",
+        whiteSpace: "nowrap",
+        opacity: disabled === true && art !== "haupt" ? 0.5 : 1,
         cursor: disabled === true ? "default" : "pointer",
-        transition: "color 130ms, border-color 130ms, background 130ms",
+        transition: "color var(--dauer) var(--kurve), border-color var(--dauer) var(--kurve), background var(--dauer) var(--kurve)",
         ...stile[art],
         ...style,
       }}
@@ -576,7 +592,7 @@ export function AnkerPopover({
         position: "fixed",
         inset: 0,
         zIndex: 9,
-        background: dunkeln ? "rgb(7 31 69 / 0.45)" : "transparent",
+        background: dunkeln ? "rgb(27 29 38 / 0.32)" : "transparent",
       }}
     >
       <div
@@ -590,8 +606,8 @@ export function AnkerPopover({
           width: breite,
           borderRadius: "var(--radius-karte)",
           background: "var(--c-dialog)",
-          border: "1px solid rgb(255 255 255 / 0.22)",
-          boxShadow: "0 20px 56px rgb(4 14 32 / 0.55)",
+          border: "1px solid rgb(27 29 38 / 0.121)",
+          boxShadow: "0 20px 56px rgb(27 29 38 / 0.14)",
           padding: "14px 16px 13px",
           display: "flex",
           flexDirection: "column",
@@ -643,7 +659,7 @@ export function Dialog({
         position: "fixed",
         inset: 0,
         zIndex: 9,
-        background: "rgb(2 10 26 / 0.5)",
+        background: "rgb(27 29 38 / 0.32)",
         display: "grid",
         placeItems: "center",
         padding: 32,
@@ -662,9 +678,9 @@ export function Dialog({
           display: "flex",
           flexDirection: "column",
           borderRadius: "var(--radius-karte)",
-          border: "1px solid rgb(255 255 255 / 0.22)",
+          border: "1px solid rgb(27 29 38 / 0.121)",
           background: "var(--c-dialog)",
-          boxShadow: "0 28px 70px rgb(2 10 26 / 0.6)",
+          boxShadow: "0 28px 70px rgb(27 29 38 / 0.14)",
           overflow: "hidden",
         }}
       >
@@ -674,7 +690,7 @@ export function Dialog({
             flexDirection: "column",
             gap: 5,
             padding: "16px 20px 14px",
-            borderBottom: "1px solid rgb(255 255 255 / 0.12)",
+            borderBottom: "1px solid rgb(27 29 38 / 0.066)",
             flex: "none",
           }}
         >
@@ -699,7 +715,7 @@ export function Dialog({
               gap: 12,
               flexWrap: "wrap",
               padding: "13px 20px",
-              borderTop: "1px solid rgb(255 255 255 / 0.12)",
+              borderTop: "1px solid rgb(27 29 38 / 0.066)",
               flex: "none",
             }}
           >
@@ -753,7 +769,7 @@ export function Bestaetigung({
         {text}
       </span>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 3 }}>
-        <Knopf art="still" onClick={abbrechen} style={{ padding: "7px 13px", color: "#fff" }}>
+        <Knopf art="still" onClick={abbrechen} style={{ padding: "7px 13px", color: "var(--c-schrift)" }}>
           {t("allgemein.abbrechen")}
         </Knopf>
         <Knopf art={art} onClick={ja} style={{ padding: "7px 14px" }}>
@@ -802,8 +818,8 @@ export function Hinweiszeichen({ text, breite = 300 }: { text: string; breite?: 
           height: 13,
           flex: "none",
           borderRadius: "50%",
-          border: `1px solid ${anker === null ? "rgb(255 255 255 / 0.3)" : "rgb(255 255 255 / 0.6)"}`,
-          color: anker === null ? "rgb(255 255 255 / 0.55)" : "#fff",
+          border: `1px solid ${anker === null ? "rgb(27 29 38 / 0.165)" : "var(--c-schrift-still)"}`,
+          color: anker === null ? "var(--c-schrift-stiller)" : "var(--c-schrift)",
           fontSize: 9,
           lineHeight: 1,
           cursor: "help",
@@ -835,8 +851,8 @@ export function Hinweiszeichen({ text, breite = 300 }: { text: string; breite?: 
               pointerEvents: "none",
               borderRadius: "var(--radius-karte)",
               background: "var(--c-dialog)",
-              border: "1px solid rgb(255 255 255 / 0.22)",
-              boxShadow: "0 18px 46px rgb(4 14 32 / 0.55)",
+              border: "1px solid rgb(27 29 38 / 0.121)",
+              boxShadow: "0 18px 46px rgb(27 29 38 / 0.14)",
               padding: "11px 13px",
               fontSize: "var(--t-ui)",
               lineHeight: 1.5,
@@ -906,9 +922,9 @@ export function Kreuz({
         padding: gross ? "3px 5px" : "1px 3px",
         borderRadius: gross ? 3 : 2,
         background: ueber
-          ? `rgb(226 59 78 / ${gross ? "0.28" : "0.32"})`
+          ? `rgb(194 78 30 / ${gross ? "0.28" : "0.32"})`
           : "transparent",
-        color: ueber ? "#fff" : `rgb(255 255 255 / ${gross ? "0.26" : "0.35"})`,
+        color: ueber ? "var(--c-schrift)" : `rgb(255 255 255 / ${gross ? "0.26" : "0.35"})`,
         ...style,
       }}
     >
@@ -967,9 +983,9 @@ export function Einfuegemarke({
         zIndex: 2,
         cursor: "pointer",
         transition: "background 120ms, color 120ms, border-color 120ms",
-        border: `1px solid ${ueber ? "rgb(255 255 255 / 0.45)" : "rgb(255 255 255 / 0.14)"}`,
-        background: ueber ? "var(--c-akzent)" : "rgb(255 255 255 / 0.05)",
-        color: ueber ? "#fff" : "rgb(255 255 255 / 0.42)",
+        border: `1px solid ${ueber ? "var(--c-akzent)" : "transparent"}`,
+        background: ueber ? "var(--c-akzent)" : "transparent",
+        color: ueber ? "#fff" : "transparent",
         ...style,
       }}
     >
@@ -1021,9 +1037,9 @@ export function KopierKnopf({ text, titel }: { text: string; titel?: string }) {
          * `color:#fff;border-color:rgba(255,255,255,.36)`. Ein Knopf ohne Rückmeldung sieht
          * aus wie eine Anzeige, und dann probiert ihn niemand aus.
          */
-        border: `1px solid ${ueber ? "rgb(255 255 255 / 0.36)" : "var(--glas-rand)"}`,
-        background: ueber ? "rgb(255 255 255 / 0.1)" : "rgb(255 255 255 / 0.05)",
-        color: kopiert ? "var(--c-akzent-hell)" : ueber ? "#fff" : "var(--c-schrift-still)",
+        border: `1px solid ${ueber ? "rgb(27 29 38 / 0.198)" : "var(--glas-rand)"}`,
+        background: ueber ? "rgb(27 29 38 / 0.055)" : "rgb(27 29 38 / 0.045)",
+        color: kopiert ? "var(--c-akzent-hell)" : ueber ? "var(--c-schrift)" : "var(--c-schrift-still)",
         transition: "color 130ms, border-color 130ms, background 130ms",
       }}
     >
@@ -1071,7 +1087,7 @@ export function Ladeanzeige({ text }: { text?: string }) {
           width: 26,
           height: 26,
           borderRadius: "50%",
-          border: "2px solid rgb(255 255 255 / 0.16)",
+          border: "2px solid rgb(27 29 38 / 0.088)",
           borderTopColor: "var(--c-akzent)",
           animation: "axon-dreh 780ms linear infinite",
         }}
@@ -1142,26 +1158,55 @@ export function Leerzustand({
 export function Aenderungszaehler({
   anzahl,
   speichern,
+  verwerfen,
   laeuft,
 }: {
   anzahl: number;
   speichern: () => void;
+  /** Ohne diesen Weg fehlt der Knopf „Verwerfen". */
+  verwerfen?: () => void;
   laeuft: boolean;
 }) {
   const { t } = useTranslation();
-  if (anzahl === 0) return null;
+  /*
+   * „Gespeichert" kurz bestätigen, sobald ein Speichern ohne Rest endet. Hängt am Übergang
+   * von „läuft" zu „fertig", nicht an der Zahl: auch Verwerfen bringt sie auf null, und das
+   * ist kein Speichern.
+   */
+  const [bestaetigt, setBestaetigt] = useState(false);
+  const lief = useRef(false);
+  useEffect(() => {
+    if (lief.current && !laeuft && anzahl === 0) setBestaetigt(true);
+    lief.current = laeuft;
+  }, [laeuft, anzahl]);
+  useEffect(() => {
+    if (!bestaetigt) return;
+    const uhr = window.setTimeout(() => {
+      setBestaetigt(false);
+    }, 2200);
+    return () => {
+      window.clearTimeout(uhr);
+    };
+  }, [bestaetigt]);
+
+  if (anzahl === 0 && !bestaetigt) return null;
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <span
-        aria-hidden
-        style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--c-akzent)" }}
-      />
-      <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-still)" }}>
-        {t("bausteine.aenderungOffen", { count: anzahl })}
-      </span>
-      <Knopf art="haupt" onClick={speichern} disabled={laeuft}>
-        {t(laeuft ? "bausteine.speichertLaeuft" : "allgemein.speichern")}
-      </Knopf>
+    <div className="speicherleiste" role="status">
+      {anzahl === 0 ? (
+        <span>{t("bausteine.gespeichert")}</span>
+      ) : (
+        <>
+          <span>{t("bausteine.aenderungOffen", { count: anzahl })}</span>
+          {verwerfen !== undefined && (
+            <button type="button" className="speicherleiste-verwerfen" onClick={verwerfen} disabled={laeuft}>
+              {t("allgemein.verwerfen")}
+            </button>
+          )}
+          <Knopf art="haupt" onClick={speichern} disabled={laeuft}>
+            {t(laeuft ? "bausteine.speichertLaeuft" : "allgemein.speichern")}
+          </Knopf>
+        </>
+      )}
     </div>
   );
 }

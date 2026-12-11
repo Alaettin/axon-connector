@@ -162,7 +162,7 @@ export function Dokumente() {
   const istBild = aktiv !== undefined && aktiv.mimeType.startsWith("image/") && !aktiv.mimeType.startsWith("image/vnd.");
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "22px 22px 14px", minHeight: 0, flex: 1 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14, minHeight: 0, flex: 1 }}>
       <Bereichskopf
         titel={t("dokumente.titel")}
         kennzahlen={[
@@ -269,9 +269,9 @@ export function Dokumente() {
                     alignItems: "center",
                     gap: 11,
                     padding: "10px 12px",
-                    borderBottom: "1px solid rgb(255 255 255 / 0.05)",
+                    borderBottom: "1px solid rgb(27 29 38 / 0.045)",
                     cursor: "pointer",
-                    background: d.id === aktiv?.id ? "rgb(0 165 135 / 0.16)" : "transparent",
+                    background: d.id === aktiv?.id ? "var(--c-akzent-flaeche)" : "transparent",
                     boxShadow: d.id === aktiv?.id ? "inset 2px 0 0 0 var(--c-akzent)" : "none",
                   }}
                 >
@@ -328,13 +328,13 @@ export function Dokumente() {
                       width: 300,
                       height: 220,
                       borderRadius: "var(--radius-feld)",
-                      border: "1px solid rgb(255 255 255 / 0.24)",
+                      border: "1px solid rgb(27 29 38 / 0.132)",
                       overflow: "hidden",
                       display: "grid",
                       placeItems: "center",
                       background: istBild
                         ? "rgb(0 0 0 / 0.2)"
-                        : "repeating-linear-gradient(135deg, rgb(255 255 255 / 0.16) 0 3px, transparent 3px 6px)",
+                        : "repeating-linear-gradient(135deg, rgb(27 29 38 / 0.088) 0 3px, transparent 3px 6px)",
                     }}
                   >
                     {istBild && (
@@ -380,7 +380,7 @@ export function Dokumente() {
                         padding: "8px 13px",
                         borderRadius: "var(--radius-knopf)",
                         border: "1px solid var(--glas-rand)",
-                        background: "rgb(255 255 255 / 0.04)",
+                        background: "rgb(27 29 38 / 0.036)",
                         color: "var(--c-schrift-still)",
                         fontSize: "var(--t-ui)",
                         textDecoration: "none",
@@ -442,7 +442,7 @@ export function Dokumente() {
                         style={{
                           display: "grid",
                           gridTemplateColumns: "minmax(180px,1fr) minmax(180px,1fr) 88px",
-                          background: "rgb(255 255 255 / 0.04)",
+                          background: "rgb(27 29 38 / 0.036)",
                           borderBottom: "1px solid var(--glas-rand)",
                         }}
                       >
@@ -462,7 +462,7 @@ export function Dokumente() {
                           style={{
                             display: "grid",
                             gridTemplateColumns: "minmax(180px,1fr) minmax(180px,1fr) 88px",
-                            borderBottom: "1px solid rgb(255 255 255 / 0.05)",
+                            borderBottom: "1px solid rgb(27 29 38 / 0.045)",
                           }}
                         >
                           <span
@@ -590,7 +590,7 @@ function Vorschau({
           inset: 0,
           display: "grid",
           placeItems: "center",
-          background: ueber ? "rgb(4 14 32 / 0.45)" : "transparent",
+          background: ueber ? "rgb(27 29 38 / 0.32)" : "transparent",
           opacity: ueber ? 1 : 0,
           transition: "opacity 130ms, background 130ms",
         }}
@@ -603,7 +603,7 @@ function Vorschau({
             height: 40,
             borderRadius: "50%",
             background: "rgb(7 31 69 / 0.8)",
-            border: "1px solid rgb(255 255 255 / 0.35)",
+            border: "1px solid rgb(27 29 38 / 0.193)",
           }}
         >
           <svg
@@ -611,7 +611,7 @@ function Vorschau({
             width="18"
             height="18"
             fill="none"
-            stroke="#fff"
+            stroke="var(--c-schrift)"
             strokeWidth="1.5"
             strokeLinecap="round"
           >
@@ -678,7 +678,7 @@ function Grossansicht({
           maxHeight: "100%",
           objectFit: "contain",
           borderRadius: 6,
-          boxShadow: "0 30px 90px rgb(2 10 26 / 0.7)",
+          boxShadow: "0 30px 90px rgb(27 29 38 / 0.14)",
         }}
       />
       <span
@@ -690,7 +690,7 @@ function Grossansicht({
           bottom: 40,
           textAlign: "center",
           fontSize: "var(--t-mono)",
-          color: "rgb(255 255 255 / 0.7)",
+          color: "var(--c-schrift-still)",
         }}
       >
         {name}
@@ -714,9 +714,9 @@ function Grossansicht({
           display: "grid",
           placeItems: "center",
           borderRadius: 6,
-          border: `1px solid ${ueber ? "rgb(255 255 255 / 0.45)" : "rgb(255 255 255 / 0.2)"}`,
-          background: ueber ? "rgb(255 255 255 / 0.12)" : "transparent",
-          color: ueber ? "#fff" : "rgb(255 255 255 / 0.6)",
+          border: `1px solid ${ueber ? "var(--c-schrift-stiller)" : "rgb(27 29 38 / 0.11)"}`,
+          background: ueber ? "rgb(27 29 38 / 0.066)" : "transparent",
+          color: ueber ? "var(--c-schrift)" : "var(--c-schrift-still)",
           fontSize: 17,
           lineHeight: 1,
           cursor: "pointer",

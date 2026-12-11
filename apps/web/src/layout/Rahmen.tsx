@@ -3,11 +3,9 @@ import { useTranslation } from "react-i18next";
 import { NavLink, useNavigate, useParams } from "react-router";
 import { api, ApiError } from "@/api/client";
 import { AnkerPopover, ankerVon, Knopf } from "@/bausteine/Bausteine";
-import { Fussleiste } from "@/components/Fussleiste";
 import { Profilmenue } from "@/components/Profilmenue";
 import { Sprachknopf } from "@/components/Sprachknopf";
 import { Marke } from "@/components/Marke";
-import { useAnsicht } from "@/store/ansicht";
 import type { Konnektor } from "@/daten/typen";
 
 /**
@@ -32,7 +30,6 @@ export function Rahmen({ children, laeuft = false }: { children: ReactNode; laeu
   const { t } = useTranslation();
   const { konnektorId } = useParams();
   const navigate = useNavigate();
-  const sprache = useAnsicht((z) => z.sprache);
 
   const [liste, setListe] = useState<Konnektor[]>([]);
   const [wechselAnker, setWechselAnker] = useState<{ x: number; y: number } | null>(null);
@@ -66,33 +63,43 @@ export function Rahmen({ children, laeuft = false }: { children: ReactNode; laeu
   return (
     <div
       style={{
-        position: "relative",
-        zIndex: 3,
         height: "100vh",
         display: "grid",
-        gridTemplateRows: "auto 1fr",
-        gridTemplateColumns: "var(--b-sidebar) 1fr",
-        paddingBottom: "var(--h-fussleiste)",
+        gridTemplateColumns: "var(--b-sidebar) minmax(0, 1fr)",
         boxSizing: "border-box",
       }}
     >
-      <header
-        data-glas
+      {/*
+        Ein schmaler Balken am oberen Rand, solange etwas laeuft. Bis 11.12.2026 stand dafuer
+        eine feste Fussleiste mit Uhrzeit; sie hat Hoehe gekostet und nichts gesagt, was
+        jemand sucht.
+      */}
+      {laeuft && (
+        <div
+          aria-hidden
+          style={{ position: "fixed", top: 0, left: 0, right: 0, height: 2, zIndex: 20, overflow: "hidden", background: "var(--c-akzent-flaeche)" }}
+        >
+          <div style={{ width: "34%", height: "100%", background: "var(--c-akzent)", animation: "axon-balken 1100ms ease-in-out infinite" }} />
+        </div>
+      )}
+
+      <aside
         style={{
-          gridColumn: "1 / -1",
           display: "flex",
-          alignItems: "center",
+          flexDirection: "column",
           gap: 20,
-          padding: "0 20px 0 24px",
-          height: "var(--h-kopfzeile)",
-          borderRadius: 0,
-          borderWidth: "0 0 1px 0",
+          padding: "20px 16px 16px",
+          background: "#fff",
+          borderRight: "1px solid var(--glas-rand)",
+          overflow: "auto",
+          minHeight: 0,
         }}
       >
-        <Marke />
-        <div aria-hidden style={{ width: 1, height: 30, background: "rgb(255 255 255 / 0.16)" }} />
+        <NavLink to="/konnektoren" aria-label={t("liste.titel")} style={{ display: "block", padding: "2px 4px" }}>
+          <Marke />
+        </NavLink>
 
-        {/* Der Konnektor-Umschalter. In den Entwürfen die einzige Stelle, an der gewechselt wird. */}
+        {/* Der Konnektor-Umschalter: zeigt, wo man ist, und wechselt. */}
         <button
           onClick={(e) => {
             setWechselAnker(wechselAnker === null ? ankerVon(e.currentTarget, 320) : null);
@@ -100,121 +107,94 @@ export function Rahmen({ children, laeuft = false }: { children: ReactNode; laeu
           style={{
             display: "flex",
             alignItems: "center",
+            justifyContent: "space-between",
             gap: 10,
-            padding: "5px 9px",
-            margin: "0 -9px",
-            borderRadius: "var(--radius-knopf)",
-            border: 0,
-            background: wechselAnker === null ? "transparent" : "rgb(255 255 255 / 0.1)",
-            transition: "background 130ms",
+            width: "100%",
+            padding: "9px 12px",
+            border: "1px solid var(--glas-rand)",
+            background: wechselAnker === null ? "var(--c-grund)" : "var(--c-akzent-flaeche)",
+            fontFamily: "inherit",
+            textAlign: "left",
+            cursor: "pointer",
+            transition: "background var(--dauer) var(--kurve)",
           }}
         >
-          <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2 }}>
-            <span className="mikro">{t("rahmen.konnektor")}</span>
-            <span style={{ fontSize: "var(--t-body)", color: "#fff" }}>
+          <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+            <span className="mikro" style={{ fontWeight: 600 }}>{t("rahmen.konnektor")}</span>
+            <span
+              style={{
+                fontSize: "var(--t-body)",
+                fontWeight: 600,
+                color: "var(--c-schrift)",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
               {aktiv?.name ?? t("rahmen.keinerGewaehlt")}
             </span>
           </span>
-          <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="#fff" strokeOpacity=".6" strokeWidth="1.4">
+          <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="var(--c-schrift)" strokeWidth="1.5" style={{ flex: "none" }}>
             <path d="M1 1l4 4 4-4" />
           </svg>
         </button>
 
-        <div style={{ flex: 1 }} />
+        <nav style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+          {BEREICHE.map((b) => (
+            <NavLink
+              key={b.pfad}
+              to={konnektorId === undefined ? "#" : `/k/${konnektorId}/${b.pfad}`}
+              style={({ isActive }) => ({
+                fontSize: "var(--t-body)",
+                padding: "9px 12px",
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                textDecoration: "none",
+                transition: "background var(--dauer) var(--kurve)",
+                color: "var(--c-schrift)",
+                fontWeight: isActive ? 700 : 500,
+                background: isActive ? "var(--c-akzent-flaeche)" : "transparent",
+                boxShadow: isActive ? "inset 2px 0 0 0 var(--c-akzent)" : "none",
+              })}
+            >
+              {t(b.schluessel)}
+            </NavLink>
+          ))}
+        </nav>
 
-        <Sprachknopf />
-        <Profilmenue />
-      </header>
-
-      <aside
-        data-glas
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 2,
-          padding: "18px 10px",
-          borderRadius: 0,
-          borderWidth: "0 1px 0 0",
-          overflow: "auto",
-        }}
-      >
-        {/*
-          Der Weg zurück zur Übersicht, ganz oben und durch einen Strich abgesetzt.
-          Er gehört nicht zu den sechs Bereichen: die zeigen **diesen** Konnektor, dieser
-          Eintrag verlässt ihn. Ohne ihn führte der Rückweg nur über den Umschalter in der
-          Kopfzeile, und der wechselt zu einem anderen Konnektor, statt herauszugehen.
-        */}
-        <NavLink
-          to="/konnektoren"
-          style={{
-            fontSize: "var(--t-body)",
-            letterSpacing: ".02em",
-            padding: "9px 12px",
-            borderRadius: "var(--radius-knopf)",
-            whiteSpace: "nowrap",
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            transition: "color 140ms",
-            color: "var(--c-schrift-still)",
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-          }}
-        >
-          <svg
-            aria-hidden
-            viewBox="0 0 12 12"
-            width="11"
-            height="11"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            style={{ flex: "none" }}
-          >
-            <path d="M7.2 2.4 3.6 6l3.6 3.6" />
-          </svg>
-          {t("liste.titel")}
-        </NavLink>
-        <div
-          aria-hidden
-          style={{ height: 1, background: "rgb(255 255 255 / 0.14)", margin: "6px 10px 8px" }}
-        />
-
-        {BEREICHE.map((b) => (
+        <div style={{ marginTop: "auto", display: "flex", flexDirection: "column", gap: 10 }}>
+          {/*
+            Der Weg zurueck zur Uebersicht. Er gehoert nicht zu den sechs Bereichen: die zeigen
+            **diesen** Konnektor, dieser Eintrag verlaesst ihn.
+          */}
           <NavLink
-            key={b.pfad}
-            to={konnektorId === undefined ? "#" : `/k/${konnektorId}/${b.pfad}`}
-            style={({ isActive }) => ({
-              fontSize: "var(--t-body)",
-              letterSpacing: ".02em",
-              padding: "9px 12px",
-              borderRadius: "var(--radius-knopf)",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              transition: "color 140ms",
-              color: isActive ? "#fff" : "var(--c-schrift-still)",
-              boxShadow: isActive
-                ? "inset 2px 0 0 0 var(--c-akzent), inset 0 0 0 999px rgb(0 165 135 / 0.14)"
-                : "none",
-            })}
+            to="/konnektoren"
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "8px 12px",
+              fontSize: "var(--t-ui)",
+              color: "var(--c-schrift-still)",
+              textDecoration: "none",
+            }}
           >
-            {t(b.schluessel)}
+            <svg aria-hidden viewBox="0 0 12 12" width="11" height="11" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" style={{ flex: "none" }}>
+              <path d="M7.2 2.4 3.6 6l3.6 3.6" />
+            </svg>
+            {t("liste.titel")}
           </NavLink>
-        ))}
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, paddingTop: 10, borderTop: "1px solid var(--glas-rand)" }}>
+            <Profilmenue />
+            <Sprachknopf />
+          </div>
+        </div>
       </aside>
 
-      <main style={{ minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <main style={{ minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", padding: "24px 32px 20px", gap: 16, overflow: "hidden" }}>
         {children}
       </main>
-
-      <Fussleiste
-        sprache={sprache === "en" ? "en-GB" : "de-DE"}
-        laeuft={laeuft}
-        arbeitText={t("allgemein.arbeitet")}
-      />
 
       {wechselAnker !== null && (
         <AnkerPopover
@@ -256,14 +236,14 @@ export function Rahmen({ children, laeuft = false }: { children: ReactNode; laeu
                   width: 6,
                   height: 6,
                   borderRadius: "50%",
-                  background: k.id === konnektorId ? "var(--c-akzent)" : "rgb(255 255 255 / 0.3)",
+                  background: k.id === konnektorId ? "var(--c-akzent)" : "rgb(27 29 38 / 0.165)",
                 }}
               />
               <span style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
                 <span
                   style={{
                     fontSize: "var(--t-body)",
-                    color: k.id === konnektorId ? "#fff" : "rgb(255 255 255 / 0.72)",
+                    color: k.id === konnektorId ? "var(--c-schrift)" : "var(--c-schrift-still)",
                   }}
                 >
                   {k.name}
@@ -274,7 +254,7 @@ export function Rahmen({ children, laeuft = false }: { children: ReactNode; laeu
               </span>
             </button>
           ))}
-          <div style={{ height: 1, background: "rgb(255 255 255 / 0.14)", margin: "8px 6px" }} />
+          <div style={{ height: 1, background: "rgb(27 29 38 / 0.077)", margin: "8px 6px" }} />
           <button
             onClick={() => {
               setWechselAnker(null);
@@ -341,7 +321,7 @@ function NeuDialog({
 
   const hinweis =
     name === ""
-      ? { text: t("neu.regel"), farbe: "rgb(255 255 255 / 0.5)" }
+      ? { text: t("neu.regel"), farbe: "var(--c-schrift-stiller)" }
       : verboten.length > 0
         ? { text: t("neu.verboten", { zeichen: verboten.join(" ") }), farbe: "var(--c-warn)" }
         : istBelegt
@@ -355,7 +335,7 @@ function NeuDialog({
         position: "fixed",
         inset: 0,
         zIndex: 9,
-        background: "rgb(2 10 26 / 0.45)",
+        background: "rgb(27 29 38 / 0.32)",
         display: "grid",
         placeItems: "center",
         padding: 24,
@@ -369,9 +349,9 @@ function NeuDialog({
           width: 400,
           maxWidth: "100%",
           borderRadius: "var(--radius-karte)",
-          border: "1px solid rgb(255 255 255 / 0.22)",
+          border: "1px solid rgb(27 29 38 / 0.121)",
           background: "var(--c-dialog)",
-          boxShadow: "0 28px 70px rgb(2 10 26 / 0.6)",
+          boxShadow: "0 28px 70px rgb(27 29 38 / 0.14)",
           padding: 22,
           display: "flex",
           flexDirection: "column",
@@ -412,8 +392,8 @@ function NeuDialog({
                     ? "rgb(0 165 135 / 0.6)"
                     : "rgb(247 112 57 / 0.7)"
               }`,
-              background: "rgb(255 255 255 / 0.05)",
-              color: "#fff",
+              background: "rgb(27 29 38 / 0.045)",
+              color: "var(--c-schrift)",
               fontSize: "var(--t-body)",
               letterSpacing: ".02em",
             }}
@@ -428,7 +408,7 @@ function NeuDialog({
         )}
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-          <Knopf art="still" onClick={abbrechen} style={{ color: "#fff" }}>
+          <Knopf art="still" onClick={abbrechen} style={{ color: "var(--c-schrift)" }}>
             {t("allgemein.abbrechen")}
           </Knopf>
           <Knopf

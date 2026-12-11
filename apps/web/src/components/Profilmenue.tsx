@@ -23,7 +23,7 @@ export function Profilmenue() {
     <>
       <button
         onClick={(e) => {
-          setAnker(anker === null ? ankerVon(e.currentTarget, 260) : null);
+          setAnker(anker === null ? ankerVon(e.currentTarget, 260, 170) : null);
         }}
         onMouseEnter={() => {
           setUeber(true);
@@ -32,6 +32,9 @@ export function Profilmenue() {
           setUeber(false);
         }}
         title={benutzer?.name}
+        // Der Griff für die Abnahme: der Avatar sitzt je nach Seite in der Kopfzeile oder unten
+        // in der Seitenleiste, und seine Initialen gleichen dem Sprachknopf daneben.
+        data-profilmenue
         style={{
           display: "grid",
           placeItems: "center",
@@ -39,9 +42,9 @@ export function Profilmenue() {
           height: 30,
           flex: "none",
           borderRadius: "50%",
-          border: `1px solid ${ueber || anker !== null ? "rgb(255 255 255 / 0.65)" : "rgb(255 255 255 / 0.3)"}`,
-          background: ueber || anker !== null ? "rgb(255 255 255 / 0.14)" : "transparent",
-          color: "#fff",
+          border: `1px solid ${ueber || anker !== null ? "var(--c-schrift-still)" : "rgb(27 29 38 / 0.165)"}`,
+          background: ueber || anker !== null ? "rgb(27 29 38 / 0.077)" : "transparent",
+          color: "var(--c-schrift)",
           fontSize: 11,
           letterSpacing: ".06em",
           cursor: "pointer",
@@ -61,13 +64,13 @@ export function Profilmenue() {
         >
           <span className="mikro">{t("rahmen.angemeldetAls")}</span>
           <span style={{ fontSize: "var(--t-body)" }}>{benutzer?.name}</span>
-          <div style={{ height: 1, background: "rgb(255 255 255 / 0.14)", margin: "6px 0" }} />
+          <div style={{ height: 1, background: "rgb(27 29 38 / 0.077)", margin: "6px 0" }} />
           <Knopf
             art="still"
             onClick={() => {
               void abmelden();
             }}
-            style={{ color: "#fff", justifyContent: "center" }}
+            style={{ color: "var(--c-schrift)", justifyContent: "center" }}
           >
             {t("rahmen.abmelden")}
           </Knopf>

@@ -24,34 +24,55 @@ import {
 import { useTabellenweg, Vorschaufuss } from "@/components/Tabellenweg";
 import { useMeldeOffen } from "@/store/entwuerfe";
 import type { BereichKontext } from "@/daten/kontext";
-import type { Aenderung, BestandWert, DateiEintrag, ExcelVorschau } from "@/daten/typen";
+import type {
+  Aenderung,
+  BestandEigenschaft,
+  BestandWert,
+  DateiEintrag,
+  ExcelVorschau,
+} from "@/daten/typen";
 
 /**
- * Das Raster: Zeilen sind Eigenschaften, Spalten sind Assets.
+ * Das Raster: Zeilen sind Datenpunkte, Spalten sind Assets.
  *
  * Der dichteste Bildschirm der Anwendung, und der einzige, der wie eine Tabellenkalkulation
- * aussehen darf. Alle Maße stammen aus dem Entwurf.
+ * aussehen darf.
+ *
+ * **Alle Assets stehen als Spalten da.** Bis zum 11.12.2026 zeigte das Raster sieben, und
+ * wer ein anderes sehen wollte, ging über „Spalten wählen". Jetzt scrollt man, die Suche
+ * springt zu einem Asset, und die Werte lädt der Rahmen nur für das, was gerade zu sehen ist.
+ * Neue Assets und Datenpunkte entstehen am Ende, in der Plus-Spalte und der Plus-Zeile.
  *
  * **Die Sprache ist eine eigene Achse, kein Namenspräfix.** Im Blattformat des Vorgängers
  * steckt sie als `EN:` im Zellnamen; hier steht sie über dem Raster als Umschalter, und der
  * Zustand „nebeneinander" teilt jede Spalte in so viele Teilfelder wie Sprachen.
  */
 
-const ZEILENHOEHE = 34;
-const SPALTE = 250;
+const ZEILENHOEHE = 36;
+const SPALTE = 240;
 const SPALTE_BREIT = 380;
-const KOPFSPALTE = 312;
-const KOPFZEILE = 50;
+const KOPFSPALTE = 300;
+const KOPFZEILE = 52;
+const PLUSSPALTE = 230;
 /** Vorlauf beim Virtualisieren, in Zeilen und Spalten. */
 const VORLAUF_Z = 4;
 const VORLAUF_S = 1;
-/** So viele Assets zeigt das Raster ohne eigene Auswahl. */
-const SPALTEN_VORGABE = 7;
+/** So viele Assets links und rechts der Sicht lädt das Raster schon mit. */
+const VORLAUF_WERTE = 4;
 
 type Zeilenart = "alle" | "prop" | "dok";
+type Richtung = "unten" | "oben" | "rechts" | "links";
+/** Wie eine Bearbeitung endet: an Ort und Stelle, verworfen oder mit einem Schritt weiter. */
+type Ende = "fertig" | "abbruch" | Richtung;
+
+type Zeile =
+  | { art: "ebene"; level: number; name: string }
+  | { art: "plusEbene" }
+  | { art: "punkt"; e: BestandEigenschaft }
+  | { art: "plusPunkt" };
 
 /**
- * Was in einer Item-ID stehen darf.
+ * Was in einer Item-ID oder Property ID stehen darf.
  *
  * Dieselbe Regel wie im Dienst (`services/pruefungen.ts`, `KENNUNG_ERLAUBT`). Sie steht hier
  * ein zweites Mal, und das ist Absicht: verbindlich ist der Dienst, aber eine Kennung, die
@@ -62,7 +83,19 @@ const ITEMID_ERLAUBT = /^[A-Za-z0-9_-]+$/;
 
 /** Die verbotenen Zeichen einer Eingabe, ohne Wiederholungen. */
 function verboteneZeichen(text: string): string[] {
-  return [...new Set([...text].filter((z) => !/[A-Za-z0-9_-]/.test(z)))];
+  // Ein Leerzeichen wäre in der Meldung unsichtbar, deshalb steht es als ␣ da.
+  return [...new Set([...text].filter((z) => !/[A-Za-z0-9_-]/.test(z)))].map((z) => (z === " " ? "␣" : z));
+}
+
+function ohne<T>(v: Record<string, T>, schluessel: string): Record<string, T> {
+  const neu = { ...v };
+  delete neu[schluessel];
+  return neu;
+}
+
+/** Hierarchiezellen haben den Schlüssel `itemId|stufe`, Wertzellen `propertyId|itemId|sprache`. */
+function istHierarchieSchluessel(schluessel: string): boolean {
+  return schluessel.split("|").length === 2;
 }
 
 export function AssetsUndWerte() {
@@ -98,17 +131,13 @@ export function AssetsUndWerte() {
   /*
    * **Voreingestellt aus.** Wer den Bildschirm öffnet, will sehen, was im Datenmodell steht,
    * auch die leeren Zeilen: an einer leeren Zeile erkennt man, dass ein Datenpunkt noch
-   * gefüllt werden muss. Eingeschaltet versteckt der Filter genau das und der Bestand sieht
-   * vollständiger aus, als er ist.
+   * gefüllt werden muss.
    */
   const [nurBelegt, setNurBelegt] = useState(false);
   const [hierarchieAn, setHierarchieAn] = useState(true);
   const [zeilenart, setZeilenart] = useState<Zeilenart>("alle");
   const [sprache, setSprache] = useState<string>("alle");
   const [suche, setSuche] = useState("");
-  const [auswahl, setAuswahl] = useState<string[] | null>(null);
-  const [waehlerOffen, setWaehlerOffen] = useState(false);
-  const [assetSuche, setAssetSuche] = useState("");
 
   const [bearbeitung, setBearbeitung] = useState<string | null>(null);
   const [entwurf, setEntwurf] = useState<Record<string, string>>({});
@@ -133,7 +162,9 @@ export function AssetsUndWerte() {
     name: string;
   } | null>(null);
   const [dokSuche, setDokSuche] = useState("");
-  const [neuesAsset, setNeuesAsset] = useState<{ stelle: number; name: string } | null>(null);
+  /** Nur noch für den Leerzustand: dort gibt es kein Raster und damit keine Plus-Spalte. */
+  const [neuesAsset, setNeuesAsset] = useState<string | null>(null);
+  /** Eine Ebene **zwischen** zwei vorhandenen, über die Einfügemarke an der Zeilenfuge. */
   const [neueEbene, setNeueEbene] = useState<{ level: number; name: string } | null>(null);
   const [frage, setFrage] = useState<{
     anker: { x: number; y: number };
@@ -144,6 +175,18 @@ export function AssetsUndWerte() {
   const [speichert, setSpeichert] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
 
+  // Die Eingaben am Ende des Rasters.
+  const [plusAsset, setPlusAsset] = useState("");
+  const [plusPunkt, setPlusPunkt] = useState("");
+  const [plusTyp, setPlusTyp] = useState<"property" | "document">("property");
+  const [plusEbene, setPlusEbene] = useState("");
+  /** Ein gerade angelegtes Asset: das Raster springt hin, sobald es im Bestand steht. */
+  const [sprungziel, setSprungziel] = useState<string | null>(null);
+  /** Kurz hervorgehobene Spalte, nach dem Anlegen. */
+  const [hervor, setHervor] = useState<string | null>(null);
+  /** Der Entwurf einer Zelle, bevor ihre Bearbeitung begann; Escape stellt ihn wieder her. */
+  const vorBearbeitung = useRef<{ schluessel: string; wert: string | undefined } | null>(null);
+
   const scroller = useRef<HTMLDivElement | null>(null);
   const kopfzeile = useRef<HTMLDivElement | null>(null);
   const kopfspalte = useRef<HTMLDivElement | null>(null);
@@ -151,7 +194,9 @@ export function AssetsUndWerte() {
   const [sichtfenster, setSichtfenster] = useState({ top: 0, left: 0, h: 600, w: 900 });
 
   const sprachen = bestand?.sprachen ?? [];
-  const breite = sprache === "alle" && sprachen.length > 1 ? SPALTE_BREIT : SPALTE;
+  const nebeneinander = sprache === "alle" && sprachen.length > 1;
+  const breite = nebeneinander ? SPALTE_BREIT : SPALTE;
+  const bereit = bestand !== null;
 
   /*
    * Der Scroller ist die **einzige** Quelle. Kopfzeile und Kopfspalte folgen per
@@ -188,63 +233,92 @@ export function AssetsUndWerte() {
     return () => {
       beobachter.disconnect();
     };
-  }, [bestand === null]);
+  }, [bereit]);
 
   // --- Spalten ---
-  const alleAssets = useMemo(() => bestand?.items.map((i) => i.itemId) ?? [], [bestand]);
-  const spalten = useMemo(
-    () => auswahl ?? alleAssets.slice(0, SPALTEN_VORGABE),
-    [auswahl, alleAssets],
+  const items = bestand?.items;
+  const spalten = useMemo(() => (items ?? []).map((i) => i.itemId), [items]);
+  const pfadNach = useMemo(
+    () => new Map((items ?? []).map((i) => [i.itemId, i.hierarchiePfad])),
+    [items],
   );
 
-  /*
-   * Die sichtbaren Spalten an den Rahmen melden, der lädt die Werte genau dafür. Nach jedem
-   * Laden ist `spalten` ein neues Array mit demselben Inhalt; der Rahmen vergleicht inhaltlich
-   * und lädt dann nicht noch einmal.
-   */
-  useEffect(() => {
-    if (bestand !== null) setAssetauswahl(spalten);
-  }, [bestand, spalten, setAssetauswahl]);
-
-  /*
-   * Sind die Werte für **alle** sichtbaren Spalten da? Wenn nicht, ist eine leere Zelle keine
-   * Auskunft, sondern ein Ladezustand. Ein Raster, das sie trotzdem zeichnet, behauptet für
-   * einen Augenblick einen leeren Bestand, und wer das einmal gesehen hat, glaubt dem echten
-   * Leerzustand nicht mehr.
-   */
-  const werteFuer = bestand?.werteFuer;
-  const werteDa =
-    werteFuer === null || (werteFuer !== undefined && spalten.every((a) => werteFuer.includes(a)));
-
   // --- Werte, nach Schlüssel ---
+  const werte = bestand?.werte;
   const werteNach = useMemo(() => {
     const karte = new Map<string, BestandWert>();
-    for (const w of bestand?.werte ?? []) {
-      karte.set(`${w.propertyId}|${w.itemId}|${w.sprache}`, w);
-    }
+    for (const w of werte ?? []) karte.set(`${w.propertyId}|${w.itemId}|${w.sprache}`, w);
     return karte;
-  }, [bestand]);
+  }, [werte]);
+  /*
+   * Für welche Assets die Werte da sind. Eine Spalte ohne Werte ist kein leeres Asset,
+   * sondern eines, dessen Werte noch unterwegs sind; sie bekommt einen Platzhalter statt
+   * leerer Zellen, die einen leeren Bestand behaupten.
+   */
+  const werteFuer = bestand?.werteFuer;
+  const geladen = useMemo(() => new Set(werteFuer ?? []), [werteFuer]);
+
+  // --- Suche ---
+  const suchtext = suche.trim().toLowerCase();
+  /** Das Asset, zu dem die Suche springt: ein genauer Treffer vor dem ersten teilweisen. */
+  const assetTreffer = useMemo(() => {
+    if (suchtext === "") return null;
+    let erster: string | null = null;
+    for (const a of spalten) {
+      const klein = a.toLowerCase();
+      if (klein === suchtext) return a;
+      if (erster === null && klein.includes(suchtext)) erster = a;
+    }
+    return erster;
+  }, [spalten, suchtext]);
 
   // --- Zeilen ---
-  const ebenenZeilen = hierarchieAn ? (bestand?.ebenen ?? []) : [];
-  const eigenschaftsZeilen = useMemo(() => {
-    const suchtext = suche.trim().toLowerCase();
-    return (bestand?.eigenschaften ?? []).filter((e) => {
-      if (zeilenart === "prop" && e.typ === "document") return false;
-      if (zeilenart === "dok" && e.typ !== "document") return false;
-      if (suchtext !== "" && !e.propertyId.toLowerCase().includes(suchtext)) return false;
-      if (!nurBelegt) return true;
-      return spalten.some((a) =>
-        [...sprachen, ""].some((s) => werteNach.has(`${e.propertyId}|${a}|${s}`)),
-      );
-    });
-  }, [bestand, zeilenart, suche, nurBelegt, spalten, sprachen, werteNach]);
+  const eigenschaften = bestand?.eigenschaften;
+  const passend = useMemo(
+    () =>
+      (eigenschaften ?? []).filter((e) => {
+        if (zeilenart === "prop" && e.typ === "document") return false;
+        if (zeilenart === "dok" && e.typ !== "document") return false;
+        // `belegt` zählt über alle Assets, nicht nur über die geladenen: sonst hinge das
+        // Ergebnis davon ab, wohin gerade gescrollt ist.
+        if (nurBelegt && e.belegt === 0) return false;
+        return true;
+      }),
+    [eigenschaften, zeilenart, nurBelegt],
+  );
+  const gesucht = useMemo(
+    () =>
+      suchtext === ""
+        ? passend
+        : passend.filter(
+            (e) =>
+              e.propertyId.toLowerCase().includes(suchtext) ||
+              e.name.toLowerCase().includes(suchtext),
+          ),
+    [passend, suchtext],
+  );
+  /*
+   * Trifft die Suche nur ein Asset und keinen Datenpunkt, bleiben die Zeilen stehen: gesucht
+   * war dann die Spalte, und ein leeres Raster mit hervorgehobener Spalte zeigte nichts.
+   */
+  const eigenschaftsZeilen = gesucht.length === 0 && assetTreffer !== null ? passend : gesucht;
 
-  const zeilenGesamt = ebenenZeilen.length + eigenschaftsZeilen.length;
+  const ebenen = bestand?.ebenen;
+  const zeilen = useMemo<Zeile[]>(() => {
+    const liste: Zeile[] = [];
+    if (hierarchieAn) {
+      for (const eb of ebenen ?? []) liste.push({ art: "ebene", level: eb.level, name: eb.name });
+      liste.push({ art: "plusEbene" });
+    }
+    for (const e of eigenschaftsZeilen) liste.push({ art: "punkt", e });
+    liste.push({ art: "plusPunkt" });
+    return liste;
+  }, [hierarchieAn, ebenen, eigenschaftsZeilen]);
+  const ebenenAnzahl = ebenen?.length ?? 0;
 
   const vonZeile = Math.max(0, Math.floor(sichtfenster.top / ZEILENHOEHE) - VORLAUF_Z);
   const bisZeile = Math.min(
-    zeilenGesamt,
+    zeilen.length,
     Math.ceil((sichtfenster.top + sichtfenster.h) / ZEILENHOEHE) + VORLAUF_Z,
   );
   const vonSpalte = Math.max(0, Math.floor(sichtfenster.left / breite) - VORLAUF_S);
@@ -253,30 +327,83 @@ export function AssetsUndWerte() {
     Math.ceil((sichtfenster.left + sichtfenster.w) / breite) + VORLAUF_S,
   );
 
+  /*
+   * Die sichtbaren Spalten an den Rahmen melden, der lädt die Werte genau dafür nach. Kurz
+   * verzögert: beim schnellen Scrollen zählt, wo man ankommt, nicht jede Spalte unterwegs.
+   */
+  const sichtVon = Math.max(0, vonSpalte - VORLAUF_WERTE);
+  const sichtBis = Math.min(spalten.length, bisSpalte + VORLAUF_WERTE);
+  useEffect(() => {
+    if (!bereit) return;
+    const uhr = window.setTimeout(() => {
+      setAssetauswahl(spalten.slice(sichtVon, sichtBis));
+    }, 80);
+    return () => {
+      window.clearTimeout(uhr);
+    };
+  }, [bereit, spalten, sichtVon, sichtBis, setAssetauswahl]);
+
+  // --- Springen ---
+  const springeZuSpalte = useCallback(
+    (itemId: string) => {
+      const k = spalten.indexOf(itemId);
+      const el = scroller.current;
+      if (k < 0 || el === null) return;
+      const links = k * breite;
+      if (links < el.scrollLeft || links + breite > el.scrollLeft + el.clientWidth) {
+        el.scrollTo({ left: Math.max(0, links - (el.clientWidth - breite) / 2), behavior: "smooth" });
+      }
+    },
+    [spalten, breite],
+  );
+
+  useEffect(() => {
+    if (assetTreffer !== null) springeZuSpalte(assetTreffer);
+    // Nur beim neuen Treffer springen, nicht nach jedem Nachladen ein zweites Mal.
+  }, [assetTreffer]);
+
+  useEffect(() => {
+    if (sprungziel === null || !spalten.includes(sprungziel)) return;
+    springeZuSpalte(sprungziel);
+    setHervor(sprungziel);
+    setSprungziel(null);
+  }, [sprungziel, spalten, springeZuSpalte]);
+
+  useEffect(() => {
+    if (hervor === null) return;
+    const uhr = window.setTimeout(() => {
+      setHervor(null);
+    }, 1800);
+    return () => {
+      window.clearTimeout(uhr);
+    };
+  }, [hervor]);
+
+  const hervorgehoben = hervor ?? assetTreffer;
+
   // --- Bearbeiten ---
   const schluesselVon = (propertyId: string, itemId: string, s: string) =>
     `${propertyId}|${itemId}|${s}`;
 
-  function setzeEntwurf(schluessel: string, wert: string) {
-    setEntwurf((e) => ({ ...e, [schluessel]: wert }));
-  }
-
   /**
    * Änderungen, die **sofort** hinausgehen statt in den Entwurf.
    *
-   * Ebenen einfügen und entfernen sowie ein neues Asset ändern die Achsen des Rasters. Läge
+   * Ebenen, Assets und Datenpunkte anlegen oder entfernen ändert die Achsen des Rasters. Läge
    * das im Entwurf, zeigte das Raster eine Struktur, die es serverseitig noch nicht gibt, und
-   * jede weitere Zelländerung stünde an der falschen Stelle. Deshalb: eine Rückfrage davor,
-   * und dann sofort.
+   * jede weitere Zelländerung stünde an der falschen Stelle.
+   *
+   * Nachgeladen wird still: was dasteht, bleibt stehen, bis der neue Stand da ist.
    */
-  async function sofort(liste: Aenderung[]) {
+  async function sofort(liste: Aenderung[]): Promise<boolean> {
     setFehler(null);
     setSpeichert(true);
     try {
       await senden(liste);
-      await neuLaden();
+      await neuLaden(true);
+      return true;
     } catch (ursache) {
       setFehler(ursache instanceof Error ? ursache.message : t("assets.aenderungGescheitert"));
+      return false;
     } finally {
       setSpeichert(false);
     }
@@ -285,8 +412,8 @@ export function AssetsUndWerte() {
   /** Der Pfad eines Assets, mit den offenen Änderungen darin. */
   const pfadMitEntwurf = useCallback(
     (itemId: string): string[] => {
-      const stufen = bestand?.ebenen.length ?? 0;
-      const roh = bestand?.items.find((x) => x.itemId === itemId)?.hierarchiePfad ?? [];
+      const stufen = ebenenAnzahl;
+      const roh = pfadNach.get(itemId) ?? [];
       const pfad = Array.from({ length: stufen }, (_, n) => roh[n] ?? "");
       for (let n = 0; n < stufen; n += 1) {
         const offen = hEntwurf[`${itemId}|${String(n)}`];
@@ -297,18 +424,152 @@ export function AssetsUndWerte() {
       while (pfad.length > 0 && pfad[pfad.length - 1] === "") pfad.pop();
       return pfad;
     },
-    [bestand, hEntwurf],
+    [ebenenAnzahl, pfadNach, hEntwurf],
   );
+
+  /** Den Schlüssel der Zelle in Zeile `z` und Spalte `a`; `null`, wo nichts zu tippen ist. */
+  function zellSchluessel(z: Zeile | undefined, a: string, wunsch: string): string | null {
+    if (z === undefined) return null;
+    if (z.art === "ebene") return `${a}|${String(z.level - 1)}`;
+    if (z.art !== "punkt" || z.e.typ === "document") return null;
+    if (!z.e.mlp) return schluesselVon(z.e.propertyId, a, "");
+    if (sprachen.length === 0) return null;
+    const s =
+      sprache !== "alle" ? sprache : sprachen.includes(wunsch) ? wunsch : (sprachen[0] ?? "");
+    return schluesselVon(z.e.propertyId, a, s);
+  }
+
+  function beginne(schluessel: string) {
+    vorBearbeitung.current = {
+      schluessel,
+      wert: istHierarchieSchluessel(schluessel) ? hEntwurf[schluessel] : entwurf[schluessel],
+    };
+    setBearbeitung(schluessel);
+  }
+
+  /** Scrollt so wenig wie möglich, damit die Zelle ganz zu sehen ist. */
+  function sichtbarMachen(j: number, k: number) {
+    const el = scroller.current;
+    if (el === null) return;
+    const oben = j * ZEILENHOEHE;
+    if (oben < el.scrollTop) el.scrollTop = oben;
+    else if (oben + ZEILENHOEHE > el.scrollTop + el.clientHeight) {
+      el.scrollTop = oben + ZEILENHOEHE - el.clientHeight;
+    }
+    const links = k * breite;
+    if (links < el.scrollLeft) el.scrollLeft = links;
+    else if (links + breite > el.scrollLeft + el.clientWidth) {
+      el.scrollLeft = links + breite - el.clientWidth;
+    }
+  }
+
+  function starteBei(j: number, k: number, s: string) {
+    const a = spalten[k];
+    const schluessel = a === undefined ? null : zellSchluessel(zeilen[j], a, s);
+    if (schluessel === null) {
+      setBearbeitung(null);
+      return;
+    }
+    beginne(schluessel);
+    sichtbarMachen(j, k);
+  }
+
+  /**
+   * Ein Schritt weiter, wie in einer Tabellenkalkulation: Enter nach unten, Tab nach rechts,
+   * jeweils mit Umschalt zurück. Nach unten überspringt Zeilen, in die nichts zu tippen ist
+   * (Dokumente, Plus-Zeilen). Am Rand endet die Bearbeitung.
+   */
+  function gehe(j: number, k: number, s: string, richtung: Richtung) {
+    if (richtung === "rechts" || richtung === "links") {
+      const schritt = richtung === "rechts" ? 1 : -1;
+      const z = zeilen[j];
+      if (z?.art === "punkt" && z.e.mlp && nebeneinander) {
+        const i = sprachen.indexOf(s) + schritt;
+        if (i >= 0 && i < sprachen.length) {
+          starteBei(j, k, sprachen[i] ?? "");
+          return;
+        }
+        const nk = k + schritt;
+        if (nk < 0 || nk >= spalten.length) {
+          setBearbeitung(null);
+          return;
+        }
+        starteBei(j, nk, (schritt > 0 ? sprachen[0] : sprachen[sprachen.length - 1]) ?? "");
+        return;
+      }
+      const nk = k + schritt;
+      if (nk < 0 || nk >= spalten.length) {
+        setBearbeitung(null);
+        return;
+      }
+      starteBei(j, nk, s);
+      return;
+    }
+    const a = spalten[k];
+    if (a === undefined) return;
+    let nj = j;
+    do nj += richtung === "unten" ? 1 : -1;
+    while (nj >= 0 && nj < zeilen.length && zellSchluessel(zeilen[nj], a, s) === null);
+    if (nj < 0 || nj >= zeilen.length) {
+      setBearbeitung(null);
+      return;
+    }
+    starteBei(nj, k, s);
+  }
+
+  /** Ein Entwurf, der wieder dem gespeicherten Wert gleicht, ist keine Änderung mehr. */
+  function bereinige(schluessel: string) {
+    if (istHierarchieSchluessel(schluessel)) {
+      const [a = "", stufe = "0"] = schluessel.split("|");
+      const gespeichert = pfadNach.get(a)?.[Number(stufe)] ?? "";
+      setHEntwurf((v) => (v[schluessel] === gespeichert ? ohne(v, schluessel) : v));
+    } else {
+      const gespeichert = werteNach.get(schluessel)?.wert ?? "";
+      setEntwurf((v) => (v[schluessel] === gespeichert ? ohne(v, schluessel) : v));
+    }
+  }
+
+  function beendeBei(j: number, k: number, s: string, schluessel: string, wie: Ende) {
+    if (wie === "abbruch") {
+      const vor = vorBearbeitung.current;
+      if (vor?.schluessel === schluessel) {
+        const setzer = istHierarchieSchluessel(schluessel) ? setHEntwurf : setEntwurf;
+        setzer((v) =>
+          vor.wert === undefined ? ohne(v, schluessel) : { ...v, [schluessel]: vor.wert },
+        );
+      }
+      setBearbeitung((b) => (b === schluessel ? null : b));
+      return;
+    }
+    bereinige(schluessel);
+    if (wie === "fertig") {
+      // Nur die eigene Bearbeitung beenden: ein Tab hat womöglich schon die nächste begonnen,
+      // und das Blur der alten Zelle kommt danach.
+      setBearbeitung((b) => (b === schluessel ? null : b));
+      return;
+    }
+    gehe(j, k, s, wie);
+  }
 
   const offeneAenderungen =
     Object.keys(entwurf).length +
     Object.keys(dokEntwurf).length +
-    Object.keys(assetEntwurf).length +
+    Object.keys(assetEntwurf).filter((k) => assetEntwurf[k] !== k).length +
     Object.keys(ebeneEntwurf).length +
     new Set(Object.keys(hEntwurf).map((k) => k.split("|")[0])).size;
 
   // Dem Wächter im Rahmen melden, damit ein Bereichswechsel nicht still verwirft.
   useMeldeOffen(offeneAenderungen);
+
+  function verwerfen() {
+    setEntwurf({});
+    setHEntwurf({});
+    setEbeneEntwurf({});
+    setDokEntwurf({});
+    setAssetEntwurf({});
+    setBearbeitung(null);
+    setFehler(null);
+  }
 
   async function speichern() {
     setFehler(null);
@@ -361,18 +622,13 @@ export function AssetsUndWerte() {
       }
 
       await senden(liste);
-      setEntwurf({});
-      setHEntwurf({});
-      setEbeneEntwurf({});
-      setDokEntwurf({});
-      // Die Auswahl trägt die alten Kennungen; sonst zeigt das Raster nach dem Umbenennen
-      // leere Spalten, weil es Assets sucht, die es nicht mehr gibt.
-      setAuswahl((v) =>
-        v === null ? null : v.map((x) => (assetEntwurf[x] !== undefined ? assetEntwurf[x] : x)),
-      );
-      setAssetEntwurf({});
-      setBearbeitung(null);
-      await neuLaden();
+      /*
+       * Erst nachladen, dann die Entwürfe leeren. Andersherum stünde für einen Augenblick
+       * der alte Wert in der Zelle, bis der neue Stand da ist, und das sieht aus, als hätte
+       * das Speichern nicht gegriffen.
+       */
+      await neuLaden(true);
+      verwerfen();
     } catch (ursache) {
       /*
        * Die Entwürfe bleiben stehen. Der Server wendet alles oder nichts an, es ist also
@@ -384,7 +640,50 @@ export function AssetsUndWerte() {
     }
   }
 
-  if (bestand === null || !werteDa) {
+  // --- Plus-Spalte und Plus-Zeilen ---
+  const plusAssetText = plusAsset.trim();
+  const plusAssetFehler =
+    plusAssetText === ""
+      ? null
+      : verboteneZeichen(plusAssetText).length > 0
+        ? t("assets.itemIdVerboten", { zeichen: verboteneZeichen(plusAssetText).join(" ") })
+        : spalten.includes(plusAssetText)
+          ? t("assets.itemIdBelegt")
+          : null;
+  const plusPunktText = plusPunkt.trim();
+  const plusPunktFehler =
+    plusPunktText === ""
+      ? null
+      : verboteneZeichen(plusPunktText).length > 0
+        ? t("assets.itemIdVerboten", { zeichen: verboteneZeichen(plusPunktText).join(" ") })
+        : (eigenschaften ?? []).some((e) => e.propertyId === plusPunktText)
+          ? t("assets.propertyIdBelegt")
+          : null;
+
+  async function assetAnlegen(kennung: string) {
+    if (await sofort([{ art: "item-neu", itemId: kennung }])) {
+      setPlusAsset("");
+      setSprungziel(kennung);
+    }
+  }
+
+  async function punktAnlegen() {
+    if (plusPunktText === "" || plusPunktFehler !== null || speichert) return;
+    const ok = await sofort([{ art: "eigenschaft-neu", propertyId: plusPunktText, typ: plusTyp }]);
+    if (ok) {
+      setPlusPunkt("");
+      const el = scroller.current;
+      if (el !== null) el.scrollTop = el.scrollHeight;
+    }
+  }
+
+  async function ebeneAnlegen() {
+    const name = plusEbene.trim();
+    if (name === "" || speichert) return;
+    if (await sofort([{ art: "ebene-neu", level: ebenenAnzahl + 1, name }])) setPlusEbene("");
+  }
+
+  if (bestand === null) {
     /*
      * **Auch ohne `laedt`.** Ein Bestand, der noch nicht da ist, ist kein leerer Bestand;
      * beides gleich zu behandeln zeigt dem Nutzer einen Leerzustand über Daten, die eine
@@ -393,30 +692,29 @@ export function AssetsUndWerte() {
     return <Ladeanzeige text={t("assets.laedt")} />;
   }
 
-  const leer = (bestand?.eigenschaften.length ?? 0) === 0 && (bestand?.items.length ?? 0) === 0;
+  const leer = bestand.eigenschaften.length === 0 && bestand.items.length === 0;
+  const inhaltBreite = spalten.length * breite + PLUSSPALTE;
+  const hinweis =
+    plusAssetFehler ??
+    plusPunktFehler ??
+    (suchtext === ""
+      ? null
+      : gesucht.length === 0 && assetTreffer !== null
+        ? t("assets.assetGefunden", { id: assetTreffer })
+        : gesucht.length === 0
+          ? t("assets.keineTreffer")
+          : t("assets.treffer", { count: gesucht.length }));
+  const hinweisIstFehler = plusAssetFehler !== null || plusPunktFehler !== null;
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 14,
-        padding: "22px 22px 14px",
-        minHeight: 0,
-        flex: 1,
-      }}
-    >
+    <div style={{ display: "flex", flexDirection: "column", gap: 14, minHeight: 0, flex: 1 }}>
       <Bereichskopf
         titel={t("assets.titel")}
-        kennzahlen={[
-          { wert: String(bestand?.eigenschaften.length ?? 0), label: t("assets.eigenschaften") },
-          { wert: String(bestand?.items.length ?? 0), label: t("assets.assets") },
-          {
-            wert: `${String(belegungInProzent(bestand?.eigenschaften.length ?? 0, spalten.length, werteNach))} %`,
-            label: t("assets.zellenBelegt"),
-            farbe: "var(--c-akzent)",
-          },
-        ]}
+        untertitel={t("assets.ueberblick", {
+          assets: bestand.items.length.toLocaleString(),
+          punkte: bestand.eigenschaften.length.toLocaleString(),
+        })}
+        rechts={leer ? undefined : <div style={{ display: "flex", gap: 8 }}>{excel.knoepfe}</div>}
       />
 
       {leer ? (
@@ -427,8 +725,7 @@ export function AssetsUndWerte() {
             aktion={
               /*
                 Zwei Wege, nicht einer. Der Leerzustand bot bis zum 24.08.2026 allein den
-                Excel-Import an, und da im Leerzustand auch die Werkzeugleiste nicht steht,
-                gab es keinen Weg zum ersten Asset ohne eine Tabelle.
+                Excel-Import an, und es gab keinen Weg zum ersten Asset ohne eine Tabelle.
               */
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
                 <Knopf art="haupt" onClick={excel.waehlen}>
@@ -436,7 +733,7 @@ export function AssetsUndWerte() {
                 </Knopf>
                 <Knopf
                   onClick={() => {
-                    setNeuesAsset({ stelle: 0, name: "" });
+                    setNeuesAsset("");
                   }}
                 >
                   {t("assets.assetAnlegen")}
@@ -444,34 +741,18 @@ export function AssetsUndWerte() {
               </div>
             }
           />
-          {/*
-            Der Leerzustand ist der einzige Ort, an dem die Knöpfe der Werkzeugleiste nicht
-            stehen; der versteckte Dateiwähler hängt aber an ihnen. Also stehen sie hier
-            unsichtbar mit, damit der Knopf oben etwas zum Anklicken hat.
-          */}
+          {/* Der versteckte Dateiwähler hängt an den Knöpfen; hier stehen sie unsichtbar mit. */}
           <div style={{ display: "none" }}>{excel.knoepfe}</div>
         </Glaskarte>
       ) : (
         <>
           <Werkzeugleiste>
-            <Kippschalter an={nurBelegt} setzen={setNurBelegt} text={t("assets.nurBelegte")} />
-            <Kippschalter an={hierarchieAn} setzen={setHierarchieAn} text={t("assets.hierarchie")} />
-            {/*
-              Der benannte Weg zu einer neuen Ebene. Die Einfügemarken an den Zeilenfugen
-              können ihn nicht ersetzen: sie entstehen aus den **vorhandenen** Ebenen, und bei
-              leerer Hierarchie gibt es keine einzige, an der eine Marke hängen könnte. Genau
-              deshalb war eine leere Hierarchie bis zum 24.08.2026 nicht zu füllen. Der Knopf
-              hängt ans Ende, wie die Marken auch immer nach unten einfügen.
-            */}
-            {hierarchieAn && (
-              <Knopf
-                onClick={() => {
-                  setNeueEbene({ level: ebenenZeilen.length + 1, name: "" });
-                }}
-              >
-                {t("assets.ebeneAnlegen")}
-              </Knopf>
-            )}
+            <Suchfeld
+              wert={suche}
+              setzen={setSuche}
+              platzhalter={t("assets.suchen")}
+              breite={{ flex: "1 1 260px", maxWidth: 400 }}
+            />
             <Segmentgruppe
               label={t("assets.zeilenart")}
               gewaehlt={zeilenart}
@@ -493,57 +774,23 @@ export function AssetsUndWerte() {
                 ]}
               />
             )}
-            <Suchfeld
-              wert={suche}
-              setzen={setSuche}
-              platzhalter={t("assets.suchen")}
-              breite={{ flex: 1, minWidth: 150, maxWidth: 250 }}
-            />
-            {/*
-              Der Assetwähler ist im Entwurf gezeichnet, aber an keinen Knopf gebunden. Ohne
-              Auslöser ist er nicht erreichbar, also bekommt er hier einen.
-            */}
-            <Knopf
-              onClick={() => {
-                setWaehlerOffen(true);
+            <Kippschalter an={nurBelegt} setzen={setNurBelegt} text={t("assets.nurBelegte")} />
+            <Kippschalter an={hierarchieAn} setzen={setHierarchieAn} text={t("assets.hierarchie")} />
+            <span
+              role={hinweisIstFehler ? "alert" : "status"}
+              style={{
+                marginLeft: "auto",
+                fontSize: "var(--t-ui)",
+                color: hinweisIstFehler ? "var(--c-fehler-text)" : "var(--c-schrift-still)",
               }}
             >
-              {t("assets.spaltenWaehlen", { anzahl: spalten.length })}
-            </Knopf>
-            {/*
-              Der benannte Weg zu einem neuen Asset. Bis zum 24.08.2026 gab es nur die
-              Einfügemarke in der Spaltenfuge: 20 Pixel breit und bis zum Überfahren
-              vollständig unsichtbar. Wer sie nicht kennt, findet sie nicht, und ein Kollege
-              hat den ganzen Bildschirm für „nur mit Excel zu füllen" gehalten.
-            */}
-            <Knopf
-              onClick={() => {
-                setNeuesAsset({ stelle: spalten.length, name: "" });
-              }}
-            >
-              {t("assets.assetAnlegen")}
-            </Knopf>
-            <div style={{ flex: 1 }} />
-
-            {/*
-              Herunterladen und Einlesen stehen im Entwurf ganz rechts in der Werkzeugleiste
-              (`Assets und Werte.dc.html:145-159`), und dort gehören sie hin: dieser Bildschirm
-              ist der, auf dem jemand mit einer Tabelle arbeitet. Die Vorschau mit den
-              Beanstandungen steht seit dem 13.08.2026 als Dialog darüber statt in einem
-              anderen Bereich.
-            */}
-            {excel.knoepfe}
-
-            <Aenderungszaehler
-              anzahl={offeneAenderungen}
-              speichern={() => void speichern()}
-              laeuft={speichert}
-            />
+              {hinweis}
+            </span>
           </Werkzeugleiste>
 
           {fehler !== null && (
             <span role="alert" style={{ color: "var(--c-fehler-text)", fontSize: "var(--t-ui)" }}>
-              {fehler} {t("assets.fehlerNachsatz")}
+              {fehler} {offeneAenderungen > 0 ? t("assets.fehlerNachsatz") : ""}
             </span>
           )}
 
@@ -557,21 +804,16 @@ export function AssetsUndWerte() {
                 width: KOPFSPALTE,
                 height: KOPFZEILE,
                 zIndex: 4,
-                background: "var(--deckend, #0C2C58)",
-                borderRight: "1px solid rgb(255 255 255 / 0.2)",
-                borderBottom: "1px solid rgb(255 255 255 / 0.2)",
+                background: "#fff",
+                borderRight: "1px solid var(--glas-rand)",
+                borderBottom: "1px solid var(--c-rand-feld)",
                 display: "flex",
-                flexDirection: "column",
-                justifyContent: "flex-end",
-                gap: 4,
-                padding: "0 14px 8px",
+                alignItems: "flex-end",
+                padding: "0 14px 10px",
                 boxSizing: "border-box",
               }}
             >
-              <span className="mikro">{t("assets.eigenschaft")}</span>
-              <span className="font-mono" style={{ fontSize: 11, opacity: 0.64 }}>
-                {t(nurBelegt ? "assets.belegteInAuswahl" : "assets.alleImModell")}
-              </span>
+              <span className="mikro">{t("assets.datenpunkt")}</span>
             </div>
 
             {/* Spaltenkopf */}
@@ -584,111 +826,133 @@ export function AssetsUndWerte() {
                 height: KOPFZEILE,
                 zIndex: 3,
                 overflow: "hidden",
-                background: "#0C2C58",
-                borderBottom: "1px solid rgb(255 255 255 / 0.2)",
+                background: "#fff",
+                borderBottom: "1px solid var(--c-rand-feld)",
               }}
             >
               <div ref={kopfzeile} style={{ position: "absolute", top: 0, left: 0, height: "100%" }}>
-                {spalten.slice(vonSpalte, bisSpalte).map((a, i) => (
-                  <div
-                    key={a}
-                    style={{
-                      position: "absolute",
-                      top: 0,
-                      left: (vonSpalte + i) * breite,
-                      width: breite,
-                      height: KOPFZEILE,
-                      padding: "9px 12px 0",
-                      borderRight: "1px solid rgb(255 255 255 / 0.13)",
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: 5,
-                      overflow: "hidden",
-                      boxSizing: "border-box",
-                    }}
-                  >
-                    {/*
-                      Die Item-ID ist bearbeitbar, daneben das Kreuz zum Entfernen, dazwischen
-                      der Punkt für eine offene Änderung. Genau so zeichnet der Entwurf den
-                      Spaltenkopf (`Assets und Werte.dc.html:183-193`).
-
-                      **Umbenennen ist der gefährlichste Handgriff des Bildschirms**, deshalb
-                      geht er in den Entwurf und nicht sofort hinaus: die DTI findet das Asset
-                      danach unter der alten Kennung nicht mehr.
-                    */}
-                    <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 0 }}>
-                      <AssetName
-                        id={assetEntwurf[a] ?? a}
-                        geaendert={assetEntwurf[a] !== undefined}
-                        setzen={(w) => {
-                          setAssetEntwurf((v) => ({ ...v, [a]: w }));
-                        }}
-                      />
-                      {assetEntwurf[a] !== undefined && (
-                        <span
-                          aria-hidden
-                          title="ungespeicherte Änderung"
-                          style={{
-                            width: 6,
-                            height: 6,
-                            flex: "none",
-                            borderRadius: "50%",
-                            background: "var(--c-akzent)",
+                {spalten.slice(vonSpalte, bisSpalte).map((a, i) => {
+                  const pfad = pfadNach.get(a) ?? [];
+                  return (
+                    <div
+                      key={a}
+                      className="kopfzelle"
+                      data-asset={a}
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        left: (vonSpalte + i) * breite,
+                        width: breite,
+                        height: KOPFZEILE,
+                        padding: "8px 12px 0",
+                        borderRight: "1px solid var(--glas-rand)",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: 3,
+                        overflow: "hidden",
+                        boxSizing: "border-box",
+                        background: hervorgehoben === a ? "var(--c-akzent-flaeche)" : "#fff",
+                        transition: "background var(--dauer) var(--kurve)",
+                      }}
+                    >
+                      {/*
+                        **Umbenennen ist der gefährlichste Handgriff des Bildschirms**, deshalb
+                        geht er in den Entwurf und nicht sofort hinaus: die DTI findet das Asset
+                        danach unter der alten Kennung nicht mehr.
+                      */}
+                      <div style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+                        <AssetName
+                          id={assetEntwurf[a] ?? a}
+                          geaendert={assetEntwurf[a] !== undefined && assetEntwurf[a] !== a}
+                          setzen={(w) => {
+                            setAssetEntwurf((v) => ({ ...v, [a]: w }));
                           }}
                         />
-                      )}
-                      <Kreuz
-                        titel={t("assets.assetEntfernenTitel", { id: a })}
-                        onClick={(el) => {
-                          setFrage({
-                            anker: ankerVon(el, 340, 220),
-                            titel: t("assets.assetEntfernenTitel", { id: a }),
-                            text: t("assets.assetEntfernenText"),
-                            ja: () => {
-                              setAuswahl((v) => (v ?? spalten).filter((x) => x !== a));
-                              void sofort([{ art: "item-weg", itemId: a }]);
-                            },
-                          });
-                        }}
-                      />
-                    </div>
-                    {sprache === "alle" && sprachen.length > 1 && (
-                      <div style={{ display: "flex", height: 17, margin: "auto -12px 0" }}>
-                        {sprachen.map((s, n) => (
-                          <span
-                            key={s}
-                            className="mikro"
-                            style={{
-                              flex: 1,
-                              padding: "0 11px",
-                              borderLeft: n === 0 ? "0" : "1px solid rgb(255 255 255 / 0.08)",
-                              borderTop: "1px solid rgb(255 255 255 / 0.13)",
-                              background: n === 0 ? "transparent" : "rgb(255 255 255 / 0.025)",
-                              opacity: 0.8,
+                        <span className="nur-ueber">
+                          <Kreuz
+                            titel={t("assets.assetEntfernenTitel", { id: a })}
+                            onClick={(el) => {
+                              setFrage({
+                                anker: ankerVon(el, 340, 220),
+                                titel: t("assets.assetEntfernenTitel", { id: a }),
+                                text: t("assets.assetEntfernenText"),
+                                ja: () => {
+                                  void sofort([{ art: "item-weg", itemId: a }]);
+                                },
+                              });
                             }}
-                          >
-                            {s.toUpperCase()}
-                          </span>
-                        ))}
+                          />
+                        </span>
                       </div>
-                    )}
-                  </div>
-                ))}
+                      {nebeneinander ? (
+                        <div style={{ display: "flex", margin: "auto -12px 0", height: 17 }}>
+                          {sprachen.map((s, n) => (
+                            <span
+                              key={s}
+                              className="mikro"
+                              style={{
+                                flex: 1,
+                                padding: "0 12px",
+                                borderLeft: n === 0 ? "0" : "1px solid var(--glas-rand)",
+                              }}
+                            >
+                              {s.toUpperCase()}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span
+                          title={pfad.join(" / ")}
+                          style={{
+                            fontSize: 11.5,
+                            color: "var(--c-schrift-stiller)",
+                            whiteSpace: "nowrap",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
+                          {pfad.at(-1) ?? ""}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
 
                 {/*
-                  Einfügemarken an den Spaltenfugen, nach `:202-204`. Eine mehr als Spalten:
-                  die letzte hängt hinten an, sonst ließe sich nichts ans Ende setzen.
+                  Die Plus-Spalte. Hier entsteht ein Asset: Item ID tippen, Enter. Bis zum
+                  11.12.2026 ging das über einen Dialog, erreichbar über einen Knopf oder eine
+                  bis zum Überfahren unsichtbare Marke in der Spaltenfuge.
                 */}
-                {Array.from({ length: spalten.length + 1 }, (_, k) => (
-                  <Einfuegemarke
-                    key={`asset-${String(k)}`}
-                    titel={t("assets.assetEinfuegen")}
-                    style={{ top: 9, left: Math.max(0, k * breite - 10) }}
-                    onClick={() => {
-                      setNeuesAsset({ stelle: k, name: "" });
+                <div
+                  style={{
+                    position: "absolute",
+                    top: 0,
+                    left: spalten.length * breite,
+                    width: PLUSSPALTE,
+                    height: KOPFZEILE,
+                    padding: "10px 10px 0",
+                    boxSizing: "border-box",
+                  }}
+                >
+                  <input
+                    className="plus-feld font-mono"
+                    value={plusAsset}
+                    aria-invalid={plusAssetFehler !== null}
+                    aria-label={t("assets.plusAssetHinweis")}
+                    title={plusAssetFehler ?? t("assets.plusAssetHinweis")}
+                    placeholder={t("assets.plusAsset")}
+                    disabled={speichert}
+                    onChange={(e) => {
+                      setPlusAsset(e.target.value);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "Escape") setPlusAsset("");
+                      if (e.key === "Enter" && plusAssetText !== "" && plusAssetFehler === null) {
+                        void assetAnlegen(plusAssetText);
+                      }
                     }}
                   />
-                ))}
+                </div>
               </div>
             </div>
 
@@ -702,21 +966,20 @@ export function AssetsUndWerte() {
                 bottom: 0,
                 zIndex: 2,
                 overflow: "hidden",
-                background: "rgb(12 44 88 / 0.92)",
+                background: "#fff",
                 borderRight: "1px solid var(--glas-rand)",
-                boxShadow: "14px 0 22px -18px rgb(2 10 26 / 0.95)",
+                boxShadow: "8px 0 16px -14px rgb(27 29 38 / 0.18)",
               }}
             >
               <div ref={kopfspalte} style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
                 {Array.from({ length: bisZeile - vonZeile }, (_, n) => {
                   const j = vonZeile + n;
-                  const istEbene = j < ebenenZeilen.length;
-                  const ebene = ebenenZeilen[j];
-                  const e = eigenschaftsZeilen[j - ebenenZeilen.length];
-                  const letzteEbene = istEbene && j === ebenenZeilen.length - 1;
+                  const z = zeilen[j];
+                  if (z === undefined) return null;
                   return (
                     <div
                       key={j}
+                      className="kopfzelle"
                       style={{
                         position: "absolute",
                         left: 0,
@@ -726,100 +989,45 @@ export function AssetsUndWerte() {
                         display: "flex",
                         alignItems: "center",
                         gap: 8,
-                        padding: "0 12px",
+                        padding: "0 10px 0 14px",
                         boxSizing: "border-box",
-                        borderBottom: letzteEbene
-                          ? "2px solid rgb(255 255 255 / 0.28)"
-                          : "1px solid rgb(255 255 255 / 0.05)",
-                        background: istEbene
-                          ? "rgb(0 165 135 / 0.14)"
-                          : j % 2 === 1
-                            ? "rgb(255 255 255 / 0.018)"
-                            : "transparent",
+                        borderBottom:
+                          z.art === "plusEbene"
+                            ? "1px solid var(--c-rand-feld)"
+                            : "1px solid var(--glas-rand)",
+                        background:
+                          z.art === "ebene" || z.art === "plusEbene" ? "var(--c-mulde)" : "#fff",
                       }}
                     >
-                      <span
-                        className="mikro"
-                        style={{
-                          width: 38,
-                          flex: "none",
-                          color: istEbene
-                            ? "var(--c-akzent-hell)"
-                            : e?.typ === "document"
-                              ? "var(--c-dokument-text)"
-                              : "var(--c-schrift-still)",
-                        }}
-                      >
-                        {istEbene ? `LVL ${String(j + 1)}` : e?.typ === "document" ? "DOC" : "PROP"}
-                      </span>
-                      {istEbene && ebene !== undefined ? (
-                        /*
-                         * Die Bezeichnung der Ebene ist bearbeitbar, wie im Entwurf
-                         * (`Assets und Werte.dc.html:216-221`, `title="Bezeichnung ändern"`).
-                         * Sie steht in `GET /product/hierarchy/levels` und ist damit ein
-                         * Feld wie jedes andere, kein Beschriftungstext.
-                         */
-                        <EbenenName
-                          name={ebeneEntwurf[ebene.level] ?? ebene.name}
-                          geaendert={ebeneEntwurf[ebene.level] !== undefined}
-                          setzen={(w) => {
-                            setEbeneEntwurf((v) => ({ ...v, [ebene.level]: w }));
-                          }}
-                        />
-                      ) : (
-                        <span
-                          className="font-mono"
-                          style={{
-                            flex: 1,
-                            fontSize: "var(--t-mono)",
-                            whiteSpace: "nowrap",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            color: (e?.belegt ?? 0) > 0 ? "#fff" : "rgb(255 255 255 / 0.5)",
-                          }}
-                          title={e?.propertyId}
-                        >
-                          {e?.propertyId}
-                        </span>
-                      )}
-                      {e?.mlp === true && (
-                        <span className="font-mono" style={{ fontSize: 10, opacity: 0.64 }}>
-                          {sprachen.map((s) => s.toUpperCase()).join(" ")}
-                        </span>
-                      )}
-                      {/*
-                        Das Löschkreuz gibt es nur an Ebenen und nur, solange mehr als eine
-                        übrig ist (`loeschbar` im Entwurf, `:926`). Ohne eine einzige Ebene
-                        ließe sich der Bestand nicht mehr als Excel-Blatt schreiben.
-                      */}
-                      {istEbene && ebene !== undefined && ebenenZeilen.length > 1 && (
-                        <Kreuz
-                          titel={t("assets.ebeneEntfernenTitel", { name: ebene.name })}
-                          onClick={(el) => {
-                            setFrage({
-                              anker: ankerVon(el, 340, 220),
-                              titel: t("assets.ebeneEntfernenTitel", { name: ebene.name }),
-                              text: t("assets.ebeneEntfernenText"),
-                              ja: () => {
-                                void sofort([{ art: "ebene-weg", level: ebene.level }]);
-                              },
-                            });
-                          }}
-                        />
-                      )}
+                      <Zeilenkopf
+                        zeile={z}
+                        sprachen={sprachen}
+                        ebeneEntwurf={ebeneEntwurf}
+                        setEbeneEntwurf={setEbeneEntwurf}
+                        ebenenAnzahl={ebenenAnzahl}
+                        fragen={setFrage}
+                        sofort={(liste) => void sofort(liste)}
+                        plusEbene={plusEbene}
+                        setPlusEbene={setPlusEbene}
+                        ebeneAnlegen={() => void ebeneAnlegen()}
+                        plusPunkt={plusPunkt}
+                        setPlusPunkt={setPlusPunkt}
+                        plusPunktFehler={plusPunktFehler}
+                        plusTyp={plusTyp}
+                        setPlusTyp={setPlusTyp}
+                        punktAnlegen={() => void punktAnlegen()}
+                        gesperrt={speichert}
+                      />
                     </div>
                   );
                 })}
 
                 {/*
-                  Einfügemarken an den Zeilenfugen, nach `:228-230`: unsichtbar, bis man sie
-                  überfährt. Sie liegen **im** mitscrollenden Streifen, damit sie an der Fuge
-                  bleiben. Eingefügt wird immer **unter** der Fuge, ganz oben geht nicht: eine
-                  Ebene über der obersten wäre ein neues Wurzelsegment für den gesamten
-                  Bestand, und das ist keine Nebenbei-Entscheidung.
+                  Einfügemarken an den Zeilenfugen der Hierarchie, unsichtbar bis zum Überfahren.
+                  Ans Ende geht es über die Plus-Zeile; die Marken sind für den Fall dazwischen.
                 */}
                 {hierarchieAn &&
-                  ebenenZeilen.map((ebene, n) => (
+                  (ebenen ?? []).slice(0, -1).map((ebene, n) => (
                     <Einfuegemarke
                       key={`ebene-${String(ebene.level)}`}
                       titel={t("assets.ebeneEinfuegen")}
@@ -836,6 +1044,7 @@ export function AssetsUndWerte() {
             <div
               ref={scroller}
               onScroll={beimScrollen}
+              data-raster
               style={{
                 position: "absolute",
                 top: KOPFZEILE,
@@ -848,15 +1057,16 @@ export function AssetsUndWerte() {
               <div
                 style={{
                   position: "relative",
-                  width: (spalten.length + 1) * breite,
-                  height: zeilenGesamt * ZEILENHOEHE,
+                  width: inhaltBreite,
+                  // Luft unter der letzten Zeile, solange die Speicherleiste darüber schwebt.
+                  height: zeilen.length * ZEILENHOEHE + (offeneAenderungen > 0 ? 72 : 0),
                 }}
               >
                 {Array.from({ length: bisZeile - vonZeile }, (_, n) => {
                   const j = vonZeile + n;
-                  const istEbene = j < ebenenZeilen.length;
-                  const e = eigenschaftsZeilen[j - ebenenZeilen.length];
-                  const letzteEbene = istEbene && j === ebenenZeilen.length - 1;
+                  const z = zeilen[j];
+                  if (z === undefined) return null;
+                  const muldig = z.art === "ebene" || z.art === "plusEbene";
                   return (
                     <div
                       key={j}
@@ -865,155 +1075,165 @@ export function AssetsUndWerte() {
                         left: 0,
                         top: j * ZEILENHOEHE,
                         height: ZEILENHOEHE,
-                        width: spalten.length * breite,
-                        borderBottom: letzteEbene
-                          ? "2px solid rgb(255 255 255 / 0.28)"
-                          : "1px solid rgb(255 255 255 / 0.05)",
-                        background: istEbene
-                          ? "rgb(0 165 135 / 0.14)"
-                          : j % 2 === 1
-                            ? "rgb(255 255 255 / 0.018)"
-                            : "transparent",
+                        width: inhaltBreite,
+                        borderBottom:
+                          z.art === "plusEbene"
+                            ? "1px solid var(--c-rand-feld)"
+                            : "1px solid var(--glas-rand)",
+                        background: muldig ? "var(--c-mulde)" : "transparent",
                         boxSizing: "border-box",
                       }}
                     >
-                      {spalten.slice(vonSpalte, bisSpalte).map((a, i) => {
-                        const links = (vonSpalte + i) * breite;
-                        if (istEbene) {
+                      {(z.art === "ebene" || z.art === "punkt") &&
+                        spalten.slice(vonSpalte, bisSpalte).map((a, i) => {
+                          const k = vonSpalte + i;
+                          const links = k * breite;
+                          if (z.art === "ebene") {
+                            /*
+                             * Die Stelle im Pfad kommt aus `level - 1`, nicht aus der
+                             * Zeilennummer: die stimmen heute überein, aber ein Filter über den
+                             * Zeilen würde das stillschweigend zerreißen.
+                             */
+                            const stufe = z.level - 1;
+                            const hSchluessel = `${a}|${String(stufe)}`;
+                            return (
+                              <Zelle key={a} links={links} breite={breite}>
+                                <Teilfeld
+                                  erster
+                                  schluessel={hSchluessel}
+                                  wert={undefined}
+                                  grundwert={pfadNach.get(a)?.[stufe] ?? ""}
+                                  rueckfallWert={() => ""}
+                                  sprache=""
+                                  istDokument={false}
+                                  entwurf={hEntwurf[hSchluessel]}
+                                  inBearbeitung={bearbeitung === hSchluessel}
+                                  starte={() => {
+                                    beginne(hSchluessel);
+                                  }}
+                                  beende={(wie) => {
+                                    beendeBei(j, k, "", hSchluessel, wie);
+                                  }}
+                                  setzen={(w) => {
+                                    setHEntwurf((v) => ({ ...v, [hSchluessel]: w }));
+                                  }}
+                                  fokusWaechter={fokus}
+                                />
+                              </Zelle>
+                            );
+                          }
+                          const e = z.e;
+                          if (!geladen.has(a)) {
+                            return (
+                              <Zelle key={a} links={links} breite={breite}>
+                                <span aria-hidden className="platzhalter-balken" />
+                              </Zelle>
+                            );
+                          }
                           /*
-                           * Auch die Hierarchiezellen sind bearbeitbar. Der Entwurf setzt sie
-                           * genau wie die Datenpunktzellen; unterschiedlich ist nur der
-                           * Hintergrund. Bis zum 12.08.2026 nahmen sie hier einen eigenen
-                           * Zweig, der gar kein Eingabefeld erzeugte.
-                           *
-                           * Die Stelle im Pfad kommt aus `level - 1`, nicht aus der
-                           * Zeilennummer: die stimmen heute überein, aber ein Filter über den
-                           * Zeilen würde das stillschweigend zerreißen.
+                           * Eine mehrsprachige Eigenschaft **ohne jede Sprache** hat kein Feld,
+                           * in das etwas gehörte. Statt der stummen Leerfläche steht der Weg
+                           * dorthin.
                            */
-                          const stufe = (ebenenZeilen[j]?.level ?? j + 1) - 1;
-                          const hSchluessel = `${a}|${String(stufe)}`;
-                          const roh =
-                            bestand?.items.find((x) => x.itemId === a)?.hierarchiePfad ?? [];
+                          if (e.mlp && sprachen.length === 0) {
+                            return (
+                              <Zelle key={a} links={links} breite={breite}>
+                                <span
+                                  title={t("assets.ohneSpracheHinweis")}
+                                  style={{
+                                    padding: "0 12px",
+                                    fontSize: "var(--t-mikro)",
+                                    color: "var(--c-warn-text)",
+                                    alignSelf: "center",
+                                  }}
+                                >
+                                  {t("assets.ohneSprache")}
+                                </span>
+                              </Zelle>
+                            );
+                          }
+                          const teile = nebeneinander && e.mlp ? sprachen : [e.mlp ? (sprache === "alle" ? (sprachen[0] ?? "") : sprache) : ""];
                           return (
                             <Zelle key={a} links={links} breite={breite}>
-                              <Teilfeld
-                                erster
-                                schluessel={hSchluessel}
-                                wert={undefined}
-                                grundwert={roh[stufe] ?? ""}
-                                rueckfallWert={() => ""}
-                                sprache=""
-                                istDokument={false}
-                                entwurf={hEntwurf[hSchluessel]}
-                                inBearbeitung={bearbeitung === hSchluessel}
-                                starte={() => {
-                                  setBearbeitung(hSchluessel);
-                                }}
-                                beende={() => {
-                                  setBearbeitung(null);
-                                }}
-                                setzen={(w) => {
-                                  setHEntwurf((v) => ({ ...v, [hSchluessel]: w }));
-                                }}
-                                fokusWaechter={fokus}
-                              />
+                              {teile.map((s, ti) => {
+                                const sch = schluesselVon(e.propertyId, a, s);
+                                return (
+                                  <Teilfeld
+                                    key={s === "" ? "-" : s}
+                                    erster={ti === 0}
+                                    schluessel={sch}
+                                    wert={werteNach.get(sch)}
+                                    rueckfall={
+                                      e.mlp && !werteNach.has(sch)
+                                        ? sprachen.find((andere) =>
+                                            werteNach.has(schluesselVon(e.propertyId, a, andere)),
+                                          )
+                                        : undefined
+                                    }
+                                    rueckfallWert={(andere: string) =>
+                                      werteNach.get(schluesselVon(e.propertyId, a, andere))?.wert ?? ""
+                                    }
+                                    sprache={s}
+                                    istDokument={e.typ === "document"}
+                                    dokEntwurf={dokEntwurf[sch]}
+                                    dateiNameVon={(id) => dateien.find((d) => d.id === id)?.name ?? ""}
+                                    dokWaehlen={(el) => {
+                                      setDokSuche("");
+                                      setDokWahl({
+                                        schluessel: sch,
+                                        anker: ankerVon(el, 360, 340),
+                                        name: e.propertyId,
+                                      });
+                                    }}
+                                    entwurf={entwurf[sch]}
+                                    inBearbeitung={bearbeitung === sch}
+                                    starte={() => {
+                                      beginne(sch);
+                                    }}
+                                    beende={(wie) => {
+                                      beendeBei(j, k, s, sch, wie);
+                                    }}
+                                    setzen={(w) => {
+                                      setEntwurf((v) => ({ ...v, [sch]: w }));
+                                    }}
+                                    fokusWaechter={fokus}
+                                  />
+                                );
+                              })}
                             </Zelle>
                           );
-                        }
-                        if (e === undefined) return null;
-                        /*
-                         * Eine mehrsprachige Eigenschaft **ohne jede Sprache** hat kein Feld,
-                         * in das etwas gehörte, und eine Zelle ohne Kind ist stumm: kein
-                         * Klick, kein Eingabefeld, kein Hinweis, warum. Genau daran ist der
-                         * erste Wert einer MultiLanguageProperty bis zum 24.08.2026
-                         * gescheitert. Statt der Leerfläche steht jetzt der Weg dorthin.
-                         */
-                        if (e.mlp && sprachen.length === 0) {
-                          return (
-                            <Zelle key={a} links={links} breite={breite}>
-                              <span
-                                title={t("assets.ohneSpracheHinweis")}
-                                style={{
-                                  padding: "0 9px",
-                                  fontSize: "var(--t-mikro)",
-                                  color: "var(--c-warn)",
-                                  alignSelf: "center",
-                                }}
-                              >
-                                {t("assets.ohneSprache")}
-                              </span>
-                            </Zelle>
-                          );
-                        }
-                        const teile = sprache === "alle" && e.mlp ? sprachen : [e.mlp ? sprache : ""];
-                        return (
-                          <Zelle key={a} links={links} breite={breite}>
-                            {teile.map((s, ti) => (
-                              <Teilfeld
-                                key={s === "" ? "-" : s}
-                                erster={ti === 0}
-                                schluessel={schluesselVon(e.propertyId, a, s)}
-                                wert={werteNach.get(schluesselVon(e.propertyId, a, s))}
-                                rueckfall={
-                                  e.mlp && !werteNach.has(schluesselVon(e.propertyId, a, s))
-                                    ? sprachen.find((andere) =>
-                                        werteNach.has(schluesselVon(e.propertyId, a, andere)),
-                                      )
-                                    : undefined
-                                }
-                                rueckfallWert={(andere: string) =>
-                                  werteNach.get(schluesselVon(e.propertyId, a, andere))?.wert ?? ""
-                                }
-                                sprache={s}
-                                istDokument={e.typ === "document"}
-                                dokEntwurf={dokEntwurf[schluesselVon(e.propertyId, a, s)]}
-                                dateiNameVon={(id) => dateien.find((d) => d.id === id)?.name ?? ""}
-                                dokWaehlen={(el) => {
-                                  setDokSuche("");
-                                  setDokWahl({
-                                    schluessel: schluesselVon(e.propertyId, a, s),
-                                    anker: ankerVon(el, 360, 340),
-                                    name: e.propertyId,
-                                  });
-                                }}
-                                entwurf={entwurf[schluesselVon(e.propertyId, a, s)]}
-                                inBearbeitung={bearbeitung === schluesselVon(e.propertyId, a, s)}
-                                starte={() => {
-                                  setBearbeitung(schluesselVon(e.propertyId, a, s));
-                                }}
-                                beende={() => {
-                                  setBearbeitung(null);
-                                }}
-                                setzen={(w) => {
-                                  setzeEntwurf(schluesselVon(e.propertyId, a, s), w);
-                                }}
-                                fokusWaechter={fokus}
-                              />
-                            ))}
-                          </Zelle>
-                        );
-                      })}
+                        })}
                     </div>
                   );
                 })}
+
+                {hervorgehoben !== null && spalten.includes(hervorgehoben) && (
+                  <div
+                    aria-hidden
+                    style={{
+                      position: "absolute",
+                      top: 0,
+                      left: spalten.indexOf(hervorgehoben) * breite,
+                      width: breite,
+                      height: zeilen.length * ZEILENHOEHE,
+                      background: "rgb(0 165 135 / 0.07)",
+                      boxShadow: "inset 2px 0 0 var(--c-akzent), inset -2px 0 0 var(--c-akzent)",
+                      pointerEvents: "none",
+                    }}
+                  />
+                )}
               </div>
             </div>
           </Glaskarte>
         </>
       )}
 
-      {waehlerOffen && bestand !== null && (
-        <Assetwaehler
-          alle={bestand.items}
-          gewaehlt={spalten}
-          suche={assetSuche}
-          setSuche={setAssetSuche}
-          setzen={setAuswahl}
-          schliessen={() => {
-            setWaehlerOffen(false);
-          }}
-        />
-      )}
+      <Aenderungszaehler
+        anzahl={offeneAenderungen}
+        speichern={() => void speichern()}
+        verwerfen={verwerfen}
+        laeuft={speichert}
+      />
 
       {dokWahl !== null && (
         <Dokumentwahl
@@ -1048,42 +1268,19 @@ export function AssetsUndWerte() {
             if (verboten.length > 0) {
               return t("assets.itemIdVerboten", { zeichen: verboten.join(" ") });
             }
-            if (alleAssets.includes(w)) return t("assets.itemIdBelegt");
+            if (spalten.includes(w)) return t("assets.itemIdBelegt");
             return null;
           }}
-          wert={neuesAsset.name}
-          setzen={(w) => {
-            setNeuesAsset({ ...neuesAsset, name: w });
-          }}
+          wert={neuesAsset}
+          setzen={setNeuesAsset}
           abbrechen={() => {
             setNeuesAsset(null);
           }}
           bestaetigen={() => {
-            const kennung = neuesAsset.name.trim();
+            const kennung = neuesAsset.trim();
             if (kennung === "") return;
-            const stelle = neuesAsset.stelle;
             setNeuesAsset(null);
-            void (async () => {
-              /*
-               * Die Stelle der Marke zählt in den **sichtbaren** Spalten, der Dienst ordnet
-               * aber den ganzen Bestand. Übersetzt wird über den linken Nachbarn: die neue
-               * Spalte steht hinter dem Asset, das links von der Fuge steht. An der ersten
-               * Fuge gibt es keinen Nachbarn, dort ist es die 0.
-               */
-              const nachbar = stelle === 0 ? null : (spalten[stelle - 1] ?? null);
-              const gesamtstelle =
-                nachbar === null ? 0 : alleAssets.indexOf(nachbar) + 1;
-              await sofort([{ art: "item-neu", itemId: kennung, stelle: gesamtstelle }]);
-              // In die sichtbare Auswahl aufnehmen, an der Stelle der Marke: sonst legt man
-              // ein Asset an und sieht es nicht.
-              setAuswahl((v) => {
-                const bisher = v ?? spalten;
-                if (bisher.includes(kennung)) return bisher;
-                const neu = [...bisher];
-                neu.splice(Math.min(stelle, neu.length), 0, kennung);
-                return neu;
-              });
-            })();
+            void assetAnlegen(kennung);
           }}
         />
       )}
@@ -1132,6 +1329,172 @@ export function AssetsUndWerte() {
   );
 }
 
+/** Der Kopf einer Zeile: Ebene, Datenpunkt oder eine der Plus-Zeilen. */
+function Zeilenkopf({
+  zeile,
+  sprachen,
+  ebeneEntwurf,
+  setEbeneEntwurf,
+  ebenenAnzahl,
+  fragen,
+  sofort,
+  plusEbene,
+  setPlusEbene,
+  ebeneAnlegen,
+  plusPunkt,
+  setPlusPunkt,
+  plusPunktFehler,
+  plusTyp,
+  setPlusTyp,
+  punktAnlegen,
+  gesperrt,
+}: {
+  zeile: Zeile;
+  sprachen: string[];
+  ebeneEntwurf: Record<number, string>;
+  setEbeneEntwurf: (f: (v: Record<number, string>) => Record<number, string>) => void;
+  ebenenAnzahl: number;
+  fragen: (f: { anker: { x: number; y: number }; titel: string; text: string; ja: () => void }) => void;
+  sofort: (liste: Aenderung[]) => void;
+  plusEbene: string;
+  setPlusEbene: (w: string) => void;
+  ebeneAnlegen: () => void;
+  plusPunkt: string;
+  setPlusPunkt: (w: string) => void;
+  plusPunktFehler: string | null;
+  plusTyp: "property" | "document";
+  setPlusTyp: (w: "property" | "document") => void;
+  punktAnlegen: () => void;
+  gesperrt: boolean;
+}) {
+  const { t } = useTranslation();
+
+  if (zeile.art === "ebene") {
+    const { level, name } = zeile;
+    return (
+      <>
+        <span className="mikro" style={{ width: 64, flex: "none", whiteSpace: "nowrap" }}>
+          {t("assets.ebeneKurz", { n: level })}
+        </span>
+        <EbenenName
+          name={ebeneEntwurf[level] ?? name}
+          geaendert={ebeneEntwurf[level] !== undefined}
+          setzen={(w) => {
+            setEbeneEntwurf((v) => ({ ...v, [level]: w }));
+          }}
+        />
+        {/*
+          Das Löschkreuz gibt es nur, solange mehr als eine Ebene übrig ist. Ohne eine einzige
+          Ebene ließe sich der Bestand nicht mehr als Excel-Blatt schreiben.
+        */}
+        {ebenenAnzahl > 1 && (
+          <span className="nur-ueber">
+            <Kreuz
+              titel={t("assets.ebeneEntfernenTitel", { name })}
+              onClick={(el) => {
+                fragen({
+                  anker: ankerVon(el, 340, 220),
+                  titel: t("assets.ebeneEntfernenTitel", { name }),
+                  text: t("assets.ebeneEntfernenText"),
+                  ja: () => {
+                    sofort([{ art: "ebene-weg", level }]);
+                  },
+                });
+              }}
+            />
+          </span>
+        )}
+      </>
+    );
+  }
+
+  if (zeile.art === "plusEbene") {
+    return (
+      <input
+        className="plus-feld"
+        value={plusEbene}
+        aria-label={t("assets.plusEbeneHinweis")}
+        title={t("assets.plusEbeneHinweis")}
+        placeholder={t("assets.plusEbene")}
+        disabled={gesperrt}
+        style={{ height: 28 }}
+        onChange={(e) => {
+          setPlusEbene(e.target.value);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setPlusEbene("");
+          if (e.key === "Enter") ebeneAnlegen();
+        }}
+      />
+    );
+  }
+
+  if (zeile.art === "plusPunkt") {
+    return (
+      <>
+        <input
+          className="plus-feld font-mono"
+          value={plusPunkt}
+          aria-invalid={plusPunktFehler !== null}
+          aria-label={t("assets.plusPunktHinweis")}
+          title={plusPunktFehler ?? t("assets.plusPunktHinweis")}
+          placeholder={t("assets.plusPunkt")}
+          disabled={gesperrt}
+          style={{ height: 28 }}
+          onChange={(e) => {
+            setPlusPunkt(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setPlusPunkt("");
+            if (e.key === "Enter") punktAnlegen();
+          }}
+        />
+        <button
+          type="button"
+          className="typ-knopf"
+          title={t("assets.typWechseln")}
+          aria-label={t("assets.typWechseln")}
+          onClick={() => {
+            setPlusTyp(plusTyp === "property" ? "document" : "property");
+          }}
+          data-dokument={plusTyp === "document" || undefined}
+        >
+          {plusTyp === "property" ? "PROP" : "DOC"}
+        </button>
+      </>
+    );
+  }
+
+  const e = zeile.e;
+  return (
+    <>
+      <span
+        className="font-mono"
+        title={e.name !== "" && e.name !== e.propertyId ? `${e.propertyId}\n${e.name}` : e.propertyId}
+        style={{
+          flex: 1,
+          minWidth: 0,
+          fontSize: "var(--t-mono)",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          color: e.belegt > 0 ? "var(--c-schrift)" : "var(--c-schrift-stiller)",
+        }}
+      >
+        {e.propertyId}
+      </span>
+      {e.mlp && sprachen.length > 0 && (
+        <span className="marke">{sprachen.map((s) => s.toUpperCase()).join(" ")}</span>
+      )}
+      {e.typ === "document" && (
+        <span className="marke" data-dokument>
+          DOC
+        </span>
+      )}
+    </>
+  );
+}
+
 /**
  * Was aus einer Excel-Datei gelesen wurde, bevor irgendetwas geschrieben ist.
  *
@@ -1151,7 +1514,7 @@ function Excelvorschau({ weg }: { weg: ReturnType<typeof useTabellenweg<ExcelVor
       schliessen={weg.abbrechen}
       fuss={
         gelesen === null ? (
-          <Knopf onClick={weg.abbrechen} style={{ color: "#fff" }}>
+          <Knopf onClick={weg.abbrechen} style={{ color: "var(--c-schrift)" }}>
             {t("allgemein.schliessen")}
           </Knopf>
         ) : (
@@ -1204,7 +1567,6 @@ function Excelvorschau({ weg }: { weg: ReturnType<typeof useTabellenweg<ExcelVor
   );
 }
 
-
 /**
  * Die Item-ID im Spaltenkopf: ruhend Text, beim Klick ein Feld.
  *
@@ -1222,7 +1584,6 @@ function AssetName({
 }) {
   const { t } = useTranslation();
   const [bearbeitet, setBearbeitet] = useState(false);
-  const [ueber, setUeber] = useState(false);
   const hinweis = t("assets.itemIdHinweis");
   // Erlaubt sind nur Buchstaben, Ziffern, Bindestrich und Unterstrich. Der Rand färbt sich
   // beim Tippen; abgewiesen wird trotzdem erst der Server, der die verbindliche Stelle ist.
@@ -1242,22 +1603,20 @@ function AssetName({
         onBlur={() => {
           setBearbeitet(false);
         }}
-        title={
-          gueltig ? hinweis : `${hinweis} ${t("assets.itemIdRegel")}`
-        }
+        title={gueltig ? hinweis : `${hinweis} ${t("assets.itemIdRegel")}`}
         placeholder={t("assets.itemId")}
         className="font-mono outline-none"
         style={{
           flex: 1,
           minWidth: 0,
           border: 0,
-          borderRadius: 3,
           padding: "2px 4px",
           margin: "-2px -4px",
-          background: gueltig ? "rgb(0 165 135 / 0.2)" : "rgb(247 112 57 / 0.22)",
-          boxShadow: `inset 0 0 0 1px ${gueltig ? "var(--c-akzent)" : "var(--c-warn)"}`,
-          color: "#fff",
+          background: "#fff",
+          boxShadow: `0 0 0 2px ${gueltig ? "var(--c-core)" : "var(--c-fehler)"}`,
+          color: "var(--c-schrift)",
           fontSize: "var(--t-mono)",
+          fontWeight: 600,
         }}
       />
     );
@@ -1268,33 +1627,10 @@ function AssetName({
       onClick={() => {
         setBearbeitet(true);
       }}
-      onMouseEnter={() => {
-        setUeber(true);
-      }}
-      onMouseLeave={() => {
-        setUeber(false);
-      }}
       title={hinweis}
-      className="font-mono"
-      style={{
-        flex: 1,
-        minWidth: 0,
-        fontSize: "var(--t-mono)",
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        color: "#fff",
-        cursor: "text",
-        padding: "2px 4px",
-        margin: "-2px -4px",
-        borderRadius: 3,
-        background: geaendert
-          ? "rgb(0 165 135 / 0.22)"
-          : ueber
-            ? "rgb(255 255 255 / 0.1)"
-            : "transparent",
-        transition: "background 120ms",
-      }}
+      className="font-mono name-feld"
+      data-geaendert={geaendert || undefined}
+      style={{ flex: 1, fontSize: "var(--t-mono)", fontWeight: 600 }}
     >
       {id}
     </span>
@@ -1313,7 +1649,6 @@ function EbenenName({
 }) {
   const { t } = useTranslation();
   const [bearbeitet, setBearbeitet] = useState(false);
-  const [ueber, setUeber] = useState(false);
 
   if (bearbeitet) {
     return (
@@ -1330,18 +1665,19 @@ function EbenenName({
           setBearbeitet(false);
         }}
         placeholder={t("assets.bezeichnung")}
-        className="font-mono outline-none"
+        className="outline-none"
         style={{
           flex: 1,
           minWidth: 0,
           border: 0,
-          borderRadius: 3,
           padding: "2px 4px",
           margin: "-2px -4px",
-          background: "rgb(0 165 135 / 0.2)",
-          boxShadow: "inset 0 0 0 1px var(--c-akzent)",
-          color: "#fff",
-          fontSize: "var(--t-mono)",
+          background: "#fff",
+          boxShadow: "0 0 0 2px var(--c-core)",
+          color: "var(--c-schrift)",
+          fontFamily: "inherit",
+          fontSize: "var(--t-ui)",
+          fontWeight: 600,
         }}
       />
     );
@@ -1352,32 +1688,10 @@ function EbenenName({
       onClick={() => {
         setBearbeitet(true);
       }}
-      onMouseEnter={() => {
-        setUeber(true);
-      }}
-      onMouseLeave={() => {
-        setUeber(false);
-      }}
       title={t("assets.bezeichnungAendern")}
-      className="font-mono"
-      style={{
-        flex: 1,
-        fontSize: "var(--t-mono)",
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        color: "#fff",
-        cursor: "text",
-        padding: "2px 4px",
-        margin: "-2px -4px",
-        borderRadius: 3,
-        background: geaendert
-          ? "rgb(0 165 135 / 0.22)"
-          : ueber
-            ? "rgb(255 255 255 / 0.1)"
-            : "transparent",
-        transition: "background 120ms",
-      }}
+      className="name-feld"
+      data-geaendert={geaendert || undefined}
+      style={{ flex: 1, fontSize: "var(--t-ui)", fontWeight: 600 }}
     >
       {name}
     </span>
@@ -1415,7 +1729,7 @@ function Kennungsdialog({
         position: "fixed",
         inset: 0,
         zIndex: 8,
-        background: "rgb(7 31 69 / 0.45)",
+        background: "rgb(27 29 38 / 0.32)",
         display: "grid",
         placeItems: "center",
         padding: 48,
@@ -1438,8 +1752,8 @@ function Kennungsdialog({
           padding: "20px 22px 22px",
           borderRadius: 10,
           background: "var(--c-dialog)",
-          border: "1px solid rgb(255 255 255 / 0.22)",
-          boxShadow: "0 30px 90px rgb(4 14 32 / 0.6)",
+          border: "1px solid rgb(27 29 38 / 0.121)",
+          boxShadow: "0 30px 90px rgb(27 29 38 / 0.14)",
         }}
       >
         <span className="font-mark" style={{ fontSize: 20, fontWeight: 500 }}>
@@ -1476,7 +1790,7 @@ function Kennungsdialog({
                   ? "rgb(0 165 135 / 0.6)"
                   : "rgb(247 112 57 / 0.7)"
             }`,
-            background: "rgb(255 255 255 / 0.05)",
+            background: "rgb(27 29 38 / 0.045)",
             color: "var(--c-schrift)",
             fontSize: "var(--t-mono)",
           }}
@@ -1489,7 +1803,7 @@ function Kennungsdialog({
           <span style={{ fontSize: 11, lineHeight: 1.4, color: "var(--c-warn)" }}>{fehler}</span>
         )}
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 2 }}>
-          <Knopf art="still" onClick={abbrechen} style={{ color: "#fff" }}>
+          <Knopf art="still" onClick={abbrechen} style={{ color: "var(--c-schrift)" }}>
             {t("allgemein.abbrechen")}
           </Knopf>
           <Knopf art="haupt" typ="submit" disabled={!gueltig}>
@@ -1583,7 +1897,7 @@ function Dokumentwahl({
           borderRadius: "var(--radius-knopf)",
           border: "1px solid var(--glas-rand)",
           background: "transparent",
-          color: gewaehlt == null ? "rgb(255 255 255 / 0.3)" : "var(--c-schrift-still)",
+          color: gewaehlt == null ? "rgb(27 29 38 / 0.165)" : "var(--c-schrift-still)",
           fontSize: "var(--t-ui)",
           cursor: gewaehlt == null ? "default" : "pointer",
         }}
@@ -1625,9 +1939,9 @@ function Dateizeile({
         cursor: "pointer",
         transition: "background 120ms",
         background: drin
-          ? "rgb(0 165 135 / 0.16)"
+          ? "var(--c-akzent-flaeche)"
           : ueber
-            ? "rgb(255 255 255 / 0.1)"
+            ? "rgb(27 29 38 / 0.055)"
             : "transparent",
       }}
     >
@@ -1638,7 +1952,7 @@ function Dateizeile({
           height: 13,
           flex: "none",
           borderRadius: 3,
-          border: `1px solid ${drin ? "rgb(0 165 135 / 0.7)" : "rgb(255 255 255 / 0.3)"}`,
+          border: `1px solid ${drin ? "rgb(0 165 135 / 0.7)" : "rgb(27 29 38 / 0.165)"}`,
           background: drin ? "var(--c-akzent)" : "transparent",
         }}
       />
@@ -1650,7 +1964,7 @@ function Dateizeile({
           flex: "none",
           borderRadius: 2,
           background:
-            "repeating-linear-gradient(135deg, rgb(255 255 255 / 0.16) 0 3px, transparent 3px 6px)",
+            "repeating-linear-gradient(135deg, rgb(27 29 38 / 0.088) 0 3px, transparent 3px 6px)",
         }}
       />
       <span
@@ -1670,17 +1984,6 @@ function Dateizeile({
   );
 }
 
-
-function belegungInProzent(
-  eigenschaften: number,
-  spalten: number,
-  werte: Map<string, BestandWert>,
-): number {
-  const gesamt = eigenschaften * Math.max(spalten, 1);
-  if (gesamt === 0) return 0;
-  return Math.round((werte.size / gesamt) * 100);
-}
-
 function Zelle({
   links,
   breite,
@@ -1698,7 +2001,7 @@ function Zelle({
         left: links,
         width: breite,
         height: ZEILENHOEHE - 1,
-        borderRight: "1px solid rgb(255 255 255 / 0.055)",
+        borderRight: "1px solid var(--glas-rand)",
         display: "flex",
         alignItems: "stretch",
         boxSizing: "border-box",
@@ -1744,7 +2047,8 @@ function Teilfeld({
   dokWaehlen?: (el: HTMLElement) => void;
   inBearbeitung: boolean;
   starte: () => void;
-  beende: () => void;
+  /** Enter, Tab, Escape oder Blur: wie die Bearbeitung endet, entscheidet das Raster. */
+  beende: (wie: Ende) => void;
   setzen: (w: string) => void;
   fokusWaechter: React.RefObject<string | null>;
 }) {
@@ -1758,9 +2062,8 @@ function Teilfeld({
     entwurf === undefined && wert === undefined && grundwert === undefined && rueckfall !== undefined;
 
   /*
-   * Bei Dokumenten steht in der Zelle der **Dateiname**, nicht der Wert. Der Entwurf löst das
-   * über ein eigenes Popover; ein Eingabefeld hätte hier nichts, was jemand tippen könnte,
-   * denn eine Datei wird gewählt und nicht geschrieben.
+   * Bei Dokumenten steht in der Zelle der **Dateiname**, nicht der Wert. Eine Datei wird
+   * gewählt und nicht geschrieben, deshalb ein Popover statt eines Eingabefelds.
    */
   const dateiName =
     dokEntwurf === undefined
@@ -1768,7 +2071,7 @@ function Teilfeld({
       : dokEntwurf === null
         ? null
         : (dateiNameVon?.(dokEntwurf) ?? null);
-  const dokGeaendert = dokEntwurf !== undefined;
+  const geaendert = entwurf !== undefined || dokEntwurf !== undefined;
 
   return (
     <div
@@ -1778,6 +2081,8 @@ function Teilfeld({
        * hieße, die Prüfung an die Geometrie zu binden statt an die Zelle.
        */
       data-zelle={schluessel}
+      data-geaendert={geaendert || undefined}
+      className="teilfeld"
       onClick={
         istDokument
           ? (e) => {
@@ -1794,40 +2099,15 @@ function Teilfeld({
           : undefined
       }
       style={{
-        position: "relative",
-        flex: 1,
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        padding: "0 13px",
         cursor: istDokument ? "pointer" : "text",
-        borderLeft: erster ? "0" : "1px solid rgb(255 255 255 / 0.08)",
-        background:
-          entwurf !== undefined || dokGeaendert
-            ? "rgb(0 165 135 / 0.09)"
-            : inBearbeitung
-              ? "rgb(0 165 135 / 0.16)"
-              : erster
-                ? "transparent"
-                : "rgb(255 255 255 / 0.025)",
-        boxShadow:
-          entwurf !== undefined || dokGeaendert
-            ? "inset 2px 0 0 0 var(--c-akzent)"
-            : inBearbeitung
-              ? "inset 0 0 0 1px var(--c-akzent)"
-              : "none",
-        minWidth: 0,
+        borderLeft: erster ? "0" : "1px solid var(--glas-rand)",
       }}
     >
       {inBearbeitung && !istDokument ? (
         /*
-         * **Das Feld wächst über die Zelle hinaus, solange es bearbeitet wird.**
-         *
-         * Eine Zelle ist 250 px breit, ein Wert wie
-         * „27-05-10-01 Electric vehicle battery (Traction battery)" ist doppelt so lang. Wer
-         * hineinklickt, sah bisher einen Ausschnitt und musste im Feld scrollen, um zu
-         * erkennen, was er gerade ändert. So legt sich das Feld über die Nachbarn, wie es
-         * eine Tabellenkalkulation auch tut, und die Nachbarzellen bleiben unangetastet.
+         * **Das Feld wächst über die Zelle hinaus, solange es bearbeitet wird.** Ein langer
+         * Wert liest sich sonst nur als Ausschnitt; so legt sich das Feld über die Nachbarn,
+         * wie es eine Tabellenkalkulation auch tut.
          */
         <input
           ref={(el) => {
@@ -1846,77 +2126,40 @@ function Teilfeld({
             setzen(e.target.value);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === "Escape") {
-              fokusWaechter.current = null;
-              beende();
-            }
+            const wie: Ende | null =
+              e.key === "Enter"
+                ? e.shiftKey
+                  ? "oben"
+                  : "unten"
+                : e.key === "Tab"
+                  ? e.shiftKey
+                    ? "links"
+                    : "rechts"
+                  : e.key === "Escape"
+                    ? "abbruch"
+                    : null;
+            if (wie === null) return;
+            e.preventDefault();
+            fokusWaechter.current = null;
+            beende(wie);
           }}
           onBlur={() => {
-            fokusWaechter.current = null;
-            beende();
+            if (fokusWaechter.current === schluessel) fokusWaechter.current = null;
+            beende("fertig");
           }}
-          className="font-mono outline-none"
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            zIndex: 6,
-            height: "100%",
-            width: `${String(Math.max(text.length + 6, 28))}ch`,
-            minWidth: "100%",
-            // 96 Zeichen: darüber liest sich eine Zeile nicht mehr, und das Feld deckte den
-            // halben Bildschirm zu.
-            maxWidth: "96ch",
-            boxSizing: "border-box",
-            padding: "0 13px",
-            border: 0,
-            borderRadius: 3,
-            background: "var(--c-dialog)",
-            boxShadow: "inset 0 0 0 1px var(--c-akzent), 0 10px 28px rgb(4 14 32 / 0.5)",
-            color: "#fff",
-            fontSize: "var(--t-mono)",
-          }}
+          className="zellfeld"
+          style={{ width: `${String(Math.max(text.length + 4, 26))}ch` }}
         />
       ) : istDokument ? (
         dateiName === null ? (
-          <span style={{ display: "flex", alignItems: "center", gap: 8, opacity: 0.45 }}>
-            <span
-              aria-hidden
-              style={{
-                width: 22,
-                height: 16,
-                borderRadius: 2,
-                border: "1px dashed rgb(255 255 255 / 0.35)",
-              }}
-            />
-            <span style={{ fontSize: "var(--t-ui)" }}>{t("assets.dokumentWaehlen")}</span>
-          </span>
+          <span className="dok-leer">{t("assets.dokumentWaehlen")}</span>
         ) : (
           <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
-            <span
-              style={{
-                minWidth: 30,
-                height: 16,
-                padding: "0 4px",
-                borderRadius: 2,
-                border: "1px solid rgb(255 255 255 / 0.3)",
-                fontSize: 9,
-                letterSpacing: ".06em",
-                display: "grid",
-                placeItems: "center",
-                color: "rgb(255 255 255 / 0.8)",
-              }}
-            >
+            <span className="marke" data-dokument>
               {(dateiName.split(".").pop() ?? "").toUpperCase().slice(0, 4)}
             </span>
             <span
-              className="font-mono"
-              style={{
-                fontSize: "var(--t-mono)",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
+              style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
             >
               {dateiName}
             </span>
@@ -1924,234 +2167,18 @@ function Teilfeld({
         )
       ) : (
         <span
-          className="font-mono"
           style={{
-            fontSize: "var(--t-mono)",
             whiteSpace: "nowrap",
             overflow: "hidden",
             textOverflow: "ellipsis",
-            color: text === "" ? "rgb(255 255 255 / 0.5)" : "#fff",
-            // Kursiv heißt: dieser Wert steht in einer anderen Sprache.
+            // Kursiv und blasser heißt: dieser Wert steht in einer anderen Sprache.
+            color: istRueckfall ? "var(--c-schrift-stiller)" : "var(--c-schrift)",
             fontStyle: istRueckfall ? "italic" : "normal",
           }}
         >
           {text}
         </span>
       )}
-      <span style={{ flex: 1 }} />
-      {(entwurf !== undefined || dokGeaendert) && (
-        <span
-          aria-hidden
-          title="ungespeicherte Änderung"
-          style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--c-akzent)" }}
-        />
-      )}
-    </div>
-  );
-}
-
-function Assetwaehler({
-  alle,
-  gewaehlt,
-  suche,
-  setSuche,
-  setzen,
-  schliessen,
-}: {
-  alle: { itemId: string; hierarchiePfad: string[]; werte: number }[];
-  gewaehlt: string[];
-  suche: string;
-  setSuche: (s: string) => void;
-  setzen: (a: string[]) => void;
-  schliessen: () => void;
-}) {
-  const { t } = useTranslation();
-  const [ueberSchliessen, setUeberSchliessen] = useState(false);
-
-  // Escape schließt. Ein Dialog, den nur die Maus wieder loswird, hält die Tastatur auf.
-  useEffect(() => {
-    const beiTaste = (e: KeyboardEvent) => {
-      if (e.key === "Escape") schliessen();
-    };
-    window.addEventListener("keydown", beiTaste);
-    return () => {
-      window.removeEventListener("keydown", beiTaste);
-    };
-  }, [schliessen]);
-
-  const suchtext = suche.trim().toLowerCase();
-  const gefiltert = alle.filter(
-    (a) =>
-      suchtext === "" ||
-      a.itemId.toLowerCase().includes(suchtext) ||
-      a.hierarchiePfad.join(" ").toLowerCase().includes(suchtext),
-  );
-  const gezeigt = gefiltert.slice(0, 60);
-
-  return (
-    <div
-      onClick={schliessen}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 7,
-        background: "rgb(7 31 69 / 0.45)",
-        display: "grid",
-        placeItems: "center",
-        padding: 48,
-      }}
-    >
-      <div
-        onClick={(e) => {
-          e.stopPropagation();
-        }}
-        style={{
-          width: 660,
-          maxWidth: "100%",
-          height: "76vh",
-          display: "flex",
-          flexDirection: "column",
-          borderRadius: 10,
-          background: "var(--c-dialog)",
-          border: "1px solid rgb(255 255 255 / 0.22)",
-          boxShadow: "0 30px 90px rgb(4 14 32 / 0.6)",
-          overflow: "hidden",
-        }}
-      >
-        <div style={{ padding: "22px 24px 14px", display: "flex", flexDirection: "column", gap: 8, position: "relative" }}>
-          {/*
-            Ein Schließen-X oben rechts. **Der Entwurf hat in keinem Dialog eines**, dort wird
-            über den Hintergrund oder über „Übernehmen" geschlossen. Beides bleibt, aber ein
-            Dialog ohne sichtbaren Ausgang lässt jemanden suchen, und der Klick daneben ist
-            keine Bedienung, die man ausprobieren möchte, wenn eine Auswahl darin steht.
-          */}
-          <button
-            onClick={schliessen}
-            title={t("allgemein.schliessen")}
-            aria-label={t("allgemein.schliessen")}
-            onMouseEnter={() => {
-              setUeberSchliessen(true);
-            }}
-            onMouseLeave={() => {
-              setUeberSchliessen(false);
-            }}
-            style={{
-              position: "absolute",
-              top: 16,
-              right: 16,
-              width: 26,
-              height: 26,
-              display: "grid",
-              placeItems: "center",
-              borderRadius: 5,
-              border: 0,
-              cursor: "pointer",
-              fontSize: 15,
-              lineHeight: 1,
-              transition: "background 130ms, color 130ms",
-              background: ueberSchliessen ? "rgb(255 255 255 / 0.12)" : "transparent",
-              color: ueberSchliessen ? "#fff" : "rgb(255 255 255 / 0.5)",
-            }}
-          >
-            ×
-          </button>
-          <span className="mikro">{t("assets.waehlerMikro")}</span>
-          <span className="font-mark" style={{ fontSize: 26, fontWeight: 500, letterSpacing: "-.014em" }}>
-            {t("assets.waehlerTitel")}
-          </span>
-          <span
-            style={{
-              fontSize: "var(--t-body)",
-              lineHeight: 1.55,
-              color: "var(--c-schrift-still)",
-              textWrap: "pretty",
-            }}
-          >
-            Sichtbar ist immer eine Auswahl, nie der ganze Bestand. Die Reihenfolge der Spalten
-            folgt der Hierarchie.
-          </span>
-        </div>
-
-        <div style={{ padding: "0 24px 12px", display: "flex", gap: 10, alignItems: "center" }}>
-          <Suchfeld
-            wert={suche}
-            setzen={setSuche}
-            platzhalter={t("assets.waehlerSuchen")}
-            breite={{ flex: 1 }}
-          />
-          <span className="font-mono" style={{ fontSize: 11, opacity: 0.68 }}>
-            {t("assets.waehlerVon", { gefiltert: gefiltert.length, gesamt: alle.length })}
-          </span>
-        </div>
-
-        <div style={{ flex: 1, minHeight: 0, overflow: "auto", padding: "0 24px" }}>
-          {gezeigt.map((a) => {
-            const drin = gewaehlt.includes(a.itemId);
-            return (
-              <button
-                key={a.itemId}
-                onClick={() => {
-                  setzen(
-                    drin ? gewaehlt.filter((x) => x !== a.itemId) : [...gewaehlt, a.itemId],
-                  );
-                }}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  padding: "9px 12px",
-                  borderRadius: 6,
-                  marginBottom: 2,
-                  width: "100%",
-                  border: 0,
-                  textAlign: "left",
-                  background: drin ? "rgb(0 165 135 / 0.14)" : "transparent",
-                }}
-              >
-                <span
-                  aria-hidden
-                  style={{
-                    width: 14,
-                    height: 14,
-                    borderRadius: 3,
-                    border: `1px solid ${drin ? "rgb(0 165 135 / 0.7)" : "rgb(255 255 255 / 0.3)"}`,
-                    background: drin ? "var(--c-akzent)" : "transparent",
-                  }}
-                />
-                <span className="font-mono" style={{ fontSize: "var(--t-mono)", width: 190, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {a.itemId}
-                </span>
-                <span style={{ fontSize: "var(--t-body)", opacity: 0.64, flex: 1 }}>
-                  {a.hierarchiePfad.at(-1) ?? ""}
-                </span>
-                <span className="font-mono" style={{ fontSize: 11, opacity: 0.68 }}>
-                  {t("assets.waehlerWerte", { anzahl: a.werte })}
-                </span>
-              </button>
-            );
-          })}
-          {gefiltert.length > 60 && (
-            <p style={{ padding: 12, fontSize: "var(--t-body)", opacity: 0.64, textAlign: "center" }}>
-              {t("assets.waehlerWeitere", { anzahl: gefiltert.length - 60 })}
-            </p>
-          )}
-        </div>
-
-        <div style={{ padding: "16px 24px 20px", display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <Knopf
-            onClick={() => {
-              setzen([]);
-            }}
-            style={{ color: "#fff" }}
-          >
-            {t("assets.auswahlLeeren")}
-          </Knopf>
-          <div style={{ flex: 1 }} />
-          <Knopf art="haupt" onClick={schliessen}>
-            {t("allgemein.uebernehmen")}
-          </Knopf>
-        </div>
-      </div>
     </div>
   );
 }

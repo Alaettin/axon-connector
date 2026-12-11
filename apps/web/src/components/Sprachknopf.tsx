@@ -39,7 +39,7 @@ export function Sprachknopf() {
         padding: "6px 8px",
         borderRadius: 6,
         border: 0,
-        background: ueber ? "rgb(255 255 255 / 0.08)" : "transparent",
+        background: ueber ? "rgb(27 29 38 / 0.072)" : "transparent",
         cursor: "pointer",
         flex: "none",
         transition: "background 130ms",
@@ -51,14 +51,14 @@ export function Sprachknopf() {
         width="14"
         height="14"
         fill="none"
-        stroke="#fff"
+        stroke="var(--c-schrift)"
         strokeOpacity="0.75"
         strokeWidth="1.3"
       >
         <circle cx="8" cy="8" r="6.3" />
         <path d="M2 8h12M8 1.7c1.7 1.8 2.6 4 2.6 6.3S9.7 12.5 8 14.3C6.3 12.5 5.4 10.3 5.4 8S6.3 3.5 8 1.7z" />
       </svg>
-      <span style={{ fontSize: 12, letterSpacing: ".03em", color: "rgb(255 255 255 / 0.85)" }}>
+      <span style={{ fontSize: 12, letterSpacing: ".03em", color: "var(--c-schrift)" }}>
         {sprache.toUpperCase()}
       </span>
     </button>

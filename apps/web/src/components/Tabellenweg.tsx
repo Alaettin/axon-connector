@@ -142,7 +142,7 @@ export function Vorschaufuss({
       <Knopf art="haupt" disabled={gesperrt || laeuft} onClick={uebernehmen}>
         {laeuft ? laeuftText : t("allgemein.uebernehmen")}
       </Knopf>
-      <Knopf onClick={abbrechen} style={{ color: "#fff" }}>
+      <Knopf onClick={abbrechen} style={{ color: "var(--c-schrift)" }}>
         {t("allgemein.verwerfen")}
       </Knopf>
       <span

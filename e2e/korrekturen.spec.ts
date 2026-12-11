@@ -206,9 +206,13 @@ test("Eine leere Hierarchie laesst sich fuellen", async ({ page }) => {
   await page.goto(`/k/${roh.id}/assets`);
   await expect(page.getByRole("heading", { name: "Assets und Werte" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Ebene anlegen" }).click();
-  await page.getByPlaceholder("Bezeichnung").fill("Segment");
-  await page.getByRole("button", { name: "Einfügen", exact: true }).click();
+  /*
+   * Seit dem 11.12.2026 ueber die Plus-Zeile unter der Hierarchie statt ueber einen Knopf
+   * mit Dialog. Sie steht auch bei null Ebenen da, genau dafuer gibt es sie.
+   */
+  const plusEbene = page.getByPlaceholder("+ Ebene (Bezeichnung)");
+  await plusEbene.fill("Segment");
+  await plusEbene.press("Enter");
 
   await expect(page.getByText("Segment", { exact: true }).first()).toBeVisible({ timeout: 15_000 });
 });
@@ -251,4 +255,92 @@ test("Eine mehrsprachige Eigenschaft ist befuellbar, sobald eine Sprache gepfleg
   await expect(page.getByText("Erster Wert", { exact: true }).first()).toBeVisible({
     timeout: 15_000,
   });
+});
+
+test("Ein Asset entsteht in der Plus-Spalte: Item ID tippen, Enter", async ({ page }) => {
+  /*
+   * Bis zum 11.12.2026 ein Knopf, ein Dialog und eine Auswahl, in die das neue Asset erst
+   * aufgenommen werden musste. Jetzt steht am Ende der Spalten ein Feld; eine verbotene
+   * Kennung meldet es beim Tippen, nicht erst beim Speichern.
+   */
+  await page.goto(`/k/${voll.id}/assets`);
+  await expect(page.getByRole("heading", { name: "Assets und Werte" })).toBeVisible();
+  const plus = page.getByPlaceholder("+ Asset (Item ID)");
+  await page.locator("[data-raster]").evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+  });
+
+  await plus.fill("mit Leerzeichen");
+  await expect(page.getByRole("alert").filter({ hasText: "Nicht erlaubt" })).toBeVisible();
+  await plus.press("Enter");
+  await expect(page.locator('[data-asset="mit Leerzeichen"]')).toHaveCount(0);
+
+  await plus.fill("PLUS-ASSET-1");
+  await plus.press("Enter");
+  await expect(page.locator('[data-asset="PLUS-ASSET-1"]')).toBeVisible({ timeout: 15_000 });
+  await expect(plus).toHaveValue("");
+
+  // Wirklich angelegt, nicht nur gezeichnet.
+  await page.reload();
+  await page.locator("[data-raster]").evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+  });
+  await expect(page.locator('[data-asset="PLUS-ASSET-1"]')).toBeVisible({ timeout: 15_000 });
+});
+
+test("Ein Datenpunkt entsteht in der Plus-Zeile, als Property oder Document", async ({ page }) => {
+  await page.goto(`/k/${voll.id}/assets`);
+  await expect(page.getByRole("heading", { name: "Assets und Werte" })).toBeVisible();
+  // Nur Dokumente zeigen: die Plus-Zeile steht dann ohne Scrollen da.
+  await page.getByRole("button", { name: "DOC", exact: true }).click();
+
+  const plus = page.getByPlaceholder("+ Datenpunkt (Property ID)");
+  await plus.fill("PlusDokument");
+  await page.getByRole("button", { name: "Typ wechseln: Property oder Document" }).click();
+  await plus.press("Enter");
+  await expect(plus).toHaveValue("", { timeout: 15_000 });
+
+  // Als Dokument angelegt: unter DOC sichtbar.
+  await expect(page.getByText("PlusDokument", { exact: true })).toBeVisible();
+  await page.goto(`/k/${voll.id}/datenmodell`);
+  await expect(page.getByText("PlusDokument", { exact: true })).toBeVisible({ timeout: 15_000 });
+});
+
+test("Tab geht nach rechts, Enter nach unten, Escape nimmt die Zelle zurueck", async ({ page }) => {
+  await page.goto(`/k/${voll.id}/assets`);
+  await expect(page.getByRole("heading", { name: "Assets und Werte" })).toBeVisible();
+  // Eine Sprache statt nebeneinander: dann hat jede Zelle genau ein Feld.
+  await page.getByRole("button", { name: "DE", exact: true }).click();
+  await page.getByText("Hierarchie", { exact: true }).click();
+  // Nur Properties: eine Dokumentzelle oeffnet die Dateiwahl statt eines Feldes.
+  await page.getByRole("button", { name: "PROP", exact: true }).click();
+
+  const zellen = page.locator("[data-zelle]");
+  const erste = await zellen.first().getAttribute("data-zelle");
+  expect(erste).toBeTruthy();
+  const [punkt, asset] = (erste ?? "").split("|");
+  await zellen.first().click();
+  await page.keyboard.type("x");
+  await page.keyboard.press("Tab");
+
+  const imFokus = () =>
+    page.evaluate(() => document.activeElement?.closest("[data-zelle]")?.getAttribute("data-zelle"));
+  const rechts = await imFokus();
+  expect(rechts?.split("|")[0]).toBe(punkt);
+  expect(rechts?.split("|")[1]).not.toBe(asset);
+
+  await page.keyboard.type("y");
+  await page.keyboard.press("Enter");
+  const unten = await imFokus();
+  expect(unten?.split("|")[1]).toBe(rechts?.split("|")[1]);
+  expect(unten?.split("|")[0]).not.toBe(punkt);
+
+  // Escape: die dritte Eingabe faellt weg, die ersten beiden bleiben offen.
+  await page.keyboard.type("z");
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("2 Änderungen offen")).toBeVisible();
+
+  // Verwerfen raeumt auf, ohne etwas zu schicken.
+  await page.getByRole("button", { name: "Verwerfen", exact: true }).click();
+  await expect(page.getByText(/Änderung(en)? offen/)).toBeHidden();
 });

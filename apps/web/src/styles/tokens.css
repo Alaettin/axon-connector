@@ -1,112 +1,116 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@import "@fontsource/raleway/300.css";
 @import "@fontsource/raleway/400.css";
 @import "@fontsource/raleway/500.css";
 @import "@fontsource/raleway/600.css";
-@import "@fontsource/ibm-plex-sans/300.css";
-@import "@fontsource/ibm-plex-sans/400.css";
-@import "@fontsource/ibm-plex-sans/500.css";
-@import "@fontsource/ibm-plex-sans/600.css";
+@import "@fontsource/raleway/700.css";
 @import "@fontsource/ibm-plex-mono/400.css";
 @import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/ibm-plex-mono/600.css";
 
 /*
  * AXON Connector, Tokens.
  *
- * Die Werte sind **gemessen**, nicht entworfen: sie stehen so im CSS der Prototypen aus
- * Claude Design (`AXON Studio Design-System/*.dc.html`) und sind in Obsidian unter
- * `Design-System.md` aufgeschluesselt. Wer einen Wert aendert, aendert ihn zuerst dort.
+ * Seit 11.12.2026 nach dem **Neoception Design System** (Org-Vorgabe in Claude, Artifact
+ * "Neoception Design System"), abgenommen am Entwurf "AXON Connector, neuer Entwurf".
+ * Hell und schlicht: Soft Gray als Grund, weisse Flaechen, PF Green als einzige
+ * Aktionsfarbe, Off-Black fuer Schrift, Raleway. Die dunkle Glasoptik der Entwuerfe vom
+ * August ist aufgehoben (Akte `07 AXON Connector`, Nachtrag 11.12.2026).
  *
- * Zwei Abweichungen gegenueber dem UI-UX-Briefing sind Absicht und dokumentiert: die
- * Glasdeckkraft ist 0,062 (das Briefing nannte 0,66, bei dem Wert waere die Flaeche hell,
- * und helle Flaechen sind ausgeschlossen), und `#0C2C58` ist der Dialoggrund waehrend
- * `#071F45` der Seitengrund ist (im Briefing vertauscht).
+ * Die Namen der Tokens sind geblieben, nur ihre Werte nicht: so wechselt jede Stelle, die
+ * schon ueber Tokens faerbt, ohne eigenen Eingriff. `--glas` heisst weiter so, ist aber die
+ * weisse Flaeche, nicht mehr Glas.
  *
- * Es gibt genau **eine** Erscheinung. Kein Hellmodus, kein `prefers-color-scheme`, keine
- * `.dark`-Klasse: die Entwuerfe kennen nur diese eine, und ein zweiter Satz Werte waere
- * ein zweiter Satz Entscheidungen, den niemand getroffen hat.
+ * Es gibt genau **eine** Erscheinung, keinen Dunkelmodus.
  */
 
 :root {
   /* Flaechen */
-  --c-grund: #071f45;
+  --c-grund: #efefef;
   --c-core: #1c5db3;
-  --c-dialog: #0c2c58;
-  --c-fussleiste: #04142c;
+  --c-dialog: #ffffff;
+  /* Leicht getoente Flaeche in einer weissen: Kopf einer Tabelle, Hierarchiezeilen. */
+  --c-mulde: #f6f6f7;
 
-  /* Zustaende. Drei, nicht vier: der Pruefstand mit seinem Grau ist gestrichen. */
+  /* Zustaende */
   --c-akzent: #00a587;
-  --c-akzent-hover: #00b694;
-  --c-akzent-hell: #7fd8c6;
+  --c-akzent-hover: #00846d;
+  /* Gruen als Schrift auf Weiss: PF Green selbst hat nur 3,1:1, das hier 5,3:1. */
+  --c-akzent-hell: #00745f;
+  --c-akzent-flaeche: #e5f6f2;
   --c-warn: #f77039;
-  --c-warn-text: #f0a882;
-  --c-fehler: #e23b4e;
-  --c-fehler-text: #f2818c;
+  --c-warn-text: #a8421a;
+  --c-warn-flaeche: #fde4d8;
+  /* Die Marke kennt kein Rot. Kritisch ist das tiefe Sunrise Orange (feedback-critical). */
+  --c-fehler: #c24e1e;
+  --c-fehler-text: #a8421a;
+  --c-fehler-flaeche: #fbece6;
+  /* Ungespeichert: Core Blue, nicht Gruen. Gruen ist die Aktion. */
+  --c-entwurf: #1c5db3;
+  --c-entwurf-flaeche: #e8eff9;
 
-  /*
-   * Dokument gegen Eigenschaft, und Filterwert gegen Filterschluessel. Sie standen in den
-   * Entwuerfen als Einzelfarben im Bauteil; als Token wandern sie nicht auseinander.
-   */
-  --c-dokument: rgb(141 60 198 / 0.85);
-  --c-dokument-text: #9b5fcb;
-  --c-filterwert: rgb(226 183 228 / 0.16);
-  --c-filterwert-rand: rgb(226 183 228 / 0.45);
+  --c-dokument: #8d3cc6;
+  --c-dokument-text: #6e2a9e;
+  --c-dokument-flaeche: #eedff8;
+  --c-filterwert: #f6e9f7;
+  --c-filterwert-rand: #c982cd;
 
-  /* Schrift auf dem Grund */
-  --c-schrift: #ffffff;
-  --c-schrift-still: rgb(255 255 255 / 0.68);
-  --c-schrift-stiller: rgb(255 255 255 / 0.64);
+  /* Schrift */
+  --c-schrift: #1b1d26;
+  --c-schrift-still: #43454f;
+  --c-schrift-stiller: #5f616c;
 
-  /* Glas */
-  --glas: rgb(255 255 255 / 0.062);
-  --glas-rand: rgb(255 255 255 / 0.17);
-  /* Der Ersatz, wenn der Nutzer weniger Transparenz verlangt. Deckend, nicht streuend. */
-  --glas-ersatz: #123467;
+  /* Flaechen und Raender. `--glas` ist die weisse Karte. */
+  --glas: #ffffff;
+  --glas-rand: #e3e4e7;
+  --glas-ersatz: #ffffff;
+  --c-rand-feld: #cbccd2;
+  --c-schwebe: rgb(27 29 38 / 0.05);
+  --c-schwebe-stark: rgb(27 29 38 / 0.09);
+  --schatten-karte: 0 2px 6px rgb(27 29 38 / 0.07);
+  --schatten-hoch: 0 18px 48px rgb(27 29 38 / 0.13);
+  --fokus-ring: 0 0 0 3px rgb(28 93 179 / 0.35);
+  --c-schleier: rgb(27 29 38 / 0.62);
 
   /* Schriften */
-  --f-mark: "Raleway", "IBM Plex Sans", sans-serif;
-  --f-ui: "IBM Plex Sans", system-ui, sans-serif;
+  --f-mark: "Raleway", "Helvetica Neue", Arial, sans-serif;
+  --f-ui: "Raleway", "Helvetica Neue", Arial, sans-serif;
   --f-mono: "IBM Plex Mono", ui-monospace, monospace;
 
-  /*
-   * Groesse und Laufweite gehoeren zusammen. Grosse Titel laufen eng, Mikrolabels weit:
-   * eine feste Laufweite waere bei 34px zu locker und bei 9,5px unlesbar.
-   */
-  --t-page: 34px;
-  --tr-page: -0.02em;
-  --t-mark: 33px;
-  --tr-mark: -0.012em;
-  --t-body: 13px;
+  --t-page: 28px;
+  --tr-page: -0.01em;
+  --t-mark: 22px;
+  --tr-mark: -0.01em;
+  --t-body: 14px;
   --tr-body: 0em;
-  --t-ui: 12.5px;
-  --tr-ui: 0.004em;
-  --t-mono: 12px;
-  --tr-mono: 0.01em;
-  --t-label: 10.5px;
-  --tr-label: 0.11em;
-  --t-mikro: 9.5px;
-  --tr-mikro: 0.14em;
+  --t-ui: 13.5px;
+  --tr-ui: 0em;
+  --t-mono: 12.5px;
+  --tr-mono: 0em;
+  --t-label: 11px;
+  --tr-label: 0.12em;
+  --t-mikro: 11px;
+  --tr-mikro: 0.12em;
 
-  /* Masse aus den Entwuerfen */
-  --h-kopfzeile: 62px;
-  --b-sidebar: 208px;
-  --h-fussleiste: 28px;
-  --h-zeile: 34px;
+  --h-kopfzeile: 64px;
+  --b-sidebar: 240px;
+  --h-zeile: 36px;
 
-  /* Radien. Die Leiter endet bei 8px, darueber wirkt nichts mehr praezise. */
-  --radius-karte: 8px;
-  --radius-feld: 6px;
-  --radius-knopf: 5px;
-  --radius-marke: 3px;
+  /* Eckig sind Flaechen, rund sind Bedienelemente: die Formsprache der Marke. */
+  --radius-karte: 0px;
+  --radius-feld: 0px;
+  --radius-knopf: 999px;
+  --radius-marke: 2px;
+
+  --dauer: 150ms;
+  --kurve: cubic-bezier(0.2, 0, 0, 1);
 }
 
 @theme inline {
   --color-grund: var(--c-grund);
   --color-core: var(--c-core);
   --color-dialog: var(--c-dialog);
-  --color-fussleiste: var(--c-fussleiste);
   --color-akzent: var(--c-akzent);
   --color-akzent-hover: var(--c-akzent-hover);
   --color-akzent-hell: var(--c-akzent-hell);
@@ -158,59 +162,41 @@
     color: var(--c-schrift);
     font-family: var(--f-ui);
     font-size: var(--t-body);
+    /* Raleway setzt Ziffern ab Werk mediäval; in Tabellen springen sie dann auf und ab. */
+    font-variant-numeric: lining-nums;
     -webkit-font-smoothing: antialiased;
   }
 
-  /*
-   * Zwei Ebenen Hintergrund: die Grundflaeche und ein Verlauf darueber, beide fest. Der
-   * Inhalt liegt auf z-index 3.
-   */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 0;
-    background: linear-gradient(
-      178deg,
-      rgb(28 93 179 / 0.14) 0%,
-      rgb(28 93 179 / 0.05) 46%,
-      rgb(2 10 26 / 0.2) 100%
-    );
-    pointer-events: none;
-  }
-
   ::selection {
-    background: rgb(0 165 135 / 0.3);
+    background: var(--c-akzent-flaeche);
+    color: var(--c-schrift);
   }
 
-  /* Duenne Rollbalken, wie in den Entwuerfen. */
+  :focus-visible {
+    outline: 2px solid var(--c-core);
+    outline-offset: 2px;
+  }
+
+  /* Duenne Rollbalken. */
   * {
     scrollbar-width: thin;
-    scrollbar-color: rgb(255 255 255 / 0.16) transparent;
+    scrollbar-color: rgb(27 29 38 / 0.22) transparent;
   }
   *::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
   *::-webkit-scrollbar-thumb {
-    background: rgb(255 255 255 / 0.16);
+    background: rgb(27 29 38 / 0.22);
     border-radius: 4px;
   }
   *::-webkit-scrollbar-thumb:hover {
-    background: rgb(255 255 255 / 0.3);
+    background: rgb(27 29 38 / 0.36);
   }
 
   /*
-   * Vom Browser ausgefuellte Felder bleiben durchsichtig.
-   *
-   * Der uebliche Kniff `transition: background-color 100000s` wirkt in Chromium **nie**:
-   * er verzoegert einen Uebergang, und Chromium setzt die Farbe ohne Uebergang, direkt und
-   * mit `!important` aus dem Browser-Stylesheet. Was traegt, ist `background-clip: text`,
-   * der Grund wird auf die Buchstaben beschnitten.
-   *
-   * Und zwar mit einem **eigenen Token**, nicht mit `currentcolor`: Chromium setzt beim
-   * Autofill auch `color` mit `!important`, heraus kaeme sonst dunkle Schrift auf dunklem
-   * Grund.
+   * Vom Browser ausgefuellte Felder behalten ihren Grund. `transition: background-color
+   * 100000s` wirkt in Chromium nie; was traegt, ist `background-clip: text`.
    */
   input:-webkit-autofill,
   input:-webkit-autofill:hover,
@@ -224,30 +210,14 @@
 
 @layer components {
   /*
-   * Jede streuende Flaeche traegt `data-glas`. Ohne die Marke bliebe sie streuend stehen,
-   * wenn der Nutzer weniger Transparenz verlangt hat: er hat darum gebeten und bekaeme sie
-   * an einer Stelle nicht. Der Fehler faellt nur jemandem auf, der die Einstellung
-   * benutzt, also niemandem beim Entwickeln.
-   */
-  /*
-   * **Kein handgeschriebenes `-webkit-backdrop-filter`.** Lightning CSS, das Tailwind 4
-   * mitbringt, fasst die beiden Deklarationen zusammen und wirft dabei die unpraefixierte
-   * weg: im gebauten CSS stand danach nur noch `-webkit-backdrop-filter`, und der Effekt
-   * fiel aus. Gemessen am 12.08.2026 im Browserdurchlauf, im Entwicklungsbetrieb faellt es
-   * nicht auf, weil dort nicht minimiert wird. Praefixe setzt der Bau nach seinen
-   * Zielbrowsern, von Hand gehoert hier keiner hin.
+   * `data-glas` heisst aus Gewohnheit so: es ist die weisse Karte der Marke, eckig, ohne
+   * sichtbaren Rand, mit flachem, von Off-Black getoentem Schatten. Kein backdrop-filter
+   * mehr, der sperrte ausserdem `position: fixed` in Nachfahren ein.
    */
   [data-glas] {
     background: var(--glas);
     border: 1px solid var(--glas-rand);
-    backdrop-filter: blur(20px) saturate(125%);
-  }
-
-  @media (prefers-reduced-transparency: reduce) {
-    [data-glas] {
-      background: var(--glas-ersatz);
-      backdrop-filter: none;
-    }
+    box-shadow: var(--schatten-karte);
   }
 
   /* Das Mikrolabel: immer Grossbuchstaben, immer weit laufend. */
@@ -287,4 +257,208 @@
   100% {
     transform: translateX(390%);
   }
+}
+
+/*
+  Das Raster in „Assets und Werte". Als Klassen statt als Inline-Stil, weil Überfahren,
+  Fokus und Platzhalter sich inline nicht ausdrücken lassen und sonst je Zelle ein eigener
+  Zustand nötig wäre.
+*/
+.teilfeld {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  font-size: var(--t-ui);
+  transition: background var(--dauer) var(--kurve);
+}
+.teilfeld:hover {
+  background: var(--c-schwebe);
+}
+.teilfeld[data-geaendert] {
+  background: var(--c-entwurf-flaeche);
+  box-shadow: inset 0 -2px 0 var(--c-entwurf);
+}
+.zellfeld {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  height: 100%;
+  min-width: 100%;
+  max-width: 96ch;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 0;
+  outline: none;
+  background: #fff;
+  box-shadow:
+    0 0 0 2px var(--c-core),
+    0 8px 24px rgb(27 29 38 / 0.14);
+  color: var(--c-schrift);
+  font: inherit;
+  font-size: var(--t-ui);
+}
+.dok-leer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--c-schrift-stiller);
+  opacity: 0;
+  transition: opacity var(--dauer) var(--kurve);
+}
+.dok-leer::before {
+  content: "";
+  width: 18px;
+  height: 14px;
+  border: 1px dashed var(--c-rand-feld);
+}
+.teilfeld:hover .dok-leer {
+  opacity: 1;
+}
+.marke {
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--c-rand-feld);
+  border-radius: var(--radius-marke);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--c-schrift-still);
+}
+.marke[data-dokument] {
+  border-color: transparent;
+  background: var(--c-dokument-flaeche);
+  color: var(--c-dokument-text);
+}
+.name-feld {
+  min-width: 0;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--c-schrift);
+  cursor: text;
+  transition: background var(--dauer) var(--kurve);
+}
+.name-feld:hover {
+  background: var(--c-schwebe);
+}
+.name-feld[data-geaendert] {
+  background: var(--c-entwurf-flaeche);
+  box-shadow: inset 0 -2px 0 var(--c-entwurf);
+}
+.plus-feld {
+  width: 100%;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px dashed var(--c-rand-feld);
+  border-radius: 0;
+  background: transparent;
+  color: var(--c-schrift);
+  font-size: var(--t-ui);
+  transition:
+    border-color var(--dauer) var(--kurve),
+    background var(--dauer) var(--kurve);
+}
+.plus-feld:not(.font-mono) {
+  font-family: inherit;
+}
+.plus-feld::placeholder {
+  color: var(--c-schrift-stiller);
+  font-family: var(--f-ui);
+}
+.plus-feld:hover {
+  border-color: var(--c-akzent);
+}
+.plus-feld:focus {
+  outline: none;
+  border-style: solid;
+  border-color: var(--c-core);
+  background: #fff;
+  box-shadow: var(--fokus-ring);
+}
+.plus-feld[aria-invalid="true"] {
+  border-style: solid;
+  border-color: var(--c-fehler);
+}
+.typ-knopf {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--c-rand-feld);
+  border-radius: var(--radius-knopf);
+  background: #fff;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--c-schrift);
+  cursor: pointer;
+}
+.typ-knopf[data-dokument] {
+  border-color: transparent;
+  background: var(--c-dokument-flaeche);
+  color: var(--c-dokument-text);
+}
+.nur-ueber {
+  display: inline-flex;
+  opacity: 0;
+  transition: opacity var(--dauer) var(--kurve);
+}
+.kopfzelle:hover .nur-ueber,
+.nur-ueber:focus-within {
+  opacity: 1;
+}
+.platzhalter-balken {
+  align-self: center;
+  width: 55%;
+  height: 8px;
+  margin: 0 12px;
+  background: var(--c-mulde);
+}
+
+/*
+  Die schwebende Speicherleiste: unten mittig über dem Inhalt, in Off-Black. Sie steht nur
+  da, solange etwas offen ist, und verdeckt deshalb nichts dauerhaft.
+*/
+.speicherleiste {
+  position: fixed;
+  bottom: 24px;
+  left: calc(var(--b-sidebar) + (100vw - var(--b-sidebar)) / 2);
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 8px 8px 20px;
+  min-height: 48px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--c-schrift);
+  color: #fff;
+  font-size: var(--t-body);
+  box-shadow: 0 12px 32px rgb(27 29 38 / 0.28);
+  white-space: nowrap;
+}
+.speicherleiste > span:only-child {
+  padding-right: 12px;
+}
+.speicherleiste-verwerfen {
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.speicherleiste-verwerfen:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

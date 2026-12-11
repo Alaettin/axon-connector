@@ -157,7 +157,7 @@ export function Api() {
   const ergebnis = ergebnisse[aktiv];
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "22px 22px 14px", minHeight: 0, flex: 1 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14, minHeight: 0, flex: 1 }}>
       <Bereichskopf
         titel={t("api.titel")}
         nebenTitel={
@@ -168,20 +168,20 @@ export function Api() {
               gap: 10,
               padding: "6px 8px 6px 11px",
               borderRadius: "var(--radius-knopf)",
-              border: "1px solid rgb(255 255 255 / 0.14)",
-              background: "rgb(255 255 255 / 0.04)",
+              border: "1px solid rgb(27 29 38 / 0.077)",
+              background: "rgb(27 29 38 / 0.036)",
               minWidth: 0,
             }}
           >
             <span className="mikro" style={{ flex: "none" }}>{t("api.basisAdresse")}</span>
-            <div aria-hidden style={{ width: 1, height: 13, background: "rgb(255 255 255 / 0.2)", flex: "none" }} />
+            <div aria-hidden style={{ width: 1, height: 13, background: "rgb(27 29 38 / 0.11)", flex: "none" }} />
             {/*
               Vollständig, ohne Beschneiden. Diese Adresse ist das, was beim Kunden eingetragen
               wird; eine halbe Adresse mit drei Punkten ist an dieser Stelle wertlos.
             */}
             <span
               className="font-mono"
-              style={{ fontSize: "var(--t-mono)", color: "rgb(255 255 255 / 0.78)", wordBreak: "break-all" }}
+              style={{ fontSize: "var(--t-mono)", color: "var(--c-schrift-still)", wordBreak: "break-all" }}
             >
               {konnektor.basisAdresse}
             </span>
@@ -213,20 +213,20 @@ export function Api() {
                         border: 0,
                         width: "100%",
                         textAlign: "left",
-                        background: i === aktiv ? "rgb(0 165 135 / 0.16)" : "transparent",
+                        background: i === aktiv ? "var(--c-akzent-flaeche)" : "transparent",
                         boxShadow: i === aktiv ? "inset 2px 0 0 0 var(--c-akzent)" : "none",
                         transition: "background 130ms",
                       }}
                     >
                       <span
                         className="font-mono"
-                        style={{ width: 34, fontSize: 9.5, letterSpacing: ".06em", color: x.verb === "POST" ? "var(--c-warn-text)" : "rgb(255 255 255 / 0.5)" }}
+                        style={{ width: 34, fontSize: 9.5, letterSpacing: ".06em", color: x.verb === "POST" ? "var(--c-warn-text)" : "var(--c-schrift-stiller)" }}
                       >
                         {x.verb}
                       </span>
                       <span
                         className="font-mono"
-                        style={{ flex: 1, fontSize: 11.5, color: i === aktiv ? "#fff" : "rgb(255 255 255 / 0.74)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
+                        style={{ flex: 1, fontSize: 11.5, color: i === aktiv ? "var(--c-schrift)" : "var(--c-schrift-still)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}
                       >
                         {x.pfad}
                       </span>
@@ -238,7 +238,7 @@ export function Api() {
         </Glaskarte>
 
         <Glaskarte style={{ display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0 }}>
-          <div style={{ padding: "18px 20px 16px", borderBottom: "1px solid rgb(255 255 255 / 0.1)", display: "flex", flexDirection: "column", gap: 14 }}>
+          <div style={{ padding: "18px 20px 16px", borderBottom: "1px solid rgb(27 29 38 / 0.055)", display: "flex", flexDirection: "column", gap: 14 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
               <span
                 className="font-mono"
@@ -247,8 +247,8 @@ export function Api() {
                   borderRadius: 3,
                   fontSize: 10,
                   letterSpacing: ".1em",
-                  border: `1px solid ${e.verb === "POST" ? "rgb(247 112 57 / 0.55)" : "rgb(255 255 255 / 0.24)"}`,
-                  color: e.verb === "POST" ? "var(--c-warn-text)" : "rgb(255 255 255 / 0.72)",
+                  border: `1px solid ${e.verb === "POST" ? "rgb(247 112 57 / 0.55)" : "rgb(27 29 38 / 0.132)"}`,
+                  color: e.verb === "POST" ? "var(--c-warn-text)" : "var(--c-schrift-still)",
                 }}
               >
                 {e.verb}
@@ -264,7 +264,7 @@ export function Api() {
 
           <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
             {brauchtItem && (
-              <div style={{ padding: "16px 20px", borderBottom: "1px solid rgb(255 255 255 / 0.08)", display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ padding: "16px 20px", borderBottom: "1px solid rgb(27 29 38 / 0.072)", display: "flex", flexDirection: "column", gap: 8 }}>
                 <span className="mikro">{t("api.itemId")}</span>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <input
@@ -279,7 +279,7 @@ export function Api() {
                     */
                     placeholder={erstesItem === "" ? t("api.itemIdPlatzhalter") : erstesItem}
                     className="font-mono outline-none"
-                    style={{ flex: 1, minWidth: 220, padding: "9px 11px", borderRadius: "var(--radius-knopf)", border: "1px solid var(--glas-rand)", background: "rgb(255 255 255 / 0.05)", color: "#fff", fontSize: 12.5 }}
+                    style={{ flex: 1, minWidth: 220, padding: "9px 11px", borderRadius: "var(--radius-knopf)", border: "1px solid var(--glas-rand)", background: "rgb(27 29 38 / 0.045)", color: "var(--c-schrift)", fontSize: 12.5 }}
                   />
                   {/* Die Vorschläge sind im Entwurf vorbereitet, aber nicht gezeichnet. */}
                   {(bestand?.items ?? []).slice(0, 3).map((i) => (
@@ -298,7 +298,7 @@ export function Api() {
             )}
 
             {e.rumpf !== undefined && (
-              <div style={{ padding: "16px 20px", borderBottom: "1px solid rgb(255 255 255 / 0.08)", display: "flex", flexDirection: "column", gap: 8 }}>
+              <div style={{ padding: "16px 20px", borderBottom: "1px solid rgb(27 29 38 / 0.072)", display: "flex", flexDirection: "column", gap: 8 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <span className="mikro">{t("api.anfragerumpf")}</span>
                   <Knopf
@@ -322,22 +322,22 @@ export function Api() {
                     height: 220,
                     padding: 16,
                     borderRadius: "var(--radius-feld)",
-                    background: "rgb(2 10 26 / 0.34)",
-                    border: `1px solid ${rumpfOk ? "rgb(255 255 255 / 0.12)" : "rgb(247 112 57 / 0.7)"}`,
-                    color: "#fff",
+                    background: "var(--c-mulde)",
+                    border: `1px solid ${rumpfOk ? "rgb(27 29 38 / 0.066)" : "rgb(247 112 57 / 0.7)"}`,
+                    color: "var(--c-schrift)",
                     fontSize: 13.5,
                     lineHeight: 1.7,
                     resize: "none",
                     boxSizing: "border-box",
                   }}
                 />
-                <span style={{ fontSize: 11, color: rumpfOk ? "rgb(255 255 255 / 0.45)" : "var(--c-warn)" }}>
+                <span style={{ fontSize: 11, color: rumpfOk ? "var(--c-schrift-stiller)" : "var(--c-warn)" }}>
                   {rumpfOk ? "JSON ist gültig." : "JSON ist nicht lesbar, der Aufruf bleibt gesperrt."}
                 </span>
               </div>
             )}
 
-            <div style={{ padding: "16px 20px", borderBottom: "1px solid rgb(255 255 255 / 0.08)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ padding: "16px 20px", borderBottom: "1px solid rgb(27 29 38 / 0.072)", display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
               <Knopf art="haupt" disabled={!bereit} onClick={() => void aufrufen()}>
                 {t(laeuft ? "api.laeuft" : "api.aufrufen")}
               </Knopf>
@@ -363,7 +363,7 @@ export function Api() {
                   >
                     {ergebnis.status === 0 ? "kein Kontakt" : `${String(ergebnis.status)} ${ergebnis.status < 300 ? "OK" : "Fehler"}`}
                   </span>
-                  <div aria-hidden style={{ width: 1, height: 14, background: "rgb(255 255 255 / 0.16)" }} />
+                  <div aria-hidden style={{ width: 1, height: 14, background: "rgb(27 29 38 / 0.088)" }} />
                   <span className="font-mono" style={{ fontSize: 11.5, opacity: 0.64 }}>{ergebnis.dauer} ms</span>
                   <span className="font-mono" style={{ fontSize: 11.5, opacity: 0.64 }}>
                     {(ergebnis.text.length / 1024).toFixed(1).replace(".", ",")} kB
@@ -373,7 +373,7 @@ export function Api() {
                 </div>
                 <pre
                   className="font-mono"
-                  style={{ padding: 14, borderRadius: "var(--radius-feld)", background: "rgb(2 10 26 / 0.34)", border: "1px solid rgb(255 255 255 / 0.1)", fontSize: "var(--t-mono)", lineHeight: 1.65, overflow: "auto", margin: 0 }}
+                  style={{ padding: 14, borderRadius: "var(--radius-feld)", background: "var(--c-mulde)", border: "1px solid rgb(27 29 38 / 0.055)", fontSize: "var(--t-mono)", lineHeight: 1.65, overflow: "auto", margin: 0 }}
                 >
                   {ergebnis.text}
                 </pre>

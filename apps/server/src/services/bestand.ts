@@ -142,24 +142,9 @@ export function holeBestand(
     .all();
 
   const ausschnitt = Array.isArray(nurAssets) && nurAssets.length > 0;
-  const nurDiese = ausschnitt
-    ? sql` and w.item_id in (${sql.join(
-        (nurAssets as string[]).map((a) => sql`${a}`),
-        sql`, `,
-      )})`
-    : sql``;
-
   const wertzeilen = ohneWerte
     ? []
-    : db.all<BestandWert>(sql`
-    select w.item_id as itemId, w.property_id as propertyId, w.sprache as sprache,
-           w.wert as wert, w.weg as weg, w.datei_id as dateiId,
-           d.name as dateiName, d.mime_type as mimeType, d.groesse as groesse
-    from werte w
-    left join dateien d on d.id = w.datei_id
-    where w.konnektor_id = ${konnektorId}${nurDiese}
-    order by w.property_id, w.item_id, w.sprache
-  `);
+    : holeWerte(ctx, mandantId, konnektorId, ausschnitt ? nurAssets : undefined);
 
   /*
    * Die Sprachen sind die **Vereinigung** aus abgeleiteten und gepflegten.
@@ -208,6 +193,37 @@ export function holeBestand(
     ausschnitt: ausschnitt || ohneWerte,
     werteFuer: ohneWerte ? [] : ausschnitt ? (nurAssets as string[]) : null,
   };
+}
+
+/**
+ * Die Werte eines Konnektors, auf Wunsch nur fuer bestimmte Assets.
+ *
+ * Der Weg des Rasters seit dem 11.12.2026: es zeigt alle Assets nebeneinander und laedt die
+ * Werte nur fuer die Spalten nach, die gerade im Bild sind. Ohne `nurAssets` alle Werte.
+ */
+export function holeWerte(
+  ctx: Kontext,
+  mandantId: string,
+  konnektorId: string,
+  nurAssets?: string[],
+): BestandWert[] {
+  const db = ctx.mandanten.hole(mandantId);
+  const nurDiese =
+    nurAssets !== undefined
+      ? sql` and w.item_id in (${sql.join(
+          nurAssets.map((a) => sql`${a}`),
+          sql`, `,
+        )})`
+      : sql``;
+  return db.all<BestandWert>(sql`
+    select w.item_id as itemId, w.property_id as propertyId, w.sprache as sprache,
+           w.wert as wert, w.weg as weg, w.datei_id as dateiId,
+           d.name as dateiName, d.mime_type as mimeType, d.groesse as groesse
+    from werte w
+    left join dateien d on d.id = w.datei_id
+    where w.konnektor_id = ${konnektorId}${nurDiese}
+    order by w.property_id, w.item_id, w.sprache
+  `);
 }
 
 /**

@@ -52,7 +52,7 @@ test("Konnektorliste: sie fuehrt in einen Konnektor hinein", async ({ page }) =>
   await expect(page.getByRole("heading", { name: "Konnektoren" })).toBeVisible();
 
   // Der Kopf traegt die Kennzahlen des Kontingents, nicht nur einen Titel.
-  await expect(page.getByText("Konnektoren", { exact: true }).last()).toBeVisible();
+  await expect(page.getByText(/^\d+ \/ \d+ Konnektoren · /)).toBeVisible();
 
   const zeile = page.getByText(k.name, { exact: true });
   await expect(zeile).toBeVisible();
@@ -226,9 +226,9 @@ test("Das Profilmenue liegt vor dem Seiteninhalt, nicht dahinter", async ({ page
   await page.goto(`/k/${k.id}/assets`);
   await expect(page.getByRole("heading", { name: "Assets und Werte" })).toBeVisible();
 
-  // Der Avatar ist der letzte Knopf der Kopfzeile. Ueber seine Initialen zu greifen ginge
-  // nicht: der Sprachumschalter daneben traegt mit "DE" und "EN" dieselbe Form.
-  await page.locator("header button").last().click();
+  // Der Avatar sitzt seit dem 11.12.2026 unten in der Seitenleiste. Ueber seine Initialen zu
+  // greifen ginge nicht: der Sprachumschalter daneben traegt mit "DE" dieselbe Form.
+  await page.locator("[data-profilmenue]").click();
   const menue = page.getByText("Angemeldet als");
   await expect(menue).toBeVisible();
 

@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
 import { ApiError } from "@/api/client";
-import { Fussleiste } from "@/components/Fussleiste";
 import { Marke } from "@/components/Marke";
 import { useAuth } from "@/store/auth";
 
@@ -70,9 +69,6 @@ export function AnmeldungRoute() {
   return (
     <div
       className="flex min-h-screen flex-col"
-      // Die Fußzeile liegt fest am unteren Rand; ohne den reservierten Streifen schöbe sie
-      // sich über die Karte, sobald das Fenster niedrig wird.
-      style={{ paddingBottom: "var(--h-fussleiste)", boxSizing: "border-box" }}
     >
       <main className="relative z-3 flex flex-1 items-center justify-center px-6">
         <div className="w-full" style={{ maxWidth: 356 }}>
@@ -108,7 +104,7 @@ export function AnmeldungRoute() {
                   className="flex w-full items-center justify-center gap-2 font-medium transition-colors"
                   style={{
                     background: laeuft ? "rgb(0 165 135 / 0.55)" : "var(--c-akzent)",
-                    color: "#06203f",
+                    color: "#fff",
                     borderRadius: "var(--radius-knopf)",
                     padding: "10px 16px",
                     fontSize: "var(--t-ui)",
@@ -142,7 +138,7 @@ export function AnmeldungRoute() {
                   className="mt-1 font-medium transition-colors"
                   style={{
                     background: laeuft ? "rgb(0 165 135 / 0.55)" : "var(--c-akzent)",
-                    color: "#06203f",
+                    color: "#fff",
                     borderRadius: "var(--radius-knopf)",
                     padding: "10px 16px",
                     fontSize: "var(--t-ui)",
@@ -170,27 +166,22 @@ export function AnmeldungRoute() {
 
             <div className="flex items-center justify-between">
               <span className="mikro">{t("anmeldung.fassung", { fassung: __APP_VERSION__ })}</span>
+              <span className="mikro flex items-center gap-2">
+                <span
+                  aria-hidden
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: "50%",
+                    background: modus === null ? "var(--c-warn)" : "var(--c-akzent)",
+                  }}
+                />
+                {t(modus === null ? "anmeldung.unerreichbar" : "anmeldung.erreichbar")}
+              </span>
             </div>
           </div>
         </div>
       </main>
-
-      <Fussleiste
-        rechts={
-          <span className="mikro flex items-center gap-2">
-            <span
-              aria-hidden
-              style={{
-                width: 6,
-                height: 6,
-                borderRadius: "50%",
-                background: modus === null ? "var(--c-warn)" : "var(--c-akzent)",
-              }}
-            />
-            {t(modus === null ? "anmeldung.unerreichbar" : "anmeldung.erreichbar")}
-          </span>
-        }
-      />
     </div>
   );
 }
@@ -220,7 +211,7 @@ function Feld({
         }}
         className="outline-none"
         style={{
-          background: "rgb(255 255 255 / 0.04)",
+          background: "rgb(27 29 38 / 0.036)",
           border: "1px solid var(--glas-rand)",
           borderRadius: "var(--radius-feld)",
           padding: "9px 11px",

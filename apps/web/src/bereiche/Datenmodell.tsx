@@ -303,7 +303,7 @@ export function Datenmodell() {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "22px 22px 14px", minHeight: 0, flex: 1 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14, minHeight: 0, flex: 1 }}>
       <Bereichskopf
         titel={t("datenmodell.titel")}
         kennzahlen={[
@@ -332,7 +332,7 @@ export function Datenmodell() {
                 >
                   {t("datenmodell.datenpunktAnlegen")}
                 </Knopf>
-                <Knopf onClick={modell.waehlen} style={{ color: "#fff" }}>
+                <Knopf onClick={modell.waehlen} style={{ color: "var(--c-schrift)" }}>
                   {t("datenmodell.excelImport")}
                 </Knopf>
               </div>
@@ -394,9 +394,9 @@ export function Datenmodell() {
                       key={sp}
                       className="mikro"
                       style={{
-                        padding: "11px 14px",
+                        padding: "8px 14px",
                         opacity: 0.82,
-                        borderRight: "1px solid rgb(255 255 255 / 0.055)",
+                        borderRight: "1px solid rgb(27 29 38 / 0.05)",
                       }}
                     >
                       {t(`datenmodell.spalte.${sp}`)}
@@ -437,7 +437,7 @@ export function Datenmodell() {
                         display: "grid",
                         gridTemplateColumns: RASTER,
                         alignItems: "stretch",
-                        borderBottom: "1px solid rgb(255 255 255 / 0.05)",
+                        borderBottom: "1px solid rgb(27 29 38 / 0.045)",
                         background: umbenannt && !istNeu ? "rgb(247 112 57 / 0.07)" : "transparent",
                       }}
                     >
@@ -461,7 +461,7 @@ export function Datenmodell() {
                         }}
                       />
                       {/* ID */}
-                      <div style={{ padding: "11px 14px", display: "flex", flexDirection: "column", gap: 5, borderRight: "1px solid rgb(255 255 255 / 0.055)" }}>
+                      <div style={{ padding: "8px 14px", display: "flex", flexDirection: "column", gap: 5, borderRight: "1px solid rgb(27 29 38 / 0.05)" }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                           {kennungEdit === e.propertyId ? (
                             <input
@@ -507,10 +507,10 @@ export function Datenmodell() {
                                 padding: "4px 6px",
                                 borderRadius: 3,
                                 border: 0,
-                                color: "#fff",
+                                color: "var(--c-schrift)",
                                 fontSize: "var(--t-mono)",
-                                background: kennungFehler === null ? "rgb(247 112 57 / 0.16)" : "rgb(226 59 78 / 0.2)",
-                                boxShadow: `inset 0 0 0 1px ${kennungFehler === null ? "rgb(247 112 57 / 0.7)" : "rgb(226 59 78 / 0.85)"}`,
+                                background: kennungFehler === null ? "rgb(247 112 57 / 0.16)" : "rgb(194 78 30 / 0.2)",
+                                boxShadow: `inset 0 0 0 1px ${kennungFehler === null ? "rgb(247 112 57 / 0.7)" : "rgb(194 78 30 / 0.85)"}`,
                               }}
                             />
                           ) : (
@@ -590,8 +590,8 @@ export function Datenmodell() {
                       />
 
                       {/* Typ */}
-                      <div style={{ padding: "11px 14px", display: "flex", alignItems: "flex-start" }}>
-                        <div style={{ display: "inline-flex", gap: 2, padding: 2, borderRadius: 5, border: "1px solid rgb(255 255 255 / 0.15)", background: "rgb(255 255 255 / 0.04)" }}>
+                      <div style={{ padding: "8px 14px", display: "flex", alignItems: "flex-start" }}>
+                        <div style={{ display: "inline-flex", gap: 2, padding: 2, borderRadius: 999, border: "1px solid var(--glas-rand)", background: "var(--c-mulde)" }}>
                           {(["property", "document"] as const).map((t) => (
                             <button
                               key={t}
@@ -600,16 +600,23 @@ export function Datenmodell() {
                               }}
                               className="mikro"
                               style={{
-                                padding: "5px 8px",
-                                borderRadius: 3,
+                                padding: "4px 9px",
+                                borderRadius: 999,
                                 border: 0,
+                                cursor: "pointer",
                                 background:
                                   typ !== t
                                     ? "transparent"
                                     : t === "document"
-                                      ? "var(--c-dokument)"
-                                      : "rgb(255 255 255 / 0.9)",
-                                color: typ !== t ? "var(--c-schrift-still)" : t === "document" ? "#fff" : "#071F45",
+                                      ? "var(--c-dokument-flaeche)"
+                                      : "#fff",
+                                boxShadow: typ === t ? "0 1px 2px rgb(27 29 38 / 0.14)" : "none",
+                                color:
+                                  typ !== t
+                                    ? "var(--c-schrift-stiller)"
+                                    : t === "document"
+                                      ? "var(--c-dokument-text)"
+                                      : "var(--c-schrift)",
                               }}
                             >
                               {t === "document" ? "DOC" : "PROP"}
@@ -619,16 +626,16 @@ export function Datenmodell() {
                       </div>
 
                       {/* MLP */}
-                      <div style={{ padding: "11px 14px", display: "flex", alignItems: "flex-start" }}>
+                      <div style={{ padding: "8px 14px", display: "flex", alignItems: "flex-start" }}>
                         <button
                           onClick={() => {
                             aendere(e.propertyId, { mlp: !mlp });
                           }}
                           title={t(mlp ? "datenmodell.mlpJa" : "datenmodell.mlpNein")}
-                          style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 6px", border: 0, borderRadius: 4, background: "transparent", color: mlp ? "#fff" : "var(--c-schrift-still)" }}
+                          style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 6px", border: 0, borderRadius: 4, background: "transparent", color: mlp ? "var(--c-schrift)" : "var(--c-schrift-still)" }}
                         >
-                          <span aria-hidden style={{ position: "relative", width: 26, height: 15, borderRadius: 8, background: mlp ? "var(--c-akzent)" : "rgb(255 255 255 / 0.2)", transition: "background 180ms" }}>
-                            <span style={{ position: "absolute", top: 2, left: mlp ? 13 : 2, width: 11, height: 11, borderRadius: "50%", background: "#fff", transition: "left 180ms cubic-bezier(.2,.7,.3,1)" }} />
+                          <span aria-hidden style={{ position: "relative", width: 26, height: 15, borderRadius: 8, background: mlp ? "var(--c-akzent)" : "rgb(27 29 38 / 0.11)", transition: "background 180ms" }}>
+                            <span style={{ position: "absolute", top: 2, left: mlp ? 13 : 2, width: 11, height: 11, borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgb(27 29 38 / 0.2)", transition: "left 180ms cubic-bezier(.2,.7,.3,1)" }} />
                           </span>
                           <span className="font-mono" style={{ fontSize: 11 }}>{t(mlp ? "datenmodell.ja" : "datenmodell.nein")}</span>
                         </button>
@@ -680,7 +687,7 @@ export function Datenmodell() {
             borderRadius: 6,
             background: "var(--c-dialog)",
             border: "1px solid rgb(247 112 57 / 0.6)",
-            boxShadow: "0 12px 32px rgb(4 14 32 / 0.5)",
+            boxShadow: "0 12px 32px rgb(27 29 38 / 0.14)",
             padding: "9px 11px",
             display: "flex",
             flexDirection: "column",
@@ -691,7 +698,7 @@ export function Datenmodell() {
           <span className="mikro" style={{ color: "var(--c-warn)", display: "flex", alignItems: "center", gap: 6 }}>
             <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--c-warn)" }} />
             Zeichen nicht erlaubt
-            <span className="font-mono" style={{ color: "#fff", letterSpacing: 0, textTransform: "none" }}>
+            <span className="font-mono" style={{ color: "var(--c-schrift)", letterSpacing: 0, textTransform: "none" }}>
               {warnung.zeichen.join(" ")}
             </span>
           </span>
@@ -764,7 +771,7 @@ function Modellabgleich({
       schliessen={weg.abbrechen}
       fuss={
         gelesen === null ? (
-          <Knopf onClick={weg.abbrechen} style={{ color: "#fff" }}>
+          <Knopf onClick={weg.abbrechen} style={{ color: "var(--c-schrift)" }}>
             {t("allgemein.schliessen")}
           </Knopf>
         ) : (
@@ -847,7 +854,7 @@ function Kennungen({ titel, ids, warnend = false }: { titel: string; ids: string
               padding: "3px 8px",
               borderRadius: 4,
               border: `1px solid ${warnend ? "rgb(247 112 57 / 0.45)" : "var(--glas-rand)"}`,
-              background: warnend ? "rgb(247 112 57 / 0.12)" : "rgb(255 255 255 / 0.05)",
+              background: warnend ? "rgb(247 112 57 / 0.12)" : "rgb(27 29 38 / 0.045)",
             }}
           >
             {id}
@@ -877,7 +884,7 @@ function Feld({
   geaendert: boolean;
 }) {
   return (
-    <div style={{ padding: "11px 14px", borderRight: "1px solid rgb(255 255 255 / 0.055)" }}>
+    <div style={{ padding: "8px 14px", borderRight: "1px solid rgb(27 29 38 / 0.05)" }}>
       <input
         value={wert}
         onChange={(e) => {
@@ -891,9 +898,9 @@ function Feld({
           margin: "-4px -6px",
           borderRadius: 3,
           border: 0,
-          background: geaendert ? "rgb(0 165 135 / 0.12)" : "transparent",
-          boxShadow: geaendert ? "inset 2px 0 0 0 var(--c-akzent)" : "none",
-          color: "#fff",
+          background: geaendert ? "var(--c-entwurf-flaeche)" : "transparent",
+          boxShadow: geaendert ? "inset 0 -2px 0 var(--c-entwurf)" : "none",
+          color: "var(--c-schrift)",
           fontSize: "var(--t-body)",
         }}
       />
@@ -924,7 +931,7 @@ function Marken({
     setNeu("");
   }
   return (
-    <div style={{ padding: "11px 14px", display: "flex", flexDirection: "column", gap: 6, borderRight: "1px solid rgb(255 255 255 / 0.055)" }}>
+    <div style={{ padding: "8px 14px", display: "flex", flexDirection: "column", gap: 6, borderRight: "1px solid rgb(27 29 38 / 0.05)" }}>
       {werte.map((w) => (
         <span
           key={w}
@@ -934,8 +941,8 @@ function Marken({
             gap: 7,
             padding: "3px 5px 3px 8px",
             borderRadius: 4,
-            background: "rgb(255 255 255 / 0.07)",
-            border: "1px solid rgb(255 255 255 / 0.14)",
+            background: "rgb(27 29 38 / 0.063)",
+            border: "1px solid rgb(27 29 38 / 0.077)",
             maxWidth: "100%",
           }}
         >
@@ -965,9 +972,9 @@ function Marken({
           width: "100%",
           padding: "4px 8px",
           borderRadius: 4,
-          background: "rgb(255 255 255 / 0.05)",
-          border: "1px dashed rgb(255 255 255 / 0.24)",
-          color: "#fff",
+          background: "rgb(27 29 38 / 0.045)",
+          border: "1px dashed rgb(27 29 38 / 0.132)",
+          color: "var(--c-schrift)",
           fontSize: 11,
         }}
       />
@@ -1011,7 +1018,7 @@ function Filter({
   }
 
   return (
-    <div style={{ padding: "11px 14px", display: "flex", flexDirection: "column", gap: 9 }}>
+    <div style={{ padding: "8px 14px", display: "flex", flexDirection: "column", gap: 9 }}>
       {Object.entries(filter).map(([schluessel, werte]) => (
         <div key={schluessel} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "2px 4px 2px 7px", borderRadius: 3, background: "rgb(0 165 135 / 0.18)", border: "1px solid rgb(0 165 135 / 0.55)", alignSelf: "flex-start" }}>
@@ -1057,7 +1064,7 @@ function Filter({
                 }}
                 placeholder={t("datenmodell.wertEnter")}
                 className="font-mono outline-none"
-                style={{ width: 96, padding: "3px 7px", borderRadius: 3, border: 0, background: "var(--c-filterwert)", boxShadow: "inset 0 0 0 1px rgb(226 183 228 / 0.7)", color: "#fff", fontSize: 11 }}
+                style={{ width: 96, padding: "3px 7px", borderRadius: 3, border: 0, background: "var(--c-filterwert)", boxShadow: "inset 0 0 0 1px rgb(226 183 228 / 0.7)", color: "var(--c-schrift)", fontSize: 11 }}
               />
             ) : (
               <button
@@ -1105,7 +1112,7 @@ function Filter({
           }}
           placeholder={t("datenmodell.schluesselEnter")}
           className="font-mono outline-none"
-          style={{ width: 126, padding: "4px 8px", borderRadius: 3, border: 0, background: "rgb(0 165 135 / 0.16)", boxShadow: "inset 0 0 0 1px rgb(0 165 135 / 0.7)", color: "#fff", fontSize: 11 }}
+          style={{ width: 126, padding: "4px 8px", borderRadius: 3, border: 0, background: "rgb(0 165 135 / 0.16)", boxShadow: "inset 0 0 0 1px rgb(0 165 135 / 0.7)", color: "var(--c-schrift)", fontSize: 11 }}
         />
       )}
     </div>

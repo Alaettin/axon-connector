@@ -220,6 +220,54 @@ describe("Bestand fuer die Oberflaeche", () => {
     expect(b.werte.every((w) => w.itemId === ITEM)).toBe(true);
   });
 
+  it("liefert unter /werte nur die Werte der genannten Assets, ohne Struktur", async () => {
+    const kekse = await stand.anmelden();
+    /*
+     * Das zweite Asset der Probe hat ab Werk keinen Wert. Ohne diesen hier liefe eine Abfrage,
+     * die den Filter vergisst, trotzdem gruen: so stand es in der ersten Fassung des Tests.
+     */
+    const gesetzt = await stand.app.inject({
+      method: "POST",
+      url: `/api/konnektoren/${probe.konnektorId}/aenderungen`,
+      headers: { cookie: kekse },
+      payload: {
+        aenderungen: [
+          { art: "wert", itemId: "VNDP77EV202504292", propertyId: "SerialNumber", wert: "SN-2" },
+        ],
+      },
+    });
+    expect(gesetzt.statusCode).toBe(200);
+    const alle = (
+      await stand.app.inject({
+        method: "GET",
+        url: `/api/konnektoren/${probe.konnektorId}/bestand`,
+        headers: { cookie: kekse },
+      })
+    ).json() as { werte: { itemId: string }[] };
+    const antwort = await stand.app.inject({
+      method: "GET",
+      url: `/api/konnektoren/${probe.konnektorId}/werte?assets=${ITEM}`,
+      headers: { cookie: kekse },
+    });
+    expect(antwort.statusCode).toBe(200);
+    const w = antwort.json() as { werte: { itemId: string }[]; assets: string[]; items?: unknown };
+    expect(w.assets).toEqual([ITEM]);
+    expect(w.items).toBeUndefined();
+    // Genau die Werte dieses Assets, nicht mehr und nicht weniger.
+    expect(w.werte).toEqual(alle.werte.filter((x) => x.itemId === ITEM));
+    expect(w.werte.length).toBeGreaterThan(0);
+  });
+
+  it("verweigert /werte ohne Asset, statt still alles zu liefern", async () => {
+    const kekse = await stand.anmelden();
+    const antwort = await stand.app.inject({
+      method: "GET",
+      url: `/api/konnektoren/${probe.konnektorId}/werte`,
+      headers: { cookie: kekse },
+    });
+    expect(antwort.statusCode).toBe(400);
+  });
+
   it("liefert ohne Parameter wie bisher alle Werte", async () => {
     const kekse = await stand.anmelden();
     const antwort = await stand.app.inject({

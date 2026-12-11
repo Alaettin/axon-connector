@@ -66,7 +66,6 @@ export function Monitoring() {
         display: "flex",
         flexDirection: "column",
         gap: 14,
-        padding: "22px 22px 14px",
         minHeight: 0,
         flex: 1,
       }}
@@ -200,14 +199,14 @@ export function Monitoring() {
             }}
           >
             <Glaskarte style={{ overflow: "auto", minHeight: 0 }}>
-              <div style={{ display: "flex", gap: 12, padding: "14px 18px 12px", borderBottom: "1px solid rgb(255 255 255 / 0.1)" }}>
+              <div style={{ display: "flex", gap: 12, padding: "14px 18px 12px", borderBottom: "1px solid rgb(27 29 38 / 0.055)" }}>
                 <span className="mikro" style={{ flex: 1 }}>{t("monitoring.endpunkte")}</span>
                 <span className="mikro" style={{ width: 56, textAlign: "right" }}>{t("monitoring.spalteAufrufe")}</span>
                 <span className="mikro" style={{ width: 48, textAlign: "right" }}>{t("monitoring.spalteFehler")}</span>
                 <span className="mikro" style={{ width: 56, textAlign: "right" }}>p95</span>
               </div>
               {(zahlen?.jeEndpunkt ?? []).map((e) => (
-                <div key={e.endpunkt} style={{ padding: "11px 18px", borderBottom: "1px solid rgb(255 255 255 / 0.05)", display: "flex", flexDirection: "column", gap: 7 }}>
+                <div key={e.endpunkt} style={{ padding: "11px 18px", borderBottom: "1px solid rgb(27 29 38 / 0.045)", display: "flex", flexDirection: "column", gap: 7 }}>
                   <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
                     <span className="font-mono" style={{ flex: 1, fontSize: 11.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                       {kurzerPfad(e.endpunkt)}
@@ -215,14 +214,14 @@ export function Monitoring() {
                     <span className="font-mono" style={{ width: 56, textAlign: "right", fontSize: "var(--t-mono)" }}>
                       {e.anzahl.toLocaleString("de-DE")}
                     </span>
-                    <span className="font-mono" style={{ width: 48, textAlign: "right", fontSize: "var(--t-mono)", color: e.fehler > 0 ? "var(--c-warn)" : "rgb(255 255 255 / 0.34)" }}>
+                    <span className="font-mono" style={{ width: 48, textAlign: "right", fontSize: "var(--t-mono)", color: e.fehler > 0 ? "var(--c-warn)" : "rgb(27 29 38 / 0.187)" }}>
                       {e.fehler > 0 ? e.fehler : "—"}
                     </span>
                     <span className="font-mono" style={{ width: 56, textAlign: "right", fontSize: "var(--t-mono)", opacity: 0.68 }}>
                       {e.p95} ms
                     </span>
                   </div>
-                  <div style={{ height: 3, borderRadius: 2, background: "rgb(255 255 255 / 0.08)", overflow: "hidden" }}>
+                  <div style={{ height: 3, borderRadius: 2, background: "rgb(27 29 38 / 0.072)", overflow: "hidden" }}>
                     <div style={{ height: "100%", width: `${((e.anzahl / maxEndpunkt) * 100).toFixed(1)}%`, background: e.fehler > 0 ? "rgb(0 165 135 / 0.75)" : "rgb(0 165 135 / 0.55)" }} />
                   </div>
                 </div>
@@ -230,7 +229,7 @@ export function Monitoring() {
             </Glaskarte>
 
             <Glaskarte style={{ display: "flex", flexDirection: "column", overflow: "hidden", minHeight: 0 }}>
-              <div style={{ display: "flex", gap: 10, padding: "11px 14px 11px 18px", borderBottom: "1px solid rgb(255 255 255 / 0.1)", alignItems: "center", flex: "none" }}>
+              <div style={{ display: "flex", gap: 10, padding: "11px 14px 11px 18px", borderBottom: "1px solid rgb(27 29 38 / 0.055)", alignItems: "center", flex: "none" }}>
                 <span className="mikro" style={{ flex: 1 }}>{t("monitoring.letzteAufrufe")}</span>
                 <Segmentgruppe
                   klein
@@ -252,19 +251,19 @@ export function Monitoring() {
                   </p>
                 ) : (
                   gefiltert.map((a) => (
-                    <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 11, padding: "9px 18px", borderBottom: "1px solid rgb(255 255 255 / 0.05)", background: a.status >= 400 ? "rgb(247 112 57 / 0.07)" : "transparent" }}>
+                    <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 11, padding: "9px 18px", borderBottom: "1px solid rgb(27 29 38 / 0.045)", background: a.status >= 400 ? "rgb(247 112 57 / 0.07)" : "transparent" }}>
                       <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: a.status < 400 ? "var(--c-akzent)" : a.status < 500 ? "var(--c-warn)" : "var(--c-fehler)" }} />
                       <span style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1, minWidth: 0 }}>
                         <span className="font-mono" style={{ fontSize: 11.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                           {kurzerPfad(a.endpunkt, a.itemId)}
                         </span>
                         {a.grund !== null && (
-                          <span style={{ fontSize: 10.5, color: a.status >= 500 ? "var(--c-warn-text)" : "rgb(255 255 255 / 0.55)" }}>
+                          <span style={{ fontSize: 10.5, color: a.status >= 500 ? "var(--c-warn-text)" : "var(--c-schrift-stiller)" }}>
                             {a.grund}
                           </span>
                         )}
                       </span>
-                      <span className="font-mono" style={{ width: 34, textAlign: "right", fontSize: 11, color: a.status < 400 ? "rgb(255 255 255 / 0.72)" : a.status < 500 ? "var(--c-warn-text)" : "var(--c-fehler-text)" }}>
+                      <span className="font-mono" style={{ width: 34, textAlign: "right", fontSize: 11, color: a.status < 400 ? "var(--c-schrift-still)" : a.status < 500 ? "var(--c-warn-text)" : "var(--c-fehler-text)" }}>
                         {a.status}
                       </span>
                       <span className="font-mono" style={{ width: 52, textAlign: "right", fontSize: 11, opacity: 0.64 }}>
@@ -314,7 +313,7 @@ function Kachel({
         {hinweis !== undefined && <Hinweiszeichen text={hinweis} />}
       </span>
       <span style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-        <span className="font-mono" style={{ fontSize: 26, letterSpacing: "-.018em", lineHeight: 1, color: farbe ?? "#fff" }}>
+        <span className="font-mono" style={{ fontSize: 26, letterSpacing: "-.018em", lineHeight: 1, color: farbe ?? "var(--c-schrift)" }}>
           {wert}
         </span>
         {einheit !== undefined && (

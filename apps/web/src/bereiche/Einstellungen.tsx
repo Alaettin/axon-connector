@@ -67,7 +67,7 @@ export function Einstellungen() {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 14, padding: "22px 22px 14px", overflow: "auto", flex: 1 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14, overflow: "auto", flex: 1, paddingBottom: 8 }}>
       <Bereichskopf titel={t("einstellungen.titel")} />
 
       {fehler !== null && <span role="alert" style={{ color: "var(--c-fehler-text)" }}>{fehler}</span>}
@@ -87,7 +87,7 @@ export function Einstellungen() {
                   padding: "10px 12px",
                   borderRadius: "var(--radius-feld)",
                   border: "1px solid var(--glas-rand)",
-                  background: "rgb(255 255 255 / 0.05)",
+                  background: "rgb(27 29 38 / 0.045)",
                   fontSize: "var(--t-body)",
                   letterSpacing: ".02em",
                   wordBreak: "break-all",
@@ -236,8 +236,8 @@ export function Einstellungen() {
                 gap: 14,
                 padding: 18,
                 borderRadius: 7,
-                border: `1px dashed ${paketDatei === null ? "rgb(255 255 255 / 0.24)" : "rgb(0 165 135 / 0.7)"}`,
-                background: paketDatei === null ? "rgb(255 255 255 / 0.03)" : "rgb(0 165 135 / 0.1)",
+                border: `1px dashed ${paketDatei === null ? "rgb(27 29 38 / 0.132)" : "rgb(0 165 135 / 0.7)"}`,
+                background: paketDatei === null ? "rgb(27 29 38 / 0.027)" : "rgb(0 165 135 / 0.1)",
                 cursor: "pointer",
                 transition: "border-color 140ms, background 140ms",
               }}
@@ -252,7 +252,7 @@ export function Einstellungen() {
               }}
             >
               <span style={{ display: "flex", flexDirection: "column", gap: 3, flex: 1, minWidth: 0 }}>
-                <span style={{ fontSize: "var(--t-body)", color: paketDatei === null ? "rgb(255 255 255 / 0.72)" : "#fff" }}>
+                <span style={{ fontSize: "var(--t-body)", color: paketDatei === null ? "var(--c-schrift-still)" : "var(--c-schrift)" }}>
                   {paketDatei?.name ?? t("einstellungen.zipWaehlen")}
                 </span>
                 {paketDatei !== null && (
@@ -298,7 +298,7 @@ export function Einstellungen() {
                   onClick={() => {
                     setPaketDatei(null);
                   }}
-                  style={{ color: "#fff" }}
+                  style={{ color: "var(--c-schrift)" }}
                 >
                   {t("allgemein.verwerfen")}
                 </Knopf>
@@ -329,7 +329,7 @@ export function Einstellungen() {
               style={{
                 padding: "8px 14px",
                 borderRadius: "var(--radius-knopf)",
-                border: "1px solid rgb(226 59 78 / 0.5)",
+                border: "1px solid rgb(194 78 30 / 0.5)",
                 background: "transparent",
                 color: "var(--c-fehler-text)",
                 fontSize: "var(--t-ui)",
@@ -399,8 +399,8 @@ export function Einstellungen() {
 function Karte({ titel, satz, children }: { titel: string; satz?: string; children: React.ReactNode }) {
   return (
     <Glaskarte style={{ overflow: "hidden" }}>
-      <div style={{ padding: "15px 20px 14px", borderBottom: "1px solid rgb(255 255 255 / 0.12)", display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
-        <span className="mikro" style={{ color: "var(--c-akzent-hell)" }}>{titel}</span>
+      <div style={{ padding: "15px 20px 14px", borderBottom: "1px solid rgb(27 29 38 / 0.066)", display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
+        <span className="mikro" style={{ color: "var(--c-schrift)", fontWeight: 700 }}>{titel}</span>
         {satz !== undefined && (
           <span style={{ fontSize: "var(--t-ui)", opacity: 0.68, lineHeight: 1.5, textWrap: "pretty", flex: 1, minWidth: 240 }}>
             {satz}
@@ -465,8 +465,8 @@ function Sprachliste({
                 padding: "4px 4px 4px 9px",
                 borderRadius: 4,
                 fontSize: "var(--t-ui)",
-                background: "rgb(255 255 255 / 0.07)",
-                border: "1px solid rgb(255 255 255 / 0.1)",
+                background: "rgb(27 29 38 / 0.063)",
+                border: "1px solid rgb(27 29 38 / 0.055)",
               }}
             >
               {s.toUpperCase()}
@@ -503,9 +503,9 @@ function Sprachliste({
             padding: "7px 10px",
             borderRadius: 5,
             fontSize: "var(--t-ui)",
-            color: "#fff",
-            background: "rgb(255 255 255 / 0.05)",
-            border: "1px solid rgb(255 255 255 / 0.13)",
+            color: "var(--c-schrift)",
+            background: "rgb(27 29 38 / 0.045)",
+            border: "1px solid rgb(27 29 38 / 0.072)",
             outline: "none",
           }}
         />

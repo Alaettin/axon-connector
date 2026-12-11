@@ -14,13 +14,11 @@ import {
   Suchfeld,
   ankerVon,
 } from "@/bausteine/Bausteine";
-import { Fussleiste } from "@/components/Fussleiste";
 import { Marke } from "@/components/Marke";
 import { Profilmenue } from "@/components/Profilmenue";
 import { Sprachknopf } from "@/components/Sprachknopf";
 import { groesseLesbar } from "@/lib/utils";
 import { useAuth } from "@/store/auth";
-import { useAnsicht } from "@/store/ansicht";
 
 interface Konnektor {
   readonly id: string;
@@ -63,7 +61,6 @@ interface Kontingente {
  */
 export function KonnektorenRoute() {
   const { t } = useTranslation();
-  const sprache = useAnsicht((z) => z.sprache);
   const navigate = useNavigate();
   const [liste, setListe] = useState<Konnektor[]>([]);
   /** Je Arbeitsbereich eigene: jeder Mandant hat eigene Grenzen. */
@@ -164,7 +161,6 @@ export function KonnektorenRoute() {
         height: "100vh",
         display: "grid",
         gridTemplateRows: "auto 1fr",
-        paddingBottom: "var(--h-fussleiste)",
         boxSizing: "border-box",
       }}
     >
@@ -196,7 +192,7 @@ export function KonnektorenRoute() {
           display: "flex",
           flexDirection: "column",
           gap: 14,
-          padding: "22px 22px 14px",
+          padding: "32px 32px 24px",
           minWidth: 0,
         }}
       >
@@ -276,7 +272,7 @@ export function KonnektorenRoute() {
                 flexWrap: "wrap",
                 rowGap: 8,
                 padding: "11px 12px",
-                borderBottom: "1px solid rgb(255 255 255 / 0.16)",
+                borderBottom: "1px solid rgb(27 29 38 / 0.088)",
                 flex: "none",
               }}
             >
@@ -299,7 +295,7 @@ export function KonnektorenRoute() {
                   padding: "7px 11px",
                   borderRadius: "var(--radius-knopf)",
                   border: "1px solid var(--glas-rand)",
-                  background: "rgb(255 255 255 / 0.05)",
+                  background: "rgb(27 29 38 / 0.045)",
                   fontSize: "var(--t-mono)",
                   color: "var(--c-schrift)",
                 }}
@@ -376,7 +372,6 @@ export function KonnektorenRoute() {
         />
       )}
 
-      <Fussleiste sprache={sprache === "en" ? "en-GB" : "de-DE"} />
     </div>
   );
 }
@@ -416,8 +411,8 @@ function Zeile({
         gap: 12,
         padding: "10px 14px",
         cursor: "pointer",
-        background: ueber ? "rgb(255 255 255 / 0.07)" : "transparent",
-        borderBottom: "1px solid rgb(255 255 255 / 0.05)",
+        background: ueber ? "rgb(27 29 38 / 0.063)" : "transparent",
+        borderBottom: "1px solid rgb(27 29 38 / 0.045)",
         transition: "background 130ms",
       }}
     >
@@ -479,7 +474,7 @@ function Zeile({
           style={{
             padding: "6px 12px",
             borderRadius: "var(--radius-knopf)",
-            border: "1px solid rgb(226 59 78 / 0.4)",
+            border: "1px solid rgb(194 78 30 / 0.4)",
             background: "transparent",
             color: "var(--c-fehler-text)",
             fontSize: "var(--t-ui)",
