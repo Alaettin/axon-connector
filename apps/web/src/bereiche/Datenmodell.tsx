@@ -3,11 +3,9 @@ import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router";
 import {
   Aenderungszaehler,
-  Beanstandungszeile,
   Bereichskopf,
   Einfuegemarke,
   Bestaetigung,
-  Dialog,
   Glaskarte,
   Knopf,
   Kreuz,
@@ -16,18 +14,14 @@ import {
   Segmentgruppe,
   Suchfeld,
   Werkzeugleiste,
-  Zahl,
   ankerVon,
 } from "@/bausteine/Bausteine";
 import { Griff, Menue, randRollen, stelleAusLuecke } from "@/bausteine/Ziehen";
-import { useTabellenweg, Vorschaufuss } from "@/components/Tabellenweg";
 import { useMeldeOffen } from "@/store/entwuerfe";
 import type { BereichKontext } from "@/daten/kontext";
 import type {
   Aenderung,
   BestandEigenschaft,
-  Modelleigenschaft,
-  Modellvorschau,
 } from "@/daten/typen";
 
 /**
@@ -56,55 +50,9 @@ interface Entwurf {
   kennung?: string;
 }
 
-/** Zwei Listen und zwei Objekte gelten als gleich, wenn ihr JSON gleich ist. Reihenfolge zählt. */
-function gleich(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
-/**
- * Was ein eingelesenes Blatt am bestehenden Modell ändert.
- *
- * **Ein Abgleich, kein Ersetzen.** Der Bestandsimport wirft den ganzen Konnektor weg und legt
- * ihn neu an; das ginge hier auch, nähme aber alle Werte und Dokumentzuordnungen mit. Ein
- * Datenmodell zu pflegen heißt aber gerade, den Bestand zu behalten. Also entsteht aus dem
- * Vergleich eine Liste von Änderungen, und die läuft durch denselben Weg wie jede Bearbeitung
- * von Hand.
- */
-function abgleiche(
-  bestehend: BestandEigenschaft[],
-  gelesen: Modelleigenschaft[],
-): { neu: Modelleigenschaft[]; geaendert: Modelleigenschaft[]; entfaellt: BestandEigenschaft[] } {
-  const nachId = new Map(bestehend.map((e) => [e.propertyId, e]));
-  const gelesenIds = new Set(gelesen.map((e) => e.propertyId));
-
-  const neu: Modelleigenschaft[] = [];
-  const geaendert: Modelleigenschaft[] = [];
-  for (const e of gelesen) {
-    const alt = nachId.get(e.propertyId);
-    if (alt === undefined) {
-      neu.push(e);
-    } else if (
-      alt.name !== e.name ||
-      alt.beschreibung !== e.beschreibung ||
-      (alt.typ === "document") !== (e.typ === "document") ||
-      alt.mlp !== e.mlp ||
-      !gleich(alt.semanticIds, e.semanticIds) ||
-      !gleich(alt.filter, e.filter)
-    ) {
-      geaendert.push(e);
-    }
-  }
-
-  return {
-    neu,
-    geaendert,
-    entfaellt: bestehend.filter((e) => !gelesenIds.has(e.propertyId)),
-  };
-}
-
 export function Datenmodell() {
   const { t } = useTranslation();
-  const { bestand, neuLaden, senden, konnektor } = useOutletContext<BereichKontext>();
+  const { bestand, neuLaden, senden } = useOutletContext<BereichKontext>();
 
   const [suche, setSuche] = useState("");
   const [typfilter, setTypfilter] = useState<Typfilter>("alle");
@@ -130,24 +78,11 @@ export function Datenmodell() {
   const [fehler, setFehler] = useState<string | null>(null);
   const kennungFokus = useRef<string | null>(null);
   const warnUhr = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [modellLaeuft, setModellLaeuft] = useState(false);
   /** Eine gezogene Zeile und die Fuge unter dem Zeiger, gezählt in der sichtbaren Liste. */
   const [zug, setZug] = useState<{ propertyId: string; luecke: number } | null>(null);
   const zeilenflaeche = useRef<HTMLDivElement | null>(null);
 
-  const modell = useTabellenweg<Modellvorschau>({
-    herunterPfad: `/api/konnektoren/${konnektor.id}/datenmodell/excel`,
-    vorschauPfad: `/api/konnektoren/${konnektor.id}/datenmodell/excel/vorschau`,
-    // Kein Hochladeweg: was sich ändert, geht als Änderungsliste durch `/aenderungen`.
-    uebernahmePfad: null,
-    textHeraus: t("datenmodell.excelExport"),
-    textHerein: t("datenmodell.excelImport"),
-    titelHeraus: t("datenmodell.excelExportHinweis"),
-    titelHerein: t("datenmodell.excelImportHinweis"),
-    fehlerLesen: t("datenmodell.fehlerLesen"),
-    fehlerUebernahme: t("datenmodell.fehlerUebernahme"),
-    fertig: () => neuLaden(true),
-  });
+
 
   const alle = useMemo(() => {
     const liste: BestandEigenschaft[] = [...(bestand?.eigenschaften ?? [])];
@@ -241,48 +176,6 @@ export function Datenmodell() {
       setFehler(ursache instanceof Error ? ursache.message : t("fehler.speichern"));
     } finally {
       setSpeichert(false);
-    }
-  }
-
-  /**
-   * Das eingelesene Modell übernehmen.
-   *
-   * Läuft über dieselbe Änderungsliste wie jede Bearbeitung von Hand, also mit denselben
-   * Prüfungen im Dienst. Offene Entwürfe im Raster bleiben unangetastet: wer sie behalten
-   * will, speichert sie vorher, wer nicht, verwirft sie beim Neuladen.
-   */
-  async function modellUebernehmen() {
-    const gelesen = modell.gelesen;
-    if (gelesen === null) return;
-    setModellLaeuft(true);
-    setFehler(null);
-    try {
-      const { neu, geaendert, entfaellt } = abgleiche(bestand?.eigenschaften ?? [], gelesen.eigenschaften);
-      const liste: Aenderung[] = [];
-      for (const e of neu) {
-        liste.push({ art: "eigenschaft-neu", propertyId: e.propertyId, name: e.name, typ: e.typ });
-      }
-      for (const e of [...neu, ...geaendert]) {
-        liste.push({
-          art: "eigenschaft-aendern",
-          propertyId: e.propertyId,
-          name: e.name,
-          beschreibung: e.beschreibung,
-          typ: e.typ,
-          mlp: e.mlp,
-          filter: e.filter,
-          semanticIds: e.semanticIds,
-        });
-      }
-      for (const e of entfaellt) liste.push({ art: "eigenschaft-weg", propertyId: e.propertyId });
-
-      await senden(liste);
-      modell.abbrechen();
-      await neuLaden(true);
-    } catch (ursache) {
-      setFehler(ursache instanceof Error ? ursache.message : t("datenmodell.fehlerUebernahme"));
-    } finally {
-      setModellLaeuft(false);
     }
   }
 
@@ -402,14 +295,9 @@ export function Datenmodell() {
                 >
                   {t("datenmodell.datenpunktAnlegen")}
                 </Knopf>
-                <Knopf onClick={modell.waehlen} style={{ color: "var(--c-schrift)" }}>
-                  {t("datenmodell.excelImport")}
-                </Knopf>
               </div>
             }
           />
-          {/* Wie bei den Assets: der versteckte Dateiwähler hängt an den Knöpfen. */}
-          <div style={{ display: "none" }}>{modell.knoepfe}</div>
         </Glaskarte>
       ) : (
         <>
@@ -431,11 +319,6 @@ export function Datenmodell() {
               breite={{ flex: 1, minWidth: 170, maxWidth: 280 }}
             />
             <div style={{ flex: 1 }} />
-            {/*
-              Dasselbe Paar wie über den Assets, nur trägt es hier das Modell: sieben Spalten
-              statt Werte. Der Weg herein ist ein Abgleich, kein Ersetzen.
-            */}
-            {modell.knoepfe}
             <Aenderungszaehler anzahl={offen} speichern={() => void speichern()} laeuft={speichert} />
           </Werkzeugleiste>
 
@@ -843,144 +726,6 @@ export function Datenmodell() {
         />
       )}
 
-      {(modell.gelesen !== null || modell.fehler !== null) && (
-        <Modellabgleich
-          weg={modell}
-          bestehend={bestand?.eigenschaften ?? []}
-          uebernehmen={() => void modellUebernehmen()}
-          laeuft={modellLaeuft}
-        />
-      )}
-    </div>
-  );
-}
-
-/**
- * Was ein eingelesenes Blatt am Modell ändern würde, vor dem Übernehmen.
- *
- * Vier Zahlen und, wo es sie gibt, die Kennungen dazu. Die Zahl allein sagt nicht, ob der
- * Import das Richtige tut: „1 entfällt" ist harmlos oder ein Verlust, je nachdem welcher
- * Datenpunkt gemeint ist, und die Werte an einem entfallenden Datenpunkt gehen mit.
- */
-function Modellabgleich({
-  weg,
-  bestehend,
-  uebernehmen,
-  laeuft,
-}: {
-  weg: ReturnType<typeof useTabellenweg<Modellvorschau>>;
-  bestehend: BestandEigenschaft[];
-  uebernehmen: () => void;
-  laeuft: boolean;
-}) {
-  const { t } = useTranslation();
-  const gelesen = weg.gelesen;
-  const blockierend = (gelesen?.beanstandungen ?? []).filter((b) => b.art === "fehler");
-  const abgleich =
-    gelesen === null ? null : abgleiche(bestehend, gelesen.eigenschaften);
-  const nichtsZuTun =
-    abgleich !== null &&
-    abgleich.neu.length === 0 &&
-    abgleich.geaendert.length === 0 &&
-    abgleich.entfaellt.length === 0;
-
-  return (
-    <Dialog
-      mikro={gelesen === null ? undefined : t("datenmodell.importMikro", { blatt: gelesen.ueberblick.blatt })}
-      titel={t("datenmodell.importTitel")}
-      schliessen={weg.abbrechen}
-      fuss={
-        gelesen === null ? (
-          <Knopf onClick={weg.abbrechen} style={{ color: "var(--c-schrift)" }}>
-            {t("allgemein.schliessen")}
-          </Knopf>
-        ) : (
-          <Vorschaufuss
-            uebernehmen={uebernehmen}
-            abbrechen={weg.abbrechen}
-            gesperrt={blockierend.length > 0 || nichtsZuTun}
-            laeuft={laeuft}
-            laeuftText={t("allgemein.laedt")}
-            warnend={blockierend.length > 0}
-            satz={
-              blockierend.length > 0
-                ? t("datenmodell.fehlerBlockieren")
-                : nichtsZuTun
-                  ? t("datenmodell.nichtsZuTun")
-                  : t("datenmodell.wirktSofort")
-            }
-          />
-        )
-      }
-    >
-      {weg.fehler !== null && (
-        <span role="alert" style={{ color: "var(--c-fehler-text)", fontSize: "var(--t-ui)" }}>
-          {weg.fehler}
-        </span>
-      )}
-
-      {gelesen !== null && abgleich !== null && (
-        <>
-          <div style={{ display: "flex", gap: 26, flexWrap: "wrap" }}>
-            <Zahl wert={gelesen.ueberblick.eigenschaften} text={t("datenmodell.gelesen")} />
-            <Zahl wert={abgleich.neu.length} text={t("datenmodell.neu")} />
-            <Zahl wert={abgleich.geaendert.length} text={t("datenmodell.geaendert")} />
-            <Zahl wert={abgleich.entfaellt.length} text={t("datenmodell.entfaellt")} />
-          </div>
-
-          {abgleich.neu.length > 0 && (
-            <Kennungen titel={t("datenmodell.neu")} ids={abgleich.neu.map((e) => e.propertyId)} />
-          )}
-          {abgleich.geaendert.length > 0 && (
-            <Kennungen
-              titel={t("datenmodell.geaendert")}
-              ids={abgleich.geaendert.map((e) => e.propertyId)}
-            />
-          )}
-          {abgleich.entfaellt.length > 0 && (
-            <Kennungen
-              titel={t("datenmodell.entfaellt")}
-              ids={abgleich.entfaellt.map((e) => e.propertyId)}
-              warnend
-            />
-          )}
-
-          {gelesen.beanstandungen.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <span className="mikro">{t("datenmodell.beanstandungen")}</span>
-              {gelesen.beanstandungen.map((b, i) => (
-                <Beanstandungszeile key={i} b={b} />
-              ))}
-            </div>
-          )}
-        </>
-      )}
-    </Dialog>
-  );
-}
-
-/** Eine Gruppe betroffener Kennungen als Marken. */
-function Kennungen({ titel, ids, warnend = false }: { titel: string; ids: string[]; warnend?: boolean }) {
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-      <span className="mikro">{titel}</span>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {ids.map((id) => (
-          <span
-            key={id}
-            className="font-mono"
-            style={{
-              fontSize: 11,
-              padding: "3px 8px",
-              borderRadius: 4,
-              border: `1px solid ${warnend ? "rgb(247 112 57 / 0.45)" : "var(--glas-rand)"}`,
-              background: warnend ? "rgb(247 112 57 / 0.12)" : "rgb(27 29 38 / 0.045)",
-            }}
-          >
-            {id}
-          </span>
-        ))}
-      </div>
     </div>
   );
 }

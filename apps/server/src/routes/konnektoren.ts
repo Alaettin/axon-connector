@@ -19,10 +19,8 @@ import {
 } from "../services/bestand.js";
 import {
   baueBlatt,
-  baueModellblatt,
   verknuepfeDateien,
   zerlegeBlatt,
-  zerlegeModellblatt,
 } from "../services/excel.js";
 import { baueP, lisP } from "../services/paket.js";
 import { holeEinstellungen, setzeEinstellungen } from "../services/konnektorEinstellungen.js";
@@ -399,43 +397,6 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       );
       void reply.header("content-disposition", `attachment; filename="${k.name}.xlsx"`);
       return daten;
-    });
-
-    /**
-     * Das Datenmodell allein, als eigenes Blatt.
-     *
-     * Ohne Werte und ohne Assets: sieben Spalten, eine Zeile je Datenpunkt, mit
-     * `semanticIds`, `filters` und `description`. Genau die drei haben im Blattformat des
-     * Excel Connectors keinen Platz.
-     */
-    scope.get("/api/konnektoren/:id/datenmodell/excel", async (req, reply) => {
-      const m = mandant(ctx, req);
-      const { id } = req.params as { id: string };
-      const k = holeKonnektor(ctx, m, id);
-      const daten = await baueModellblatt(holeBestand(ctx, m, id).eigenschaften);
-      void reply.header(
-        "content-type",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      );
-      void reply.header("content-disposition", `attachment; filename="${k.name}-datenmodell.xlsx"`);
-      return daten;
-    });
-
-    /**
-     * Ein Datenmodell einlesen, **ohne** zu schreiben.
-     *
-     * Einen Schreibweg gibt es dazu bewusst nicht: die Oberfläche vergleicht das Gelesene
-     * gegen das bestehende Modell und schickt das Ergebnis über `/aenderungen`. So bleiben
-     * Werte und Dokumente erhalten, und der Nutzer sieht vorher, was sich ändert. Ein
-     * `saeAus` an dieser Stelle würde den ganzen Bestand ersetzen.
-     */
-    scope.post("/api/konnektoren/:id/datenmodell/excel/vorschau", async (req) => {
-      const m = mandant(ctx, req);
-      const { id } = req.params as { id: string };
-      holeKonnektor(ctx, m, id);
-      const teil = await req.file();
-      if (teil === undefined) throw badRequest("datei-fehlt", "A file is required.");
-      return await zerlegeModellblatt(await teil.toBuffer());
     });
 
     /** Der ganze Konnektor als ZIP: Daten, Dokumente, Einstellungen. */

@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useOutletContext } from "react-router";
 import { api, apiUpload, ApiError } from "@/api/client";
 import {
+  Austauschknopf,
   Bereichskopf,
   Bestaetigung,
   Glaskarte,
@@ -10,9 +11,13 @@ import {
   Knopf,
   KopierKnopf,
   Kreuz,
+  Hinweiszeichen,
+  PFEIL_HERAUS,
+  PFEIL_HEREIN,
   Segmentgruppe,
   ankerVon,
 } from "@/bausteine/Bausteine";
+import { Excelvorschau, useExcelweg } from "@/components/Excelweg";
 import { groesseLesbar } from "@/lib/utils";
 import { useAnsicht } from "@/store/ansicht";
 import type { BereichKontext } from "@/daten/kontext";
@@ -39,6 +44,8 @@ export function Einstellungen() {
   const [frage, setFrage] = useState<{ anker: { x: number; y: number } } | null>(null);
   const [loeschFrage, setLoeschFrage] = useState<{ anker: { x: number; y: number } } | null>(null);
   const [paketDatei, setPaketDatei] = useState<File | null>(null);
+  const zipFeld = useRef<HTMLInputElement>(null);
+  const excel = useExcelweg(konnektor.id, () => neuLaden(true));
   const [fehler, setFehler] = useState<string | null>(null);
 
   useEffect(() => {
@@ -210,69 +217,64 @@ export function Einstellungen() {
           </Karte>
         )}
 
-        <Karte
-          titel={t("einstellungen.paketTitel")}
-          satz={t("einstellungen.paketSatz")}
-        >
-          <div style={{ padding: "16px 20px 18px", display: "flex", flexDirection: "column", gap: 14 }}>
-            <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-              <Knopf
-                art="haupt"
-                onClick={() => {
-                  window.location.assign(`/api/konnektoren/${konnektor.id}/paket`);
-                }}
-              >
-                {t("einstellungen.exportieren")}
-              </Knopf>
-              <span className="font-mono" style={{ fontSize: 11, opacity: 0.68 }}>
-                {konnektor.name}-{new Date().toISOString().slice(0, 10)}.zip
+        {/*
+          Ein- und Ausgabe des ganzen Konnektors an einer Stelle (11.12.2026). Vorher standen
+          die Excel-Knöpfe im Raster und im Datenmodell, die Sicherung hier.
+        */}
+        <Karte titel={t("einstellungen.datenTitel")}>
+          <div className="daten-zeilen">
+            <div className="daten-zeile">
+              <span className="daten-text">
+                <span className="daten-titel">
+                  {t("einstellungen.paketTitel")}
+                  <Hinweiszeichen text={t("einstellungen.paketHinweis")} />
+                </span>
+                <span className="daten-satz">{t("einstellungen.paketSatz")}</span>
+              </span>
+              <span style={{ display: "flex", gap: 6, flex: "none" }}>
+                <Austauschknopf
+                  text={t("einstellungen.zipHerunterladen")}
+                  pfad={PFEIL_HERAUS}
+                  onClick={() => {
+                    window.location.assign(`/api/konnektoren/${konnektor.id}/paket`);
+                  }}
+                />
+                <Austauschknopf
+                  text={t("einstellungen.zipEinlesen")}
+                  pfad={PFEIL_HEREIN}
+                  onClick={() => zipFeld.current?.click()}
+                />
+                <input
+                  ref={zipFeld}
+                  type="file"
+                  accept=".zip"
+                  hidden
+                  onChange={(e) => {
+                    setPaketDatei(e.target.files?.[0] ?? null);
+                    e.target.value = "";
+                  }}
+                />
               </span>
             </div>
 
-            <label
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 14,
-                padding: 18,
-                borderRadius: 7,
-                border: `1px dashed ${paketDatei === null ? "rgb(27 29 38 / 0.132)" : "rgb(0 165 135 / 0.7)"}`,
-                background: paketDatei === null ? "rgb(27 29 38 / 0.027)" : "rgb(0 165 135 / 0.1)",
-                cursor: "pointer",
-                transition: "border-color 140ms, background 140ms",
-              }}
-              onDragOver={(e) => {
-                e.preventDefault();
-              }}
-              onDrop={(e) => {
-                // Der Entwurf nennt das Ziehen in seinem Text, hat aber keinen Behandler.
-                e.preventDefault();
-                const d = e.dataTransfer.files[0];
-                if (d !== undefined) setPaketDatei(d);
-              }}
-            >
-              <span style={{ display: "flex", flexDirection: "column", gap: 3, flex: 1, minWidth: 0 }}>
-                <span style={{ fontSize: "var(--t-body)", color: paketDatei === null ? "var(--c-schrift-still)" : "var(--c-schrift)" }}>
-                  {paketDatei?.name ?? t("einstellungen.zipWaehlen")}
-                </span>
-                {paketDatei !== null && (
-                  <span style={{ fontSize: "var(--t-ui)", opacity: 0.64 }}>
-                    {groesseLesbar(paketDatei.size)}
-                  </span>
-                )}
-              </span>
-              <input
-                type="file"
-                accept=".zip"
-                hidden
-                onChange={(e) => {
-                  setPaketDatei(e.target.files?.[0] ?? null);
-                }}
-              />
-            </label>
-
             {paketDatei !== null && (
-              <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+              <div className="daten-bestaetigung">
+                <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+                  <span className="font-mono" style={{ fontSize: "var(--t-mono)", overflow: "hidden", textOverflow: "ellipsis" }}>
+                    {paketDatei.name} · {groesseLesbar(paketDatei.size)}
+                  </span>
+                  <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-still)" }}>
+                    {t("einstellungen.neuerKonnektorHinweis")}
+                  </span>
+                </span>
+                <Knopf
+                  onClick={() => {
+                    setPaketDatei(null);
+                  }}
+                  style={{ color: "var(--c-schrift)" }}
+                >
+                  {t("allgemein.abbrechen")}
+                </Knopf>
                 <Knopf
                   art="haupt"
                   onClick={() => {
@@ -294,20 +296,19 @@ export function Einstellungen() {
                 >
                   {t("einstellungen.alsNeuenEinlesen")}
                 </Knopf>
-                <Knopf
-                  onClick={() => {
-                    setPaketDatei(null);
-                  }}
-                  style={{ color: "var(--c-schrift)" }}
-                >
-                  {t("allgemein.verwerfen")}
-                </Knopf>
-                <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: "var(--t-ui)", color: "var(--c-warn-text)" }}>
-                  <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--c-warn)" }} />
-                  {t("einstellungen.neuerKonnektorHinweis")}
-                </span>
               </div>
             )}
+
+            <div className="daten-zeile">
+              <span className="daten-text">
+                <span className="daten-titel">
+                  {t("einstellungen.excelTitel")}
+                  <Hinweiszeichen text={t("einstellungen.excelHinweis")} />
+                </span>
+                <span className="daten-satz">{t("einstellungen.excelSatz")}</span>
+              </span>
+              {excel.knoepfe}
+            </div>
           </div>
         </Karte>
 
@@ -342,6 +343,8 @@ export function Einstellungen() {
           </div>
         </Karte>
       </div>
+
+      {(excel.gelesen !== null || excel.fehler !== null) && <Excelvorschau weg={excel} />}
 
       {loeschFrage !== null && (
         <Bestaetigung

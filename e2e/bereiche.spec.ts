@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { expect, test } from "@playwright/test";
 import {
   abnahmeName,
@@ -249,27 +250,29 @@ test("Das Profilmenue liegt vor dem Seiteninhalt, nicht dahinter", async ({ page
   await expect(knopf).toBeEnabled();
 });
 
-test("Datenmodell: heruntergeladen und wieder eingelesen aendert sich nichts", async ({ page }) => {
+test("Import und Export: nur in den Einstellungen, und das ZIP kommt", async ({ page }) => {
   /*
-   * Der schaerfste Nachweis, den dieser Weg zulaesst: was hinausgeschrieben und unveraendert
-   * wieder eingelesen wird, muss einen leeren Abgleich ergeben. Faellt beim Schreiben oder
-   * beim Lesen ein Feld weg, steht hier eine Zahl groesser null. An 150 Datenpunkten mit
-   * Semantic IDs und Filtern faellt das auf, an einem selbst gebauten Blatt nicht.
+   * Die Excel-Knöpfe standen bis zum 11.12.2026 in Assets und Werte und im Datenmodell. Jetzt
+   * gibt es Ein- und Ausgabe an einer Stelle. Dass das Paket inhaltlich vollständig ist,
+   * prüft der Rundlauf im Server (`paket-rundlauf.test.ts`); hier geht es um den Weg.
    */
-  await page.goto(`/k/${k.id}/datenmodell`);
-  await expect(page.getByRole("heading", { name: "Datenmodell" })).toBeVisible();
+  for (const b of ["assets", "datenmodell"]) {
+    await page.goto(`/k/${k.id}/${b}`);
+    await expect(page.locator("[data-glas]").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: /Tabelle herunterladen|Modell herunterladen/ })).toHaveCount(0);
+  }
 
+  await page.goto(`/k/${k.id}/einstellungen`);
   const download = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Modell herunterladen" }).click();
-  const datei = await (await download).path();
-
-  await page.locator('input[type="file"]').first().setInputFiles(datei);
-
-  const abgleich = page.getByRole("dialog");
-  await expect(abgleich).toBeVisible({ timeout: 20_000 });
-  await expect(abgleich.getByText("Das eingelesene Modell stimmt mit dem bestehenden überein.")).toBeVisible();
-  // Nichts zu tun heisst auch: nichts zu uebernehmen.
-  await expect(abgleich.getByRole("button", { name: "Übernehmen" })).toBeDisabled();
+  await page.getByRole("button", { name: "ZIP herunterladen" }).click();
+  const geladen = await download;
+  expect(geladen.suggestedFilename()).toMatch(/\.zip$/);
+  const bytes = fs.readFileSync(await geladen.path());
+  // Ein ZIP beginnt mit "PK", und die beiden Pflichtdateien stehen im Verzeichnis.
+  expect(bytes.subarray(0, 2).toString("latin1")).toBe("PK");
+  expect(bytes.includes("manifest.json")).toBe(true);
+  expect(bytes.includes("daten.json")).toBe(true);
+  await expect(page.getByRole("button", { name: "Tabelle herunterladen" })).toBeVisible();
 });
 
 test("Einstellungen: die Basis-Adresse steht vollstaendig da, und die Karten stimmen", async ({
@@ -287,16 +290,16 @@ test("Einstellungen: die Basis-Adresse steht vollstaendig da, und die Karten sti
   await expect(page.getByText(/•{8}/)).toBeHidden();
   await expect(page.getByRole("button", { name: "Anzeigen" })).toBeHidden();
 
-  // Was in dieser Runde weggefallen ist: keine Wahl mehr, kein Excel, keine Anleitung.
+  // Was weggefallen ist: keine Wahl mehr, keine Anleitung.
   await expect(page.getByText("Format von PropertyType")).toBeHidden();
   await expect(page.getByText("GET /product/ids bereitstellen")).toBeHidden();
   await expect(page.getByText("Was der Kunde eintragen muss")).toBeHidden();
 
-  // Was steht: Sprachen, Sprachrueckfall, Fehlersuche, Sicherung, Entfernen.
+  // Was steht: Sprachen, Sprachrueckfall, Fehlersuche, Import und Export, Entfernen.
   await expect(page.getByText("Sprachen", { exact: true })).toBeVisible();
   await expect(page.getByText("Verhalten, wenn keine Sprache passt")).toBeVisible();
   await expect(page.getByText("Fehlersuche", { exact: true })).toBeVisible();
-  await expect(page.getByText("Sicherung", { exact: true })).toBeVisible();
+  await expect(page.getByText("Import und Export", { exact: true })).toBeVisible();
   await expect(page.getByText("Konnektor entfernen").first()).toBeVisible();
 });
 

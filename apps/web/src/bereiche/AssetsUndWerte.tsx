@@ -4,11 +4,9 @@ import { useOutletContext } from "react-router";
 import {
   Aenderungszaehler,
   AnkerPopover,
-  Beanstandungszeile,
   Bereichskopf,
   Einfuegemarke,
   Bestaetigung,
-  Dialog,
   Glaskarte,
   Kippschalter,
   Knopf,
@@ -18,11 +16,9 @@ import {
   Segmentgruppe,
   Suchfeld,
   Werkzeugleiste,
-  Zahl,
   ankerVon,
 } from "@/bausteine/Bausteine";
 import { Griff, Menue, randRollen, stelleAusLuecke } from "@/bausteine/Ziehen";
-import { useTabellenweg, Vorschaufuss } from "@/components/Tabellenweg";
 import { useMeldeOffen } from "@/store/entwuerfe";
 import type { BereichKontext } from "@/daten/kontext";
 import type {
@@ -30,7 +26,6 @@ import type {
   BestandEigenschaft,
   BestandWert,
   DateiEintrag,
-  ExcelVorschau,
 } from "@/daten/typen";
 
 /**
@@ -106,7 +101,6 @@ export function AssetsUndWerte() {
     dateien: geladeneDateien,
     neuLaden,
     senden,
-    konnektor,
     setAssetauswahl,
   } = useOutletContext<BereichKontext>();
   /*
@@ -115,19 +109,6 @@ export function AssetsUndWerte() {
    * zu finden, bis man den Bereich verließ und neu betrat.
    */
   const dateien = geladeneDateien ?? [];
-
-  const excel = useTabellenweg<ExcelVorschau>({
-    herunterPfad: `/api/konnektoren/${konnektor.id}/excel`,
-    vorschauPfad: `/api/konnektoren/${konnektor.id}/excel/vorschau`,
-    uebernahmePfad: `/api/konnektoren/${konnektor.id}/excel`,
-    textHeraus: t("assets.excelExport"),
-    textHerein: t("assets.excelImport"),
-    titelHeraus: t("assets.excelExportHinweis"),
-    titelHerein: t("assets.excelImportHinweis"),
-    fehlerLesen: t("assets.fehlerLesen"),
-    fehlerUebernahme: t("assets.fehlerUebernahme"),
-    fertig: () => neuLaden(true),
-  });
 
   /*
    * **Voreingestellt aus.** Wer den Bildschirm öffnet, will sehen, was im Datenmodell steht,
@@ -752,7 +733,6 @@ export function AssetsUndWerte() {
           assets: bestand.items.length.toLocaleString(),
           punkte: bestand.eigenschaften.length.toLocaleString(),
         })}
-        rechts={leer ? undefined : <div style={{ display: "flex", gap: 8 }}>{excel.knoepfe}</div>}
       />
 
       {leer ? (
@@ -762,25 +742,19 @@ export function AssetsUndWerte() {
             text={t("assets.leerText")}
             aktion={
               /*
-                Zwei Wege, nicht einer. Der Leerzustand bot bis zum 24.08.2026 allein den
-                Excel-Import an, und es gab keinen Weg zum ersten Asset ohne eine Tabelle.
+                Eine Excel-Tabelle liest man seit dem 11.12.2026 in den Einstellungen ein; der
+                Leerzustand sagt das im Text und bietet hier den Weg ohne Tabelle.
               */
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
-                <Knopf art="haupt" onClick={excel.waehlen}>
-                  {t("assets.excelImportieren")}
-                </Knopf>
-                <Knopf
-                  onClick={() => {
-                    setNeuesAsset("");
-                  }}
-                >
-                  {t("assets.assetAnlegen")}
-                </Knopf>
-              </div>
+              <Knopf
+                art="haupt"
+                onClick={() => {
+                  setNeuesAsset("");
+                }}
+              >
+                {t("assets.assetAnlegen")}
+              </Knopf>
             }
           />
-          {/* Der versteckte Dateiwähler hängt an den Knöpfen; hier stehen sie unsichtbar mit. */}
-          <div style={{ display: "none" }}>{excel.knoepfe}</div>
         </Glaskarte>
       ) : (
         <>
@@ -1407,9 +1381,6 @@ export function AssetsUndWerte() {
         />
       )}
 
-      {(excel.gelesen !== null || excel.fehler !== null) && (
-        <Excelvorschau weg={excel} />
-      )}
     </div>
   );
 }
@@ -1577,78 +1548,6 @@ function Zeilenkopf({
         </span>
       )}
     </>
-  );
-}
-
-/**
- * Was aus einer Excel-Datei gelesen wurde, bevor irgendetwas geschrieben ist.
- *
- * Der ganze Fortschritt gegenüber dem Vorgänger steht in diesem Dialog: eine verrutschte
- * Hierarchie oder eine fehlende Datei fällt hier auf und nicht beim Kunden. Fehler sperren
- * das Übernehmen, Warnungen nicht.
- */
-function Excelvorschau({ weg }: { weg: ReturnType<typeof useTabellenweg<ExcelVorschau>> }) {
-  const { t } = useTranslation();
-  const gelesen = weg.gelesen;
-  const blockierend = (gelesen?.beanstandungen ?? []).filter((b) => b.art === "fehler");
-
-  return (
-    <Dialog
-      mikro={gelesen === null ? undefined : t("assets.importMikro", { blatt: gelesen.ueberblick.blatt })}
-      titel={t("assets.importTitel")}
-      schliessen={weg.abbrechen}
-      fuss={
-        gelesen === null ? (
-          <Knopf onClick={weg.abbrechen} style={{ color: "var(--c-schrift)" }}>
-            {t("allgemein.schliessen")}
-          </Knopf>
-        ) : (
-          <Vorschaufuss
-            uebernehmen={() => void weg.uebernehmen()}
-            abbrechen={weg.abbrechen}
-            gesperrt={blockierend.length > 0}
-            laeuft={weg.laeuft}
-            laeuftText={t("assets.uebernimmt")}
-            warnend
-            satz={
-              blockierend.length > 0
-                ? t("assets.fehlerBlockieren")
-                : t("assets.ersetztBestand")
-            }
-          />
-        )
-      }
-    >
-      {weg.fehler !== null && (
-        <span role="alert" style={{ color: "var(--c-fehler-text)", fontSize: "var(--t-ui)" }}>
-          {weg.fehler}
-        </span>
-      )}
-
-      {gelesen !== null && (
-        <>
-          <div style={{ display: "flex", gap: 22, flexWrap: "wrap" }}>
-            <Zahl wert={gelesen.ueberblick.ebenen} text={t("assets.ebenen")} />
-            <Zahl wert={gelesen.ueberblick.assets} text={t("assets.assets")} />
-            <Zahl wert={gelesen.ueberblick.eigenschaften} text={t("assets.eigenschaften")} />
-            <Zahl wert={gelesen.ueberblick.werte} text={t("assets.werte")} />
-            <Zahl
-              wert={gelesen.ueberblick.sprachen.map((s) => s.toUpperCase()).join(" ") || "—"}
-              text={t("assets.sprachen")}
-            />
-          </div>
-
-          {gelesen.beanstandungen.length > 0 && (
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <span className="mikro">{t("assets.beanstandungen")}</span>
-              {gelesen.beanstandungen.map((b, i) => (
-                <Beanstandungszeile key={i} b={b} />
-              ))}
-            </div>
-          )}
-        </>
-      )}
-    </Dialog>
   );
 }
 

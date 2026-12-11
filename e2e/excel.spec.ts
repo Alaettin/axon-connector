@@ -35,10 +35,11 @@ test.afterAll(async ({ playwright }, testInfo) => {
 });
 
 test("die Datei laeuft durch Vorschau und Uebernahme in den Bestand", async ({ page }) => {
-  await page.goto(`/k/${k.id}/assets`);
-  await expect(page.getByRole("heading", { name: "Assets und Werte" })).toBeVisible();
+  // Seit dem 11.12.2026 in den Einstellungen, Karte „Import und Export".
+  await page.goto(`/k/${k.id}/einstellungen`);
+  await expect(page.getByRole("heading", { name: "Einstellungen" })).toBeVisible();
 
-  await page.locator('input[type="file"]').first().setInputFiles(BLATT);
+  await page.locator('input[type="file"][accept=".xlsx"]').setInputFiles(BLATT);
 
   // Der Vorschaudialog nennt die Zahlen aus der Datei: 7 Assets, 4 Ebenen.
   const vorschau = page.getByRole("dialog");
@@ -63,6 +64,8 @@ test("die Datei laeuft durch Vorschau und Uebernahme in den Bestand", async ({ p
   // Der Dialog schliesst sich, und der Bestand steht wirklich im Raster, nicht nur in einer
   // Erfolgsmeldung.
   await expect(vorschau).toBeHidden({ timeout: 20_000 });
+  // Der Bestand steht danach im Raster; der Import selbst läuft in den Einstellungen.
+  await page.getByRole("link", { name: "Assets und Werte" }).click();
   await expect(page.getByText("VNDP77EV202504291", { exact: true }).first()).toBeVisible({
     timeout: 20_000,
   });
