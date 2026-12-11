@@ -297,7 +297,7 @@ test("Einstellungen: die Basis-Adresse steht vollstaendig da, und die Karten sti
 
   // Was steht: Sprachen, Sprachrueckfall, Fehlersuche, Import und Export, Entfernen.
   await expect(page.getByText("Sprachen", { exact: true })).toBeVisible();
-  await expect(page.getByText("Verhalten, wenn keine Sprache passt")).toBeVisible();
+  await expect(page.getByText("Keine passende Sprache", { exact: true })).toBeVisible();
   await expect(page.getByText("Fehlersuche", { exact: true })).toBeVisible();
   await expect(page.getByText("Import und Export", { exact: true })).toBeVisible();
   await expect(page.getByText("Konnektor entfernen").first()).toBeVisible();

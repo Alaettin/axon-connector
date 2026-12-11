@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router";
-import { Bereichskopf, Glaskarte, Knopf, KopierKnopf } from "@/bausteine/Bausteine";
+import { Bereichskopf, Glaskarte, Hinweiszeichen, Knopf, KopierKnopf } from "@/bausteine/Bausteine";
 import type { BereichKontext } from "@/daten/kontext";
 
 /**
@@ -68,7 +68,7 @@ const ENDPUNKTE: Endpunkt[] = [
 ];
 
 export function Api() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { konnektor, bestand } = useOutletContext<BereichKontext>();
   const [aktiv, setAktiv] = useState(6);
   const [itemId, setItemId] = useState("");
@@ -136,7 +136,7 @@ export function Api() {
         [aktiv]: {
           status: antwort.status,
           dauer: Math.round(performance.now() - start),
-          text: huebsch === "" ? "(leerer Rumpf, so sieht die Spec /health vor)" : huebsch,
+          text: huebsch === "" ? t("api.leererRumpf") : huebsch,
         },
       }));
     } catch (ursache) {
@@ -259,6 +259,11 @@ export function Api() {
             </div>
             <p style={{ fontSize: "var(--t-body)", lineHeight: 1.55, color: "var(--c-schrift-still)", maxWidth: "66ch", textWrap: "pretty", margin: 0 }}>
               {t(`api.endpunkt.${e.schluessel}`)}
+              {i18n.exists(`api.endpunktHinweis.${e.schluessel}`) && (
+                <span style={{ display: "inline-flex", verticalAlign: "middle", marginLeft: 6 }}>
+                  <Hinweiszeichen text={t(`api.endpunktHinweis.${e.schluessel}`)} />
+                </span>
+              )}
             </p>
           </div>
 
@@ -307,7 +312,7 @@ export function Api() {
                     }}
                     style={{ fontSize: 11, padding: "4px 9px" }}
                   >
-                    Zurücksetzen
+                    {t("api.zuruecksetzen")}
                   </Knopf>
                 </div>
                 <textarea
@@ -332,7 +337,7 @@ export function Api() {
                   }}
                 />
                 <span style={{ fontSize: 11, color: rumpfOk ? "var(--c-schrift-stiller)" : "var(--c-warn)" }}>
-                  {rumpfOk ? "JSON ist gültig." : "JSON ist nicht lesbar, der Aufruf bleibt gesperrt."}
+                  {t(rumpfOk ? "api.jsonGueltig" : "api.jsonUngueltig")}
                 </span>
               </div>
             )}
@@ -348,7 +353,7 @@ export function Api() {
 
             {ergebnis === undefined ? (
               <div style={{ padding: "22px 20px", fontSize: "var(--t-body)", opacity: 0.5 }}>
-                Noch kein Aufruf für diesen Endpunkt.
+                {t("api.nochKeinAufruf")}
               </div>
             ) : (
               <div style={{ padding: "16px 20px 22px", display: "flex", flexDirection: "column", gap: 12 }}>
@@ -361,12 +366,12 @@ export function Api() {
                     className="font-mono"
                     style={{ fontSize: "var(--t-body)", color: ergebnis.status > 0 && ergebnis.status < 300 ? "var(--c-akzent-hell)" : "var(--c-warn)" }}
                   >
-                    {ergebnis.status === 0 ? "kein Kontakt" : `${String(ergebnis.status)} ${ergebnis.status < 300 ? "OK" : "Fehler"}`}
+                    {ergebnis.status === 0 ? t("api.keinKontakt") : `${String(ergebnis.status)} ${t(ergebnis.status < 300 ? "api.ok" : "api.fehler")}`}
                   </span>
                   <div aria-hidden style={{ width: 1, height: 14, background: "rgb(27 29 38 / 0.088)" }} />
                   <span className="font-mono" style={{ fontSize: 11.5, opacity: 0.64 }}>{ergebnis.dauer} ms</span>
                   <span className="font-mono" style={{ fontSize: 11.5, opacity: 0.64 }}>
-                    {(ergebnis.text.length / 1024).toFixed(1).replace(".", ",")} kB
+                    {(ergebnis.text.length / 1024).toLocaleString(i18n.language, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} kB
                   </span>
                   <div style={{ flex: 1 }} />
                   <KopierKnopf text={ergebnis.text} titel={t("api.antwortKopieren")} />

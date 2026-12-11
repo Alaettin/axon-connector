@@ -24,15 +24,13 @@ import type { BereichKontext } from "@/daten/kontext";
 import type { Einstellungen as Schalter } from "@/daten/typen";
 
 /**
- * Einstellungen: Basis-Adresse, Verhalten der Schnittstelle, Fehlersuche, Sicherung,
+ * Einstellungen: Basis-Adresse, Sprachen, Schnittstelle, Fehlersuche, Import und Export,
  * Entfernen.
  *
- * **Der Excel-Weg steht seit dem 13.08.2026 nicht mehr hier**, sondern auf „Assets und Werte",
- * wo mit der Tabelle gearbeitet wird. Er stand hier nur, weil die Vorschau mit ihren
- * Beanstandungen einen Ort brauchte; die ist jetzt ein Dialog auf dem Arbeitsbildschirm.
- * Ebenfalls entfallen: die Kundenanleitung (sie wiederholte die Adresse und den Monitoring-
- * Bereich) und die Wahl zwischen Zahl und Zeichenkette bei `PropertyType` (der Guide sagt
- * Zahlen, also gibt es nichts zu wählen).
+ * Seit dem 11.12.2026 liegt hier die gesamte Ein- und Ausgabe (ZIP und Excel); die Knöpfe im
+ * Raster und im Datenmodell sind entfallen. Jede Karte trägt höchstens einen kurzen Satz,
+ * Erklärungen stehen hinter dem Hinweiszeichen. Entfallen sind außerdem die Kundenanleitung
+ * und die Wahl zwischen Zahl und Zeichenkette bei `PropertyType` (der Guide sagt Zahlen).
  */
 export function Einstellungen() {
   const { t } = useTranslation();
@@ -80,7 +78,7 @@ export function Einstellungen() {
       {fehler !== null && <span role="alert" style={{ color: "var(--c-fehler-text)" }}>{fehler}</span>}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 820, paddingBottom: 8 }}>
-        <Karte titel={t("einstellungen.zugangTitel")}>
+        <Karte titel={t("einstellungen.zugangTitel")} hinweis={t("einstellungen.zugangHinweis")}>
           <div style={{ padding: "16px 20px 18px", display: "flex", flexDirection: "column", gap: 12 }}>
             <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.5, color: "var(--c-schrift-still)", textWrap: "pretty" }}>
               {t("einstellungen.zugangSatz")}
@@ -147,7 +145,11 @@ export function Einstellungen() {
           MultiLanguageProperty überhaupt möglich wird, siehe den Satz in der Karte.
         */}
         {schalter !== null && (
-          <Karte titel={t("einstellungen.sprachenTitel")} satz={t("einstellungen.sprachenSatz")}>
+          <Karte
+            titel={t("einstellungen.sprachenTitel")}
+            satz={t("einstellungen.sprachenSatz")}
+            hinweis={t("einstellungen.sprachenHinweis")}
+          >
             <div style={{ padding: "16px 20px 18px" }}>
               <Sprachliste
                 sprachen={schalter.sprachen}
@@ -169,6 +171,7 @@ export function Einstellungen() {
               <Zeile
                 titel={t("einstellungen.sprachTitel")}
                 folge={t("einstellungen.sprachFolge")}
+                hinweis={t("einstellungen.sprachHinweis")}
               >
                 <Segmentgruppe
                   gewaehlt={schalter.sprachRueckfall}
@@ -194,6 +197,7 @@ export function Einstellungen() {
               <Zeile
                 titel={t("einstellungen.felderTitel")}
                 folge={t("einstellungen.felderFolge")}
+                hinweis={t("einstellungen.felderHinweis")}
               >
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   {(
@@ -318,7 +322,7 @@ export function Einstellungen() {
           Konnektor nur aus der Übersicht entfernen; wer in den Einstellungen stand und ihn
           loswerden wollte, musste erst wieder hinaus.
         */}
-        <Karte titel={t("einstellungen.entfernenTitel")}>
+        <Karte titel={t("einstellungen.entfernenTitel")} hinweis={t("einstellungen.entfernenHinweis")}>
           <div style={{ padding: "16px 20px 18px", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
             <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.5, color: "var(--c-schrift-still)", flex: 1, minWidth: 280, textWrap: "pretty" }}>
               {t("einstellungen.entfernenErklaerung")}
@@ -399,11 +403,24 @@ export function Einstellungen() {
   );
 }
 
-function Karte({ titel, satz, children }: { titel: string; satz?: string; children: React.ReactNode }) {
+function Karte({
+  titel,
+  satz,
+  hinweis,
+  children,
+}: {
+  titel: string;
+  satz?: string;
+  hinweis?: string;
+  children: React.ReactNode;
+}) {
   return (
     <Glaskarte style={{ overflow: "hidden" }}>
       <div style={{ padding: "15px 20px 14px", borderBottom: "1px solid rgb(27 29 38 / 0.066)", display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
-        <span className="mikro" style={{ color: "var(--c-schrift)", fontWeight: 700 }}>{titel}</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+          <span className="mikro" style={{ color: "var(--c-schrift)", fontWeight: 700 }}>{titel}</span>
+          {hinweis !== undefined && <Hinweiszeichen text={hinweis} />}
+        </span>
         {satz !== undefined && (
           <span style={{ fontSize: "var(--t-ui)", opacity: 0.68, lineHeight: 1.5, textWrap: "pretty", flex: 1, minWidth: 240 }}>
             {satz}
@@ -524,11 +541,24 @@ function Sprachliste({
   );
 }
 
-/** Ein Schalter mit einem Satz **Folgen**, nicht nur mit einem Namen. */
-function Zeile({ titel, folge, children }: { titel: string; folge: string; children: React.ReactNode }) {
+/** Ein Schalter mit einem kurzen Satz; die Folgen im Einzelnen hinter dem Hinweiszeichen. */
+function Zeile({
+  titel,
+  folge,
+  hinweis,
+  children,
+}: {
+  titel: string;
+  folge: string;
+  hinweis: string;
+  children: React.ReactNode;
+}) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-      <span style={{ fontSize: "var(--t-body)", fontWeight: 500 }}>{titel}</span>
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: "var(--t-body)", fontWeight: 500 }}>
+        <span>{titel}</span>
+        <Hinweiszeichen text={hinweis} />
+      </span>
       <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.5, color: "var(--c-schrift-still)", maxWidth: "72ch", textWrap: "pretty" }}>
         {folge}
       </span>
