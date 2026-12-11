@@ -194,7 +194,7 @@ test("Eine hochgeladene Datei steht sofort da, im Dateiblatt und im Raster", asy
    */
   await page.getByRole("button", { name: "DOC", exact: true }).click();
   await page.getByText("Hierarchie", { exact: true }).click();
-  await page.locator("[data-zelle]").first().click();
+  await page.locator("[data-zelle]").first().dblclick();
   await expect(page.getByText("aaa-danach.txt").first()).toBeVisible({ timeout: 15_000 });
 });
 
@@ -245,7 +245,7 @@ test("Eine mehrsprachige Eigenschaft ist befuellbar, sobald eine Sprache gepfleg
   await expect(page.getByText("keine Sprache")).toBeHidden({ timeout: 15_000 });
 
   // Und jetzt laesst sich der erste Wert wirklich eingeben.
-  await page.locator('[data-zelle="MehrsprachigerText|ABNAHME-ASSET-1|de"]').first().click();
+  await page.locator('[data-zelle="MehrsprachigerText|ABNAHME-ASSET-1|de"]').first().dblclick();
   const wertfeld = page.locator('input:not([placeholder]):not([type="file"])').first();
   await wertfeld.fill("Erster Wert");
   await page.keyboard.press("Enter");
@@ -320,19 +320,25 @@ test("Tab geht nach rechts, Enter nach unten, Escape nimmt die Zelle zurueck", a
   const erste = await zellen.first().getAttribute("data-zelle");
   expect(erste).toBeTruthy();
   const [punkt, asset] = (erste ?? "").split("|");
+  /*
+   * Seit dem 11.12.2026 wie in Excel: der Klick waehlt, Tippen ersetzt den Inhalt, Tab und
+   * Enter uebernehmen und ruecken die **Auswahl** weiter, ohne die naechste Zelle zu oeffnen.
+   */
   await zellen.first().click();
   await page.keyboard.type("x");
   await page.keyboard.press("Tab");
 
-  const imFokus = () =>
-    page.evaluate(() => document.activeElement?.closest("[data-zelle]")?.getAttribute("data-zelle"));
-  const rechts = await imFokus();
+  const aktiveZelle = () =>
+    page.locator("[data-zelle][data-aktiv]").first().getAttribute("data-zelle");
+  const rechts = await aktiveZelle();
   expect(rechts?.split("|")[0]).toBe(punkt);
   expect(rechts?.split("|")[1]).not.toBe(asset);
+  // Kein Feld offen: das Raster selbst hat den Fokus, die Pfeiltasten wirken weiter.
+  await expect(page.locator(".zellfeld")).toHaveCount(0);
 
   await page.keyboard.type("y");
   await page.keyboard.press("Enter");
-  const unten = await imFokus();
+  const unten = await aktiveZelle();
   expect(unten?.split("|")[1]).toBe(rechts?.split("|")[1]);
   expect(unten?.split("|")[0]).not.toBe(punkt);
 

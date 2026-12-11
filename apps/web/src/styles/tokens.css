@@ -49,6 +49,8 @@
   /* Ungespeichert: Core Blue, nicht Gruen. Gruen ist die Aktion. */
   --c-entwurf: #1c5db3;
   --c-entwurf-flaeche: #e8eff9;
+  /* Kopf von Zeile und Spalte der aktiven Zelle: leiser als der Entwurf. */
+  --c-auswahl-flaeche: #eef1f6;
 
   --c-dokument: #8d3cc6;
   --c-dokument-text: #6e2a9e;
@@ -1006,4 +1008,29 @@
 }
 .grossansicht-zu:hover {
   background: rgb(255 255 255 / 0.12);
+}
+
+/* Raster wie Excel: Auswahl und aktive Zelle (11.12.2026). */
+[data-raster]:focus {
+  outline: none;
+}
+.teilfeld {
+  user-select: none;
+}
+.raster-bereich {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  background: rgb(28 93 179 / 0.08);
+  border: 1px solid rgb(28 93 179 / 0.55);
+  box-sizing: border-box;
+}
+.raster-aktiv {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 2px var(--c-core);
+}
+[data-raster]:not(:focus-within) .raster-aktiv {
+  box-shadow: inset 0 0 0 2px rgb(28 93 179 / 0.45);
 }

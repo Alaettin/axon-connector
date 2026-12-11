@@ -400,7 +400,11 @@
     "propertyIdBelegt": "This data point already exists.",
     "assetMenue": "Actions for \"{{id}}\"",
     "assetEntfernen": "Remove asset",
-    "spalteZiehen": "Drag to move the column"
+    "spalteZiehen": "Drag to move the column",
+    "raster": "Value grid",
+    "rasterUebersprungen_one": "{{count}} document cell skipped",
+    "rasterUebersprungen_other": "{{count}} document cells skipped",
+    "rasterTasten": "Arrow keys move, with Shift the selection grows. Typing, Enter, F2 or a double click edits. Delete clears. Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste, also from Excel. Ctrl+D and Ctrl+R fill down and right. Ctrl+Z and Ctrl+Y undo and redo unsaved steps."
   },
   "verschieben": {
     "nachLinks": "Move left",

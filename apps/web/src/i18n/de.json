@@ -400,7 +400,11 @@
     "propertyIdBelegt": "Diesen Datenpunkt gibt es schon.",
     "assetMenue": "Aktionen für „{{id}}\"",
     "assetEntfernen": "Asset entfernen",
-    "spalteZiehen": "Ziehen, um die Spalte zu verschieben"
+    "spalteZiehen": "Ziehen, um die Spalte zu verschieben",
+    "raster": "Raster der Werte",
+    "rasterUebersprungen_one": "{{count}} Dokumentzelle übersprungen",
+    "rasterUebersprungen_other": "{{count}} Dokumentzellen übersprungen",
+    "rasterTasten": "Pfeiltasten bewegen, mit Umschalt wächst die Auswahl. Tippen, Enter, F2 oder Doppelklick bearbeitet. Entf leert. Strg+C, Strg+X und Strg+V kopieren, schneiden aus und fügen ein, auch aus Excel. Strg+D und Strg+R füllen nach unten und nach rechts. Strg+Z und Strg+Y nehmen ungespeicherte Schritte zurück und wiederholen sie."
   },
   "verschieben": {
     "nachLinks": "Nach links",

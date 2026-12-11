@@ -88,12 +88,13 @@ test("Assets und Werte: das Raster zeigt die echten Daten und speichert eine Aen
   /*
    * Eine Zelle aendern, speichern, und danach muss der neue Wert dastehen.
    *
-   * Die Zellen sind Spans, erst der Klick macht daraus ein Eingabefeld. Deshalb wird ueber
-   * den **Text** gegriffen und nicht ueber ein `input`, das es vorher gar nicht gibt.
+   * Die Zellen sind Spans, erst der Doppelklick macht daraus ein Eingabefeld (ein einfacher
+   * Klick waehlt nur, wie in Excel). Deshalb wird ueber den **Text** gegriffen und nicht ueber
+   * ein `input`, das es vorher gar nicht gibt.
    */
   const alt = page.getByText("VoltaNova GmbH", { exact: true });
   const vorher = await alt.count();
-  await alt.first().click();
+  await alt.first().dblclick();
   const feld = page.locator('input:not([placeholder]):not([type="file"])').first();
   await expect(feld).toHaveValue("VoltaNova GmbH");
   await feld.fill("Neoception GmbH");

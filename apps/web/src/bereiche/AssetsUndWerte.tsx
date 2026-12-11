@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type DragEvent,
+  type KeyboardEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useOutletContext } from "react-router";
 import {
@@ -8,6 +17,7 @@ import {
   Einfuegemarke,
   Bestaetigung,
   Glaskarte,
+  Hinweiszeichen,
   Kippschalter,
   Knopf,
   Kreuz,
@@ -19,6 +29,21 @@ import {
   ankerVon,
 } from "@/bausteine/Bausteine";
 import { Griff, Menue, randRollen, stelleAusLuecke } from "@/bausteine/Ziehen";
+import {
+  bereichVon,
+  fuellPaare,
+  gleicheEintraege,
+  merke,
+  naechsteZeile,
+  tsvLesen,
+  tsvSchreiben,
+  wiederhole,
+  zeilenAb,
+  zurueck,
+  type Bereich,
+  type Punkt,
+  type Verlauf,
+} from "@/bereiche/raster/raster";
 import { useMeldeOffen } from "@/store/entwuerfe";
 import type { BereichKontext } from "@/daten/kontext";
 import type {
@@ -87,6 +112,20 @@ function ohne<T>(v: Record<string, T>, schluessel: string): Record<string, T> {
   const neu = { ...v };
   delete neu[schluessel];
   return neu;
+}
+
+/** Eine Zelle des Rasters: Hierarchie, Wert oder Dokument, mit ihrem Entwurfsschlüssel. */
+interface Zellort {
+  schluessel: string;
+  art: "hier" | "wert" | "dok";
+  itemId: string;
+}
+
+/** Die Entwürfe, die Rückgängig und Wiederholen betreffen. */
+interface Entwurfsstand {
+  entwurf: Record<string, string>;
+  hEntwurf: Record<string, string>;
+  dokEntwurf: Record<string, string | null>;
 }
 
 /** Hierarchiezellen haben den Schlüssel `itemId|stufe`, Wertzellen `propertyId|itemId|sprache`. */
@@ -170,6 +209,21 @@ export function AssetsUndWerte() {
   const [zug, setZug] = useState<{ itemId: string; luecke: number } | null>(null);
   /** Der Entwurf einer Zelle, bevor ihre Bearbeitung begann; Escape stellt ihn wieder her. */
   const vorBearbeitung = useRef<{ schluessel: string; wert: string | undefined } | null>(null);
+  /**
+   * Die aktive Zelle und die Gegenecke der Auswahl, in Zeile und Teilspalte (seit dem
+   * 11.12.2026). Ein Klick wählt, bearbeitet wird erst mit Doppelklick, Enter, F2 oder Tippen.
+   */
+  const [aktiv, setAktiv] = useState<Punkt | null>(null);
+  const [ecke, setEcke] = useState<Punkt | null>(null);
+  /** Eine kurze Rückmeldung des Rasters, etwa übersprungene Dokumentzellen beim Einfügen. */
+  const [meldung, setMeldung] = useState<string | null>(null);
+  const ziehtAuswahl = useRef(false);
+  /*
+   * Rückgängig und Wiederholen über die Entwurfsstände. Gemerkt wird ein Stand, sobald keine
+   * Zelle mehr bearbeitet wird: eine Eingabe ist ein Schritt, nicht jeder Tastendruck darin.
+   */
+  const verlauf = useRef<Verlauf<Entwurfsstand>>({ zurueck: [], vor: [] });
+  const letzterStand = useRef<Entwurfsstand>({ entwurf, hEntwurf, dokEntwurf });
 
   const scroller = useRef<HTMLDivElement | null>(null);
   const kopfzeile = useRef<HTMLDivElement | null>(null);
@@ -446,28 +500,95 @@ export function AssetsUndWerte() {
     [ebenenAnzahl, pfadNach, hEntwurf],
   );
 
-  /** Den Schlüssel der Zelle in Zeile `z` und Spalte `a`; `null`, wo nichts zu tippen ist. */
-  function zellSchluessel(z: Zeile | undefined, a: string, wunsch: string): string | null {
-    if (z === undefined) return null;
-    if (z.art === "ebene") return `${a}|${String(z.level - 1)}`;
-    if (z.art !== "punkt" || z.e.typ === "document") return null;
-    if (!z.e.mlp) return schluesselVon(z.e.propertyId, a, "");
-    if (sprachen.length === 0) return null;
-    const s =
-      sprache !== "alle" ? sprache : sprachen.includes(wunsch) ? wunsch : (sprachen[0] ?? "");
-    return schluesselVon(z.e.propertyId, a, s);
+  // --- Auswahl und Zellen (Raster wie Excel, 11.12.2026) ---
+
+  /** Teilspalten je Asset: eine je Sprache, wenn die Sprachen nebeneinander stehen. */
+  const jeAsset = nebeneinander ? sprachen.length : 1;
+  const teilspalten = spalten.length * jeAsset;
+
+  /** Steht die Zeile in Teilfeldern je Sprache? Sonst füllt ein Feld die ganze Assetspalte. */
+  function geteilt(j: number): boolean {
+    const z = zeilen[j];
+    return nebeneinander && z?.art === "punkt" && z.e.mlp;
   }
 
-  function beginne(schluessel: string) {
-    vorBearbeitung.current = {
-      schluessel,
-      wert: istHierarchieSchluessel(schluessel) ? hEntwurf[schluessel] : entwurf[schluessel],
+  /** Die Zelle in Zeile `j`, Teilspalte `c`; `null`, wo keine ist (Plus-Zeilen, MLP ohne Sprache). */
+  function zelleBei(j: number, c: number): Zellort | null {
+    const z = zeilen[j];
+    const a = spalten[Math.floor(c / jeAsset)];
+    if (z === undefined || a === undefined) return null;
+    if (z.art === "ebene") return { schluessel: `${a}|${String(z.level - 1)}`, art: "hier", itemId: a };
+    if (z.art !== "punkt") return null;
+    let s = "";
+    if (z.e.mlp) {
+      if (sprachen.length === 0) return null;
+      s = nebeneinander
+        ? (sprachen[c % jeAsset] ?? "")
+        : sprache === "alle"
+          ? (sprachen[0] ?? "")
+          : sprache;
+    }
+    return {
+      schluessel: schluesselVon(z.e.propertyId, a, s),
+      art: z.e.typ === "document" ? "dok" : "wert",
+      itemId: a,
     };
-    setBearbeitung(schluessel);
+  }
+
+  /** Zeilen, in denen eine Zelle gewählt werden kann. */
+  function waehlbar(j: number): boolean {
+    const z = zeilen[j];
+    if (z === undefined) return false;
+    if (z.art === "ebene") return true;
+    return z.art === "punkt" && !(z.e.mlp && sprachen.length === 0);
+  }
+
+  /** Was gespeichert ist, ohne Entwurf und ohne Rückfall auf eine andere Sprache. */
+  function gespeichert(o: Zellort): string {
+    if (o.art === "hier") return pfadNach.get(o.itemId)?.[Number(o.schluessel.split("|")[1])] ?? "";
+    return werteNach.get(o.schluessel)?.wert ?? "";
+  }
+
+  /** Was die Zelle zeigt, mit Entwurf: das, was Kopieren mitnimmt. */
+  function zellText(o: Zellort): string {
+    if (o.art === "hier") return hEntwurf[o.schluessel] ?? gespeichert(o);
+    if (o.art === "dok") {
+      const d = dokEntwurf[o.schluessel];
+      if (d === undefined) return werteNach.get(o.schluessel)?.dateiName ?? "";
+      return d === null ? "" : (dateien.find((x) => x.id === d)?.name ?? "");
+    }
+    return entwurf[o.schluessel] ?? gespeichert(o);
+  }
+
+  /**
+   * Mehrere Zellen auf einmal setzen: Einfügen, Leeren, Ausfüllen. Ein Wert, der dem
+   * gespeicherten gleicht, ist keine Änderung und fällt aus dem Entwurf. Dokumentzellen nehmen
+   * keinen Text an; geleert wird dort die Zuordnung.
+   */
+  function schreibe(liste: { o: Zellort; wert: string }[]) {
+    if (liste.length === 0) return;
+    const neuW = { ...entwurf };
+    const neuH = { ...hEntwurf };
+    const neuD = { ...dokEntwurf };
+    for (const { o, wert } of liste) {
+      if (o.art === "dok") {
+        if (wert !== "") continue;
+        const hat = werteNach.get(o.schluessel)?.dateiId;
+        if (hat === undefined || hat === null) delete neuD[o.schluessel];
+        else neuD[o.schluessel] = null;
+        continue;
+      }
+      const ziel = o.art === "hier" ? neuH : neuW;
+      if (wert === gespeichert(o)) delete ziel[o.schluessel];
+      else ziel[o.schluessel] = wert;
+    }
+    setEntwurf(neuW);
+    setHEntwurf(neuH);
+    setDokEntwurf(neuD);
   }
 
   /** Scrollt so wenig wie möglich, damit die Zelle ganz zu sehen ist. */
-  function sichtbarMachen(j: number, k: number) {
+  function sichtbarMachen(j: number, c: number) {
     const el = scroller.current;
     if (el === null) return;
     const oben = j * ZEILENHOEHE;
@@ -475,65 +596,68 @@ export function AssetsUndWerte() {
     else if (oben + ZEILENHOEHE > el.scrollTop + el.clientHeight) {
       el.scrollTop = oben + ZEILENHOEHE - el.clientHeight;
     }
-    const links = k * breite;
+    const links = Math.floor(c / jeAsset) * breite;
     if (links < el.scrollLeft) el.scrollLeft = links;
     else if (links + breite > el.scrollLeft + el.clientWidth) {
       el.scrollLeft = links + breite - el.clientWidth;
     }
   }
 
-  function starteBei(j: number, k: number, s: string) {
-    const a = spalten[k];
-    const schluessel = a === undefined ? null : zellSchluessel(zeilen[j], a, s);
-    if (schluessel === null) {
-      setBearbeitung(null);
-      return;
+  /** Eine Zelle wählen; mit `erweitern` wandert nur die Gegenecke der Auswahl. */
+  function waehle(p: Punkt, erweitern = false) {
+    setMeldung(null);
+    if (erweitern && aktiv !== null) setEcke(p);
+    else {
+      setAktiv(p);
+      setEcke(p);
     }
-    beginne(schluessel);
-    sichtbarMachen(j, k);
+    sichtbarMachen(p.z, p.s);
   }
 
   /**
-   * Ein Schritt weiter, wie in einer Tabellenkalkulation: Enter nach unten, Tab nach rechts,
-   * jeweils mit Umschalt zurück. Nach unten überspringt Zeilen, in die nichts zu tippen ist
-   * (Dokumente, Plus-Zeilen). Am Rand endet die Bearbeitung.
+   * Ein Schritt wie mit den Pfeiltasten. Senkrecht werden Plus-Zeilen übersprungen; waagerecht
+   * springt eine ungeteilte Zeile um ein ganzes Asset und behält die Sprache.
    */
-  function gehe(j: number, k: number, s: string, richtung: Richtung) {
-    if (richtung === "rechts" || richtung === "links") {
-      const schritt = richtung === "rechts" ? 1 : -1;
-      const z = zeilen[j];
-      if (z?.art === "punkt" && z.e.mlp && nebeneinander) {
-        const i = sprachen.indexOf(s) + schritt;
-        if (i >= 0 && i < sprachen.length) {
-          starteBei(j, k, sprachen[i] ?? "");
-          return;
-        }
-        const nk = k + schritt;
-        if (nk < 0 || nk >= spalten.length) {
-          setBearbeitung(null);
-          return;
-        }
-        starteBei(j, nk, (schritt > 0 ? sprachen[0] : sprachen[sprachen.length - 1]) ?? "");
-        return;
-      }
-      const nk = k + schritt;
-      if (nk < 0 || nk >= spalten.length) {
-        setBearbeitung(null);
-        return;
-      }
-      starteBei(j, nk, s);
+  function schritt(von: Punkt, richtung: Richtung): Punkt {
+    if (richtung === "oben" || richtung === "unten") {
+      return { z: naechsteZeile(von.z, richtung === "unten" ? 1 : -1, zeilen.length, waehlbar), s: von.s };
+    }
+    const d = richtung === "rechts" ? 1 : -1;
+    if (geteilt(von.z)) return { z: von.z, s: Math.max(0, Math.min(teilspalten - 1, von.s + d)) };
+    const k = Math.floor(von.s / jeAsset) + d;
+    if (k < 0 || k >= spalten.length) return von;
+    return { z: von.z, s: k * jeAsset + (von.s % jeAsset) };
+  }
+
+  function oeffneDokwahl(o: Zellort) {
+    const el = scroller.current?.querySelector<HTMLElement>(`[data-zelle="${CSS.escape(o.schluessel)}"]`);
+    if (el === null || el === undefined) return;
+    setDokSuche("");
+    setDokWahl({
+      schluessel: o.schluessel,
+      anker: ankerVon(el, 360, 340),
+      name: o.schluessel.split("|")[0] ?? "",
+    });
+  }
+
+  /**
+   * Die Bearbeitung einer Zelle beginnen. Mit `ersatz` ersetzt das getippte Zeichen den Inhalt,
+   * wie in einer Tabellenkalkulation; ohne bleibt er stehen (Doppelklick, Enter, F2).
+   */
+  function beginne(o: Zellort, ersatz?: string) {
+    if (o.art === "dok") {
+      oeffneDokwahl(o);
       return;
     }
-    const a = spalten[k];
-    if (a === undefined) return;
-    let nj = j;
-    do nj += richtung === "unten" ? 1 : -1;
-    while (nj >= 0 && nj < zeilen.length && zellSchluessel(zeilen[nj], a, s) === null);
-    if (nj < 0 || nj >= zeilen.length) {
-      setBearbeitung(null);
-      return;
+    const hier = o.art === "hier";
+    vorBearbeitung.current = {
+      schluessel: o.schluessel,
+      wert: hier ? hEntwurf[o.schluessel] : entwurf[o.schluessel],
+    };
+    if (ersatz !== undefined) {
+      (hier ? setHEntwurf : setEntwurf)((v) => ({ ...v, [o.schluessel]: ersatz }));
     }
-    starteBei(nj, k, s);
+    setBearbeitung(o.schluessel);
   }
 
   /** Ein Entwurf, der wieder dem gespeicherten Wert gleicht, ist keine Änderung mehr. */
@@ -548,7 +672,13 @@ export function AssetsUndWerte() {
     }
   }
 
-  function beendeBei(j: number, k: number, s: string, schluessel: string, wie: Ende) {
+  /**
+   * Das Ende einer Bearbeitung. Enter und Tab übernehmen und rücken die **Auswahl** weiter,
+   * ohne gleich die nächste Zelle zu öffnen; Escape nimmt die Eingabe zurück. Bei diesen
+   * dreien geht der Fokus ans Raster zurück, damit die Pfeiltasten weiter wirken. Verlässt der
+   * Fokus das Feld anders, bleibt er, wo er hinwollte.
+   */
+  function beendeBei(schluessel: string, wie: Ende) {
     if (wie === "abbruch") {
       const vor = vorBearbeitung.current;
       if (vor?.schluessel === schluessel) {
@@ -558,17 +688,314 @@ export function AssetsUndWerte() {
         );
       }
       setBearbeitung((b) => (b === schluessel ? null : b));
+      scroller.current?.focus({ preventScroll: true });
       return;
     }
     bereinige(schluessel);
-    if (wie === "fertig") {
-      // Nur die eigene Bearbeitung beenden: ein Tab hat womöglich schon die nächste begonnen,
-      // und das Blur der alten Zelle kommt danach.
-      setBearbeitung((b) => (b === schluessel ? null : b));
+    // Nur die eigene Bearbeitung beenden: das Blur der alten Zelle kann nach einer neuen kommen.
+    setBearbeitung((b) => (b === schluessel ? null : b));
+    if (wie === "fertig") return;
+    scroller.current?.focus({ preventScroll: true });
+    if (aktiv !== null) waehle(schritt(aktiv, wie));
+  }
+
+  const auswahl: Bereich | null = aktiv === null ? null : bereichVon(aktiv, ecke ?? aktiv);
+
+  /** Die wählbaren Zeilen eines Bereichs. */
+  function zeilenIm(b: Bereich): number[] {
+    return zeilenAb(b.z0, b.z1 - b.z0 + 1, b.z1 + 1, waehlbar);
+  }
+
+  /** Jede Zelle des Bereichs genau einmal, auch wo eine ungeteilte Zeile mehrere Teilspalten deckt. */
+  function zellenIm(b: Bereich): Zellort[] {
+    const liste: Zellort[] = [];
+    const gesehen = new Set<string>();
+    for (const z of zeilenIm(b)) {
+      for (let s = b.s0; s <= b.s1; s += 1) {
+        const o = zelleBei(z, s);
+        if (o === null || gesehen.has(o.schluessel)) continue;
+        gesehen.add(o.schluessel);
+        liste.push(o);
+      }
+    }
+    return liste;
+  }
+
+  function leeren() {
+    if (auswahl !== null) schreibe(zellenIm(auswahl).map((o) => ({ o, wert: "" })));
+  }
+
+  /** Die Auswahl als Text für die Zwischenablage, Tabulator und Zeilenumbruch wie in Excel. */
+  function alsText(): string | null {
+    if (auswahl === null) return null;
+    const b = auswahl;
+    return tsvSchreiben(
+      zeilenIm(b).map((z) => {
+        const zeile: string[] = [];
+        for (let s = b.s0; s <= b.s1; s += 1) {
+          // Eine ungeteilte Zeile trägt ihren Wert nur einmal je Asset, nicht in jeder Sprache.
+          const einmal = geteilt(z) || s % jeAsset === 0 || s === b.s0;
+          const o = zelleBei(z, s);
+          zeile.push(o === null || !einmal ? "" : zellText(o));
+        }
+        return zeile;
+      }),
+    );
+  }
+
+  /**
+   * Einfügen ab der oberen linken Ecke der Auswahl, am Rand abgeschnitten. Ein einzelner Wert
+   * füllt eine größere Auswahl ganz. Assets und Datenpunkte entstehen dabei nicht, und
+   * Dokumentzellen werden übersprungen: eine Datei wählt man, man tippt sie nicht.
+   */
+  function einfuegen(text: string) {
+    if (auswahl === null) return;
+    const b = auswahl;
+    const block = tsvLesen(text);
+    if (block.length === 0) return;
+    const liste: { o: Zellort; wert: string }[] = [];
+    const gesehen = new Set<string>();
+    let dokZellen = 0;
+    const setze = (z: number, s: number, wert: string) => {
+      const o = zelleBei(z, s);
+      if (o === null || gesehen.has(o.schluessel)) return;
+      gesehen.add(o.schluessel);
+      if (o.art === "dok") dokZellen += 1;
+      else liste.push({ o, wert });
+    };
+    const einzeln = block.length === 1 && block[0]?.length === 1;
+    if (einzeln && (b.z0 !== b.z1 || b.s0 !== b.s1)) {
+      const wert = block[0]?.[0] ?? "";
+      for (const z of zeilenIm(b)) for (let s = b.s0; s <= b.s1; s += 1) setze(z, s, wert);
+    } else {
+      const ziele = zeilenAb(b.z0, block.length, zeilen.length, waehlbar);
+      let sMax = b.s0;
+      ziele.forEach((z, i) => {
+        (block[i] ?? []).forEach((wert, n) => {
+          const s = b.s0 + n;
+          if (s >= teilspalten) return;
+          setze(z, s, wert);
+          sMax = Math.max(sMax, s);
+        });
+      });
+      setAktiv({ z: b.z0, s: b.s0 });
+      setEcke({ z: ziele.at(-1) ?? b.z0, s: sMax });
+    }
+    schreibe(liste);
+    setMeldung(dokZellen > 0 ? t("assets.rasterUebersprungen", { count: dokZellen }) : null);
+  }
+
+  /** Strg+D und Strg+R: die erste Zeile oder Spalte der Auswahl in den Rest. */
+  function ausfuellen(richtung: "unten" | "rechts") {
+    if (auswahl === null) return;
+    const davor = (p: Punkt): Punkt | null => {
+      if (richtung === "unten") {
+        const z = naechsteZeile(p.z, -1, zeilen.length, waehlbar);
+        return z === p.z ? null : { z, s: p.s };
+      }
+      const n = schritt(p, "links");
+      return n.s === p.s ? null : n;
+    };
+    const liste: { o: Zellort; wert: string }[] = [];
+    const gesehen = new Set<string>();
+    let dokZellen = 0;
+    for (const { von, nach } of fuellPaare(auswahl, richtung, zeilenIm(auswahl), davor)) {
+      const quelle = zelleBei(von.z, von.s);
+      const ziel = zelleBei(nach.z, nach.s);
+      if (quelle === null || ziel === null || ziel.schluessel === quelle.schluessel) continue;
+      if (gesehen.has(ziel.schluessel)) continue;
+      gesehen.add(ziel.schluessel);
+      if (ziel.art === "dok" || quelle.art === "dok") dokZellen += 1;
+      else liste.push({ o: ziel, wert: zellText(quelle) });
+    }
+    schreibe(liste);
+    setMeldung(dokZellen > 0 ? t("assets.rasterUebersprungen", { count: dokZellen }) : null);
+  }
+
+  function stelle(stand: Entwurfsstand) {
+    letzterStand.current = stand;
+    setEntwurf(stand.entwurf);
+    setHEntwurf(stand.hEntwurf);
+    setDokEntwurf(stand.dokEntwurf);
+  }
+
+  function rueckgaengig() {
+    const r = zurueck(verlauf.current, letzterStand.current);
+    if (r === null) return;
+    verlauf.current = r.verlauf;
+    stelle(r.stand);
+  }
+
+  function wiederholen() {
+    const r = wiederhole(verlauf.current, letzterStand.current);
+    if (r === null) return;
+    verlauf.current = r.verlauf;
+    stelle(r.stand);
+  }
+
+  // Einen Stand merken, sobald keine Zelle mehr in Bearbeitung ist und sich etwas geändert hat.
+  useEffect(() => {
+    if (bearbeitung !== null) return;
+    const vor = letzterStand.current;
+    const jetzt = { entwurf, hEntwurf, dokEntwurf };
+    if (
+      !gleicheEintraege(vor.entwurf, entwurf) ||
+      !gleicheEintraege(vor.hEntwurf, hEntwurf) ||
+      !gleicheEintraege(vor.dokEntwurf, dokEntwurf)
+    ) {
+      verlauf.current = merke(verlauf.current, vor);
+    }
+    letzterStand.current = jetzt;
+  }, [entwurf, hEntwurf, dokEntwurf, bearbeitung]);
+
+  // Andere Zeilen, andere Spalten: eine Auswahl von vorher zeigte auf etwas anderes.
+  useEffect(() => {
+    setAktiv(null);
+    setEcke(null);
+  }, [zeilenart, nurBelegt, hierarchieAn, suchtext, sprache]);
+
+  /*
+   * Kopieren, Ausschneiden und Einfügen über die Ereignisse des Browsers und nicht über
+   * `navigator.clipboard`: Lesen verlangte dort eine Erlaubnis, und Excel schreibt genau
+   * diese Ereignisse. Sie gelten nur, solange das Raster selbst den Fokus hat; in einem
+   * Eingabefeld bleibt alles, wie der Browser es macht.
+   */
+  const ablage = useRef({ alsText, einfuegen, leeren });
+  useLayoutEffect(() => {
+    ablage.current = { alsText, einfuegen, leeren };
+  });
+  useEffect(() => {
+    const imRaster = () => scroller.current !== null && document.activeElement === scroller.current;
+    const kopieren = (e: ClipboardEvent, ausschneiden: boolean) => {
+      if (!imRaster()) return;
+      const text = ablage.current.alsText();
+      if (text === null || e.clipboardData === null) return;
+      e.clipboardData.setData("text/plain", text);
+      e.preventDefault();
+      if (ausschneiden) ablage.current.leeren();
+    };
+    const beiKopieren = (e: ClipboardEvent) => {
+      kopieren(e, false);
+    };
+    const beiAusschneiden = (e: ClipboardEvent) => {
+      kopieren(e, true);
+    };
+    const beiEinfuegen = (e: ClipboardEvent) => {
+      if (!imRaster()) return;
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      if (text === "") return;
+      e.preventDefault();
+      ablage.current.einfuegen(text);
+    };
+    const losgelassen = () => {
+      ziehtAuswahl.current = false;
+    };
+    document.addEventListener("copy", beiKopieren);
+    document.addEventListener("cut", beiAusschneiden);
+    document.addEventListener("paste", beiEinfuegen);
+    window.addEventListener("mouseup", losgelassen);
+    return () => {
+      document.removeEventListener("copy", beiKopieren);
+      document.removeEventListener("cut", beiAusschneiden);
+      document.removeEventListener("paste", beiEinfuegen);
+      window.removeEventListener("mouseup", losgelassen);
+    };
+  }, []);
+
+  /** Die Tastatur des Rasters, solange es selbst den Fokus hat und keine Zelle bearbeitet wird. */
+  function tasten(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.target !== e.currentTarget) return;
+    // AltGr meldet sich unter Windows als Strg+Alt; damit getippte Zeichen sind Text.
+    const altGr = e.ctrlKey && e.altKey;
+    const strg = (e.ctrlKey || e.metaKey) && !altGr;
+    const richtung: Richtung | null =
+      e.key === "ArrowDown"
+        ? "unten"
+        : e.key === "ArrowUp"
+          ? "oben"
+          : e.key === "ArrowRight"
+            ? "rechts"
+            : e.key === "ArrowLeft"
+              ? "links"
+              : null;
+
+    if (aktiv === null) {
+      if (richtung === null) return;
+      e.preventDefault();
+      const z = naechsteZeile(vonZeile - 1, 1, zeilen.length, waehlbar);
+      if (waehlbar(z)) waehle({ z, s: vonSpalte * jeAsset });
       return;
     }
-    gehe(j, k, s, wie);
+
+    if (richtung !== null) {
+      e.preventDefault();
+      let p = e.shiftKey ? (ecke ?? aktiv) : aktiv;
+      if (strg) {
+        // Bis an den Rand, wie Strg+Pfeil in Excel.
+        for (let n = schritt(p, richtung); n.z !== p.z || n.s !== p.s; n = schritt(p, richtung)) p = n;
+      } else p = schritt(p, richtung);
+      waehle(p, e.shiftKey);
+      return;
+    }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      waehle(schritt(aktiv, e.shiftKey ? "links" : "rechts"));
+      return;
+    }
+    if (e.key === "Escape") {
+      setEcke(aktiv);
+      setMeldung(null);
+      return;
+    }
+    const o = zelleBei(aktiv.z, aktiv.s);
+    if (e.key === "Enter" || e.key === "F2") {
+      e.preventDefault();
+      if (o !== null) beginne(o);
+      return;
+    }
+    if (e.key === "Delete" || e.key === "Backspace") {
+      e.preventDefault();
+      leeren();
+      return;
+    }
+    if (strg) {
+      const taste = e.key.toLowerCase();
+      const tun =
+        taste === "z" && !e.shiftKey
+          ? rueckgaengig
+          : taste === "y" || (taste === "z" && e.shiftKey)
+            ? wiederholen
+            : taste === "d"
+              ? () => {
+                  ausfuellen("unten");
+                }
+              : taste === "r"
+                ? () => {
+                    ausfuellen("rechts");
+                  }
+                : taste === "a"
+                  ? () => {
+                      const oben = naechsteZeile(-1, 1, zeilen.length, waehlbar);
+                      const unten = naechsteZeile(zeilen.length, -1, zeilen.length, waehlbar);
+                      setAktiv({ z: oben, s: 0 });
+                      setEcke({ z: unten, s: teilspalten - 1 });
+                    }
+                  : null;
+      if (tun !== null) {
+        e.preventDefault();
+        tun();
+      }
+      return;
+    }
+    if (e.key.length === 1 && (!e.altKey || altGr) && o !== null && o.art !== "dok") {
+      e.preventDefault();
+      beginne(o, e.key);
+    }
   }
+
+  /** Linke Kante einer Teilspalte in der Scrollfläche. */
+  const xVon = (c: number) => Math.floor(c / jeAsset) * breite + (c % jeAsset) * (breite / jeAsset);
+  const aktivK = aktiv === null ? -1 : Math.floor(aktiv.s / jeAsset);
 
   const offeneAenderungen =
     Object.keys(entwurf).length +
@@ -581,10 +1008,14 @@ export function AssetsUndWerte() {
   useMeldeOffen(offeneAenderungen);
 
   function verwerfen() {
-    setEntwurf({});
-    setHEntwurf({});
+    // Verworfen oder gespeichert: beides ist kein Schritt, den man zurücknehmen könnte.
+    const leer: Entwurfsstand = { entwurf: {}, hEntwurf: {}, dokEntwurf: {} };
+    verlauf.current = { zurueck: [], vor: [] };
+    letzterStand.current = leer;
+    setEntwurf(leer.entwurf);
+    setHEntwurf(leer.hEntwurf);
     setEbeneEntwurf({});
-    setDokEntwurf({});
+    setDokEntwurf(leer.dokEntwurf);
     setAssetEntwurf({});
     setBearbeitung(null);
     setFehler(null);
@@ -796,8 +1227,9 @@ export function AssetsUndWerte() {
                 color: hinweisIstFehler ? "var(--c-fehler-text)" : "var(--c-schrift-still)",
               }}
             >
-              {hinweis}
+              {meldung ?? hinweis}
             </span>
+            <Hinweiszeichen text={t("assets.rasterTasten")} breite={340} />
           </Werkzeugleiste>
 
           {fehler !== null && (
@@ -876,7 +1308,12 @@ export function AssetsUndWerte() {
                         gap: 3,
                         overflow: "hidden",
                         boxSizing: "border-box",
-                        background: hervorgehoben === a ? "var(--c-akzent-flaeche)" : "#fff",
+                        background:
+                          hervorgehoben === a
+                            ? "var(--c-akzent-flaeche)"
+                            : aktivK === k
+                              ? "var(--c-auswahl-flaeche)"
+                              : "#fff",
                         transition: "background var(--dauer) var(--kurve)",
                       }}
                     >
@@ -1049,7 +1486,11 @@ export function AssetsUndWerte() {
                             ? "1px solid var(--c-rand-feld)"
                             : "1px solid var(--glas-rand)",
                         background:
-                          z.art === "ebene" || z.art === "plusEbene" ? "var(--c-mulde)" : "#fff",
+                          aktiv?.z === j
+                            ? "var(--c-auswahl-flaeche)"
+                            : z.art === "ebene" || z.art === "plusEbene"
+                              ? "var(--c-mulde)"
+                              : "#fff",
                       }}
                     >
                       <Zeilenkopf
@@ -1097,6 +1538,9 @@ export function AssetsUndWerte() {
             <div
               ref={scroller}
               onScroll={beimScrollen}
+              onKeyDown={tasten}
+              tabIndex={0}
+              aria-label={t("assets.raster")}
               data-raster
               style={{
                 position: "absolute",
@@ -1149,6 +1593,8 @@ export function AssetsUndWerte() {
                              */
                             const stufe = z.level - 1;
                             const hSchluessel = `${a}|${String(stufe)}`;
+                            const ort: Zellort = { schluessel: hSchluessel, art: "hier", itemId: a };
+                            const punkt = { z: j, s: k * jeAsset };
                             return (
                               <Zelle key={a} links={links} breite={breite}>
                                 <Teilfeld
@@ -1161,11 +1607,19 @@ export function AssetsUndWerte() {
                                   istDokument={false}
                                   entwurf={hEntwurf[hSchluessel]}
                                   inBearbeitung={bearbeitung === hSchluessel}
-                                  starte={() => {
-                                    beginne(hSchluessel);
+                                  aktiv={aktiv?.z === j && aktivK === k}
+                                  waehlen={(erweitern) => {
+                                    ziehtAuswahl.current = true;
+                                    waehle(punkt, erweitern);
+                                  }}
+                                  ziehen={() => {
+                                    if (ziehtAuswahl.current) waehle(punkt, true);
+                                  }}
+                                  oeffnen={() => {
+                                    beginne(ort);
                                   }}
                                   beende={(wie) => {
-                                    beendeBei(j, k, "", hSchluessel, wie);
+                                    beendeBei(hSchluessel, wie);
                                   }}
                                   setzen={(w) => {
                                     setHEntwurf((v) => ({ ...v, [hSchluessel]: w }));
@@ -1210,6 +1664,17 @@ export function AssetsUndWerte() {
                             <Zelle key={a} links={links} breite={breite}>
                               {teile.map((s, ti) => {
                                 const sch = schluesselVon(e.propertyId, a, s);
+                                const ort: Zellort = {
+                                  schluessel: sch,
+                                  art: e.typ === "document" ? "dok" : "wert",
+                                  itemId: a,
+                                };
+                                // Geteilt eine Teilspalte je Sprache, sonst die erste des Assets.
+                                const punkt = { z: j, s: k * jeAsset + (teile.length > 1 ? ti : 0) };
+                                const istAktiv =
+                                  aktiv?.z === j &&
+                                  aktivK === k &&
+                                  (teile.length === 1 || aktiv.s % jeAsset === ti);
                                 return (
                                   <Teilfeld
                                     key={s === "" ? "-" : s}
@@ -1230,21 +1695,21 @@ export function AssetsUndWerte() {
                                     istDokument={e.typ === "document"}
                                     dokEntwurf={dokEntwurf[sch]}
                                     dateiNameVon={(id) => dateien.find((d) => d.id === id)?.name ?? ""}
-                                    dokWaehlen={(el) => {
-                                      setDokSuche("");
-                                      setDokWahl({
-                                        schluessel: sch,
-                                        anker: ankerVon(el, 360, 340),
-                                        name: e.propertyId,
-                                      });
-                                    }}
                                     entwurf={entwurf[sch]}
                                     inBearbeitung={bearbeitung === sch}
-                                    starte={() => {
-                                      beginne(sch);
+                                    aktiv={istAktiv}
+                                    waehlen={(erweitern) => {
+                                      ziehtAuswahl.current = true;
+                                      waehle(punkt, erweitern);
+                                    }}
+                                    ziehen={() => {
+                                      if (ziehtAuswahl.current) waehle(punkt, true);
+                                    }}
+                                    oeffnen={() => {
+                                      beginne(ort);
                                     }}
                                     beende={(wie) => {
-                                      beendeBei(j, k, s, sch, wie);
+                                      beendeBei(sch, wie);
                                     }}
                                     setzen={(w) => {
                                       setEntwurf((v) => ({ ...v, [sch]: w }));
@@ -1281,6 +1746,35 @@ export function AssetsUndWerte() {
                     }}
                   />
                 )}
+
+                {/*
+                  Die Auswahl als eigene Schicht über den Zellen: so bleibt sie stehen, während
+                  die Virtualisierung Zellen ein- und aushängt. Das Eingabefeld liegt darüber.
+                */}
+                {auswahl !== null && (auswahl.z0 !== auswahl.z1 || auswahl.s0 !== auswahl.s1) && (
+                  <div
+                    aria-hidden
+                    className="raster-bereich"
+                    style={{
+                      top: auswahl.z0 * ZEILENHOEHE,
+                      height: (auswahl.z1 - auswahl.z0 + 1) * ZEILENHOEHE - 1,
+                      left: xVon(auswahl.s0),
+                      width: xVon(auswahl.s1) + breite / jeAsset - xVon(auswahl.s0),
+                    }}
+                  />
+                )}
+                {aktiv !== null && waehlbar(aktiv.z) && (
+                  <div
+                    aria-hidden
+                    className="raster-aktiv"
+                    style={{
+                      top: aktiv.z * ZEILENHOEHE,
+                      height: ZEILENHOEHE - 1,
+                      left: geteilt(aktiv.z) ? xVon(aktiv.s) : aktivK * breite,
+                      width: geteilt(aktiv.z) ? breite / jeAsset : breite,
+                    }}
+                  />
+                )}
               </div>
             </div>
           </Glaskarte>
@@ -1309,9 +1803,11 @@ export function AssetsUndWerte() {
           waehlen={(id) => {
             setDokEntwurf((v) => ({ ...v, [dokWahl.schluessel]: id }));
             setDokWahl(null);
+            scroller.current?.focus({ preventScroll: true });
           }}
           schliessen={() => {
             setDokWahl(null);
+            scroller.current?.focus({ preventScroll: true });
           }}
         />
       )}
@@ -2007,9 +2503,11 @@ function Teilfeld({
   entwurf,
   dokEntwurf,
   dateiNameVon,
-  dokWaehlen,
   inBearbeitung,
-  starte,
+  aktiv,
+  waehlen,
+  ziehen,
+  oeffnen,
   beende,
   setzen,
   schluessel,
@@ -2028,9 +2526,15 @@ function Teilfeld({
   /** Offene Dateizuordnung. `null` heißt: soll entfernt werden. */
   dokEntwurf?: string | null;
   dateiNameVon?: (id: string) => string;
-  dokWaehlen?: (el: HTMLElement) => void;
   inBearbeitung: boolean;
-  starte: () => void;
+  /** Die aktive Zelle der Auswahl. */
+  aktiv: boolean;
+  /** Maustaste gedrückt: wählen, mit Umschalt die Auswahl bis hierher erweitern. */
+  waehlen: (erweitern: boolean) => void;
+  /** Mit gedrückter Taste darübergezogen: die Auswahl wächst mit. */
+  ziehen: () => void;
+  /** Doppelklick: bearbeiten, bei Dokumenten die Dateiwahl. */
+  oeffnen: () => void;
   /** Enter, Tab, Escape oder Blur: wie die Bearbeitung endet, entscheidet das Raster. */
   beende: (wie: Ende) => void;
   setzen: (w: string) => void;
@@ -2066,14 +2570,18 @@ function Teilfeld({
        */
       data-zelle={schluessel}
       data-geaendert={geaendert || undefined}
+      data-aktiv={aktiv || undefined}
       className="teilfeld"
-      onClick={
-        istDokument
-          ? (e) => {
-              dokWaehlen?.(e.currentTarget);
-            }
-          : starte
-      }
+      onMouseDown={(e) => {
+        if (e.button !== 0 || inBearbeitung) return;
+        waehlen(e.shiftKey);
+      }}
+      onMouseEnter={(e) => {
+        if (e.buttons === 1) ziehen();
+      }}
+      onDoubleClick={() => {
+        if (!inBearbeitung) oeffnen();
+      }}
       title={
         istRueckfall
           ? t("assets.rueckfall", {
@@ -2083,7 +2591,7 @@ function Teilfeld({
           : undefined
       }
       style={{
-        cursor: istDokument ? "pointer" : "text",
+        cursor: "cell",
         borderLeft: erster ? "0" : "1px solid var(--glas-rand)",
       }}
     >
