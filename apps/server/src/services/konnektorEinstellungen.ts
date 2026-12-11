@@ -1,6 +1,6 @@
 import { and, eq } from "drizzle-orm";
 import { konnektoren } from "../db/schema.steuer.js";
-import { vergiss } from "../konnektorapi/aufloesung.js";
+import { neueFassung } from "../konnektorapi/aufloesung.js";
 import type { Kontext } from "../kontext.js";
 import {
   leseEinstellungen,
@@ -47,9 +47,11 @@ export function setzeEinstellungen(
     .run();
 
   /*
-   * Den Vorrat gezielt leeren, nicht auf die Frist warten. Wer einen Schalter umlegt und
-   * danach fuenf Sekunden lang die alte Antwort bekommt, haelt die Einstellung fuer kaputt.
+   * Eine neue Fassung, nicht nur den Vorrat leeren. Ein Schalter wie `propertyTypeFormat`
+   * aendert die Antwort von `/model`, und die Fassung ist deren ETag: ohne das Hochzaehlen
+   * bekaeme die Gegenseite nach dem Umschalten eine 304 auf die alte Antwort. `neueFassung`
+   * leert den Vorrat mit, wer umschaltet, wartet also auch keine fuenf Sekunden.
    */
-  vergiss(k.schluessel);
+  neueFassung(ctx, mandantId, konnektorId, k.schluessel);
   return neu;
 }

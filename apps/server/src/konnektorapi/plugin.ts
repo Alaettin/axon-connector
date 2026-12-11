@@ -150,7 +150,7 @@ export function konnektorApiRoutes(app: FastifyInstance, ctx: Kontext): void {
 
     scope.get(`${wurzel}/model`, { config: grenzen }, (req, reply) => {
       const k = req.konnektor as Aufloesung;
-      setzeEtag(reply, k);
+      if (unveraendert(req, reply, k)) return reply.code(304).send();
       return baueModell(ctx, k.mandantId, k.konnektorId, k.einstellungen);
     });
 
@@ -164,13 +164,13 @@ export function konnektorApiRoutes(app: FastifyInstance, ctx: Kontext): void {
 
     scope.get(`${wurzel}/product/hierarchies`, { config: grenzen }, (req, reply) => {
       const k = req.konnektor as Aufloesung;
-      setzeEtag(reply, k);
+      if (unveraendert(req, reply, k)) return reply.code(304).send();
       return baueBaum(ctx, k.mandantId, k.konnektorId);
     });
 
     scope.get(`${wurzel}/product/hierarchy/levels`, { config: grenzen }, (req, reply) => {
       const k = req.konnektor as Aufloesung;
-      setzeEtag(reply, k);
+      if (unveraendert(req, reply, k)) return reply.code(304).send();
       return baueEbenen(ctx, k.mandantId, k.konnektorId);
     });
 
@@ -282,14 +282,29 @@ export function konnektorApiRoutes(app: FastifyInstance, ctx: Kontext): void {
 }
 
 /**
- * Der Fassungszaehler als ETag.
+ * Der Fassungszaehler als ETag, und die Antwort darauf.
  *
  * `/model`, `/product/hierarchy/levels` und `/product/hierarchies` aendern sich fast nie.
  * Ein ETag spart der Gegenseite die Antwort, nicht die Anfrage, und das ist bei einem
  * Modell mit tausend Eigenschaften bereits der groessere Teil.
+ *
+ * **Bis zum 11.12.2026 wurde der Kopf gesetzt, aber `If-None-Match` nie gelesen**: der
+ * Vertrag war halb erfuellt, eine 304 kam nie. Gilt jetzt, und damit muss jede Aenderung,
+ * die eine dieser drei Antworten aendert, die Fassung hochzaehlen, auch das Umlegen eines
+ * Schalters (`setzeEinstellungen`).
+ *
+ * Gibt `true` zurueck, wenn die Gegenseite den Stand schon hat.
  */
-function setzeEtag(reply: FastifyReply, k: Aufloesung): void {
-  void reply.header("etag", `W/"${k.konnektorId}-${String(k.fassung)}"`);
+function unveraendert(req: FastifyRequest, reply: FastifyReply, k: Aufloesung): boolean {
+  const etag = `W/"${k.konnektorId}-${String(k.fassung)}"`;
+  void reply.header("etag", etag);
+  const gefragt = req.headers["if-none-match"];
+  if (gefragt === undefined) return false;
+  // Eine Liste ist erlaubt, und der Vergleich ist schwach: `W/` auf beiden Seiten zaehlt nicht.
+  const ohneW = (t: string) => t.trim().replace(/^W\//, "");
+  return gefragt
+    .split(",")
+    .some((t) => t.trim() === "*" || ohneW(t) === ohneW(etag));
 }
 
 /** Schreibt eine Zeile ins Abrufprotokoll. Fehler hier duerfen die Antwort nie stoeren. */

@@ -73,6 +73,7 @@ export function AssetsUndWerte() {
     neuLaden,
     senden,
     konnektor,
+    setAssetauswahl,
   } = useOutletContext<BereichKontext>();
   /*
    * Die Dateien kommen aus dem Rahmen, nicht aus einem eigenen Ladeweg. Der eigene lud nur
@@ -195,6 +196,25 @@ export function AssetsUndWerte() {
     () => auswahl ?? alleAssets.slice(0, SPALTEN_VORGABE),
     [auswahl, alleAssets],
   );
+
+  /*
+   * Die sichtbaren Spalten an den Rahmen melden, der lädt die Werte genau dafür. Nach jedem
+   * Laden ist `spalten` ein neues Array mit demselben Inhalt; der Rahmen vergleicht inhaltlich
+   * und lädt dann nicht noch einmal.
+   */
+  useEffect(() => {
+    if (bestand !== null) setAssetauswahl(spalten);
+  }, [bestand, spalten, setAssetauswahl]);
+
+  /*
+   * Sind die Werte für **alle** sichtbaren Spalten da? Wenn nicht, ist eine leere Zelle keine
+   * Auskunft, sondern ein Ladezustand. Ein Raster, das sie trotzdem zeichnet, behauptet für
+   * einen Augenblick einen leeren Bestand, und wer das einmal gesehen hat, glaubt dem echten
+   * Leerzustand nicht mehr.
+   */
+  const werteFuer = bestand?.werteFuer;
+  const werteDa =
+    werteFuer === null || (werteFuer !== undefined && spalten.every((a) => werteFuer.includes(a)));
 
   // --- Werte, nach Schlüssel ---
   const werteNach = useMemo(() => {
@@ -364,7 +384,7 @@ export function AssetsUndWerte() {
     }
   }
 
-  if (bestand === null) {
+  if (bestand === null || !werteDa) {
     /*
      * **Auch ohne `laedt`.** Ein Bestand, der noch nicht da ist, ist kein leerer Bestand;
      * beides gleich zu behandeln zeigt dem Nutzer einen Leerzustand über Daten, die eine

@@ -77,6 +77,15 @@ export class Mandantenspeicher {
     return db;
   }
 
+  /**
+   * Die rohe better-sqlite3-Verbindung derselben Datei, fuer vorbereitete Anweisungen im
+   * Massenschreiben (`saeAus`). Oeffnet und migriert wie `hole`, es ist dasselbe Handle.
+   */
+  holeRoh(mandantId: string): SqliteDatabase {
+    this.hole(mandantId);
+    return (this.offen.get(mandantId) as Offen).sqlite;
+  }
+
   /** Schliesst genau ein Handle. Die Datei bleibt liegen. */
   schliesse(mandantId: string): void {
     const eintrag = this.offen.get(mandantId);

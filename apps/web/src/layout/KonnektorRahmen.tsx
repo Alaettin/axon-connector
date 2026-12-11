@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Outlet, useBlocker, useParams, type Location } from "react-router";
 import { api, ApiError } from "@/api/client";
@@ -28,7 +28,29 @@ export function KonnektorRahmen() {
    */
   const [laeuft, setLaeuft] = useState(false);
   const [fehler, setFehler] = useState<string | null>(null);
-  const [assetauswahl, setAssetauswahl] = useState<string[] | null>(null);
+  const [assetauswahl, setAssetauswahlRoh] = useState<string[] | null>(null);
+  /*
+   * Inhaltlich vergleichen, nicht nach Identität. Das Raster leitet seine Spalten aus dem
+   * Bestand ab und bekommt nach jedem Laden ein neues Array mit demselben Inhalt; ein
+   * Vergleich nach Identität löste daraus das nächste Laden aus, und so fort.
+   */
+  const setAssetauswahl = useCallback((gemeldet: string[] | null) => {
+    // Eine leere Auswahl heißt dasselbe wie keine: es gibt keine Werte zu laden.
+    const neu = gemeldet !== null && gemeldet.length === 0 ? null : gemeldet;
+    setAssetauswahlRoh((alt) =>
+      alt === neu ||
+      (alt !== null && neu !== null && alt.length === neu.length && alt.every((a, i) => a === neu[i]))
+        ? alt
+        : neu,
+    );
+  }, []);
+  /*
+   * Die Nummer des jüngsten Ladelaufs. Laufen zwei gleichzeitig (Spaltenwechsel während des
+   * Nachladens nach dem Speichern), darf nur der jüngere seine Antwort schreiben; sonst
+   * überschreibt eine ältere, langsamere Antwort die neuere, und das Raster zeigt Werte zu
+   * Spalten, die gar nicht mehr da sind.
+   */
+  const lauf = useRef(0);
 
   /**
    * `still` lässt den Ladehinweis weg.
@@ -40,32 +62,44 @@ export function KonnektorRahmen() {
   const neuLaden = useCallback(
     async (still = false) => {
       if (konnektorId === undefined) return;
+      const nummer = ++lauf.current;
       if (!still) setLaedt(true);
       // Auch das Nachladen zählt: für den Nutzer ist „Asset anlegen" ein Vorgang, nicht zwei.
       setLaeuft(true);
       try {
-        const k = await api<Konnektor>(`/api/konnektoren/${konnektorId}`);
-        setKonnektor(k);
+        /*
+         * **Ohne Auswahl keine Werte.** Bis zum 11.12.2026 kam hier bei jedem Betreten und
+         * nach jedem Speichern jeder Wert jedes Assets herüber, bei 5000 Assets und 250
+         * Datenpunkten über eine Million Zeilen. Gezeigt hat das Raster davon sieben Spalten.
+         */
         const suffix =
           assetauswahl === null || assetauswahl.length === 0
-            ? ""
+            ? "?werte=keine"
             : `?assets=${assetauswahl.map(encodeURIComponent).join(",")}`;
-        setBestand(await api<Bestand>(`/api/konnektoren/${konnektorId}/bestand${suffix}`));
         /*
-         * Die Dateiliste hängt am selben Nachladen wie der Bestand. Sie ist klein (Namen,
-         * Größen, Zahl der Zuordnungen), und ein eigener Ladeweg je Bereich hat genau den
-         * Fehler erzeugt, den es zu vermeiden gilt: zwei Listen, von denen eine veraltet.
+         * Drei Aufrufe nebeneinander statt nacheinander; keiner braucht die Antwort eines
+         * anderen. Die Dateiliste hängt am selben Nachladen wie der Bestand: ein eigener
+         * Ladeweg je Bereich hat genau den Fehler erzeugt, den es zu vermeiden gilt, zwei
+         * Listen, von denen eine veraltet.
          */
-        const d = await api<{ dateien: DateiEintrag[] }>(
-          `/api/konnektoren/${konnektorId}/dateien`,
-        );
+        const [k, b, d] = await Promise.all([
+          api<Konnektor>(`/api/konnektoren/${konnektorId}`),
+          api<Bestand>(`/api/konnektoren/${konnektorId}/bestand${suffix}`),
+          api<{ dateien: DateiEintrag[] }>(`/api/konnektoren/${konnektorId}/dateien`),
+        ]);
+        if (nummer !== lauf.current) return;
+        setKonnektor(k);
+        setBestand(b);
         setDateien(d.dateien);
         setFehler(null);
       } catch (ursache) {
+        if (nummer !== lauf.current) return;
         setFehler(ursache instanceof ApiError ? ursache.text : t("fehler.bestand"));
       } finally {
-        setLaedt(false);
-        setLaeuft(false);
+        if (nummer === lauf.current) {
+          setLaedt(false);
+          setLaeuft(false);
+        }
       }
     },
     [konnektorId, assetauswahl],

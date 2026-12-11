@@ -57,6 +57,8 @@ export interface Bestand {
   items: BestandItem[];
   werte: BestandWert[];
   ausschnitt: boolean;
+  /** Für welche Assets `werte` vollständig ist: `null` heißt alle, `[]` heißt keine. */
+  werteFuer: string[] | null;
 }
 
 export interface DateiEintrag {

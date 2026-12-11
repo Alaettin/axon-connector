@@ -17,19 +17,15 @@ import type { ProductProperty, Wertzeile } from "./werte.js";
  */
 
 /**
- * Chunkweise nach Base64.
+ * Nach Base64, direkt ueber die Bytes.
  *
- * Ein zeichenweiser Aufbau ist quadratisch, und eine CAD-Zeichnung hat 40 MB. Uebernommen
- * aus dem Excel Connector, dort mit derselben Begruendung.
+ * Bis zum 11.12.2026 lief das ueber einen Umweg aus dem Excel Connector: erst stueckweise
+ * ein Binaerstring, dann daraus ein Buffer. Das kommt aus einer Laufzeit ohne `Buffer`
+ * (Deno) und kostet hier zwei volle Kopien der Datei. `Buffer.from` auf demselben Speicher
+ * kopiert nichts.
  */
 export function nachBase64(bytes: Uint8Array): string {
-  const STUECK = 0x8000;
-  let roh = "";
-  for (let i = 0; i < bytes.length; i += STUECK) {
-    const teil = bytes.subarray(i, Math.min(i + STUECK, bytes.length));
-    roh += String.fromCharCode(...teil);
-  }
-  return Buffer.from(roh, "binary").toString("base64");
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
 }
 
 /**

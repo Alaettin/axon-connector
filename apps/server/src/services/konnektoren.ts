@@ -14,7 +14,8 @@ import {
 } from "../db/schema.mandant.js";
 import { badRequest, conflict, kontingentErschoepft, notFound } from "../errors.js";
 import type { Kontext } from "../kontext.js";
-import { kontingentstand } from "./mandanten.js";
+import { vergiss } from "../konnektorapi/aufloesung.js";
+import { fuehreAssetsNach, kontingentstand } from "./mandanten.js";
 
 /**
  * Nur `A-Za-z0-9_-`. Der Name ist das zweite Segment der Basis-Adresse
@@ -110,12 +111,15 @@ export function legeKonnektorAn(ctx: Kontext, mandantId: string, name: string): 
 
 /** Erzeugt einen neuen Schluessel. Der bisherige wird damit sofort ungueltig. */
 export function erneuereSchluessel(ctx: Kontext, mandantId: string, id: string): Konnektor {
-  holeKonnektor(ctx, mandantId, id);
+  const bisher = holeKonnektor(ctx, mandantId, id);
   ctx.steuer
     .update(konnektoren)
     .set({ schluessel: randomUUID(), geaendertAm: Date.now() })
     .where(and(eq(konnektoren.mandantId, mandantId), eq(konnektoren.id, id)))
     .run();
+  // Sofort, nicht nach der Frist des Vorrats: sonst antwortet der alte Schluessel noch
+  // fuenf Sekunden lang, und genau das soll das Erneuern verhindern.
+  vergiss(bisher.schluessel);
   return holeKonnektor(ctx, mandantId, id);
 }
 
@@ -145,7 +149,7 @@ export async function entferneKonnektor(
   mandantId: string,
   id: string,
 ): Promise<{ dateienEntfernt: number; bytesFrei: number }> {
-  holeKonnektor(ctx, mandantId, id);
+  const k = holeKonnektor(ctx, mandantId, id);
   const db = ctx.mandanten.hole(mandantId);
 
   // 1. Nicht mehr adressierbar.
@@ -158,10 +162,23 @@ export async function entferneKonnektor(
       .where(eq(zaehler.mandantId, mandantId))
       .run();
   });
+  vergiss(k.schluessel);
 
   // 2. Die Fachdaten, in einer Transaktion.
   const verwaist: { hash: string; groesse: number }[] = [];
+  /*
+   * Die kleinen Dateien liegen in der Mandanten-DB und zaehlen trotzdem zum Kontingent.
+   * Bis zum 11.12.2026 wurde nur die Ablage freigegeben, und jeder geloeschte Konnektor
+   * liess seine kleinen Dateien im Zaehler stehen.
+   */
+  let inlineBytes = 0;
   db.transaction((tx) => {
+    inlineBytes =
+      tx
+        .all<{ summe: number | null }>(
+          sql`select sum(groesse) as summe from dateien where konnektor_id = ${id} and hash is null`,
+        )
+        .at(0)?.summe ?? 0;
     const eigene = tx
       .select({ hash: dateien.hash })
       .from(dateien)
@@ -211,7 +228,8 @@ export async function entferneKonnektor(
     verwaist.map((i) => i.hash),
   );
 
-  const bytesFrei = verwaist.reduce((summe, i) => summe + i.groesse, 0);
+  const bytesAblage = verwaist.reduce((summe, i) => summe + i.groesse, 0);
+  const bytesFrei = bytesAblage + inlineBytes;
   if (bytesFrei > 0) {
     ctx.steuer
       .update(zaehler)
@@ -220,6 +238,7 @@ export async function entferneKonnektor(
       .run();
   }
 
+  fuehreAssetsNach(ctx, mandantId);
   return { dateienEntfernt: verwaist.length, bytesFrei };
 }
 

@@ -173,6 +173,7 @@
     "schliessen": "Close view",
     "zuordnungen": "Assignments",
     "zuordnungenLeer": "This file is not assigned to any data point yet. That happens in the grid under Assets and values: click a cell of type DOC there and pick the file.",
+    "zuordnungenLaedt": "Loading assignments …",
     "spalteAsset": "Asset",
     "spalteDatenpunkt": "Data point",
     "spalteSprache": "Language",

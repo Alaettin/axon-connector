@@ -15,6 +15,13 @@
       "when": 1788854400000,
       "tag": "0001_ticket_fuer_dokumente",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796992479514,
+      "tag": "0002_ohne_doppelte_indizes",
+      "breakpoints": true
     }
   ]
 }

@@ -154,7 +154,7 @@ export async function zerlegeBlatt(daten: Buffer): Promise<Zerlegung> {
 
   // --- Ab dort: die Datenpunkte ---
   const eigenschaften: AussaatEigenschaft[] = [];
-  const gesehen = new Set<string>();
+  const gesehen = new Map<string, AussaatEigenschaft>();
   const werte: AussaatWert[] = [];
   const sprachen = new Set<string>();
 
@@ -197,17 +197,18 @@ export async function zerlegeBlatt(daten: Buffer): Promise<Zerlegung> {
     }
 
     const istDokument = typRoh === "document";
-    if (!gesehen.has(name)) {
-      gesehen.add(name);
-      eigenschaften.push({
+    const vorhanden = gesehen.get(name);
+    if (vorhanden === undefined) {
+      const neu: AussaatEigenschaft = {
         propertyId: name,
         typ: istDokument ? "document" : "property",
         // Mehrsprachig ist eine Eigenschaft genau dann, wenn ihre Zeile ein Präfix trägt.
         mlp: sprache !== "",
-      });
+      };
+      gesehen.set(name, neu);
+      eigenschaften.push(neu);
     } else if (sprache !== "") {
-      const vorhanden = eigenschaften.find((e) => e.propertyId === name);
-      if (vorhanden !== undefined) vorhanden.mlp = true;
+      vorhanden.mlp = true;
     }
 
     assetIds.forEach((a, i) => {

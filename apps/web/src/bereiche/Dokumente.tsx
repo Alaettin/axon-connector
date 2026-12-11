@@ -32,9 +32,54 @@ import type { DateiEintrag } from "@/daten/typen";
  * irgendwann von der ersten abweicht.
  */
 
+type Zuordnung = { itemId: string; propertyId: string; sprache: string };
+
+/**
+ * Wo eine Datei zugeordnet ist, eigens gefragt.
+ *
+ * Bis zum 11.12.2026 stand die Liste aus `bestand.werte`, und dafür lud der Rahmen jeden Wert
+ * jedes Assets. Jetzt ein schmaler Aufruf je gewählter Datei. Er läuft neu, wenn die Dateiliste
+ * nachgeladen wurde, denn dann kann sich auch eine Zuordnung geändert haben.
+ *
+ * Eine ältere Antwort darf eine neuere nicht überschreiben: wer schnell durch die Liste klickt,
+ * sähe sonst die Zuordnungen der vorletzten Datei unter dem Namen der letzten.
+ */
+function useZuordnungen(
+  konnektorId: string,
+  dateiId: string | undefined,
+  dateiliste: unknown,
+): Zuordnung[] | null {
+  const [stand, setStand] = useState<{ dateiId: string; liste: Zuordnung[] } | null>(null);
+  useEffect(() => {
+    if (dateiId === undefined) return;
+    let gueltig = true;
+    api<{ zuordnungen: Zuordnung[] }>(
+      `/api/konnektoren/${konnektorId}/dateien/${encodeURIComponent(dateiId)}/zuordnungen`,
+    )
+      .then((antwort) => {
+        if (gueltig) setStand({ dateiId, liste: antwort.zuordnungen });
+      })
+      .catch(() => {
+        // Die Liste ist eine Auskunft neben der Datei. Fehlt sie, bleibt der Leerzustand,
+        // und die Kennzahl der Zuordnungen in der Dateiliste stimmt trotzdem.
+        if (gueltig) setStand({ dateiId, liste: [] });
+      });
+    return () => {
+      gueltig = false;
+    };
+  }, [konnektorId, dateiId, dateiliste]);
+  /*
+   * Nur die Antwort zur gewählten Datei zählt, nie die einer vorher gewählten. `null` heißt
+   * „noch nicht da" und ist etwas anderes als eine leere Liste: sonst behauptete der
+   * Leerzustand „nirgends zugeordnet", bis die Antwort kommt.
+   */
+  if (dateiId === undefined) return [];
+  return stand !== null && stand.dateiId === dateiId ? stand.liste : null;
+}
+
 export function Dokumente() {
   const { t } = useTranslation();
-  const { konnektor, bestand, dateien: geladen0, neuLaden } = useOutletContext<BereichKontext>();
+  const { konnektor, dateien: geladen0, neuLaden } = useOutletContext<BereichKontext>();
   const dateien = geladen0 ?? [];
   const [gewaehlt, setGewaehlt] = useState<string | null>(null);
   const [suche, setSuche] = useState("");
@@ -113,12 +158,7 @@ export function Dokumente() {
    * liefe ins Leere. Der Server leitet bereits so ab, hier wird es nur gezeigt.
    */
   const endung = aktiv === undefined ? "" : `.${aktiv.name.split(".").pop() ?? ""}`;
-  const zuordnungen =
-    aktiv === undefined
-      ? []
-      : (bestand?.werte ?? [])
-          .filter((w) => w.dateiId === aktiv.id)
-          .sort((a, b) => a.itemId.localeCompare(b.itemId) || a.propertyId.localeCompare(b.propertyId));
+  const zuordnungen = useZuordnungen(konnektor.id, aktiv?.id, geladen0);
   const istBild = aktiv !== undefined && aktiv.mimeType.startsWith("image/") && !aktiv.mimeType.startsWith("image/vnd.");
 
   return (
@@ -367,12 +407,18 @@ export function Dokumente() {
                 {/*
                   Wohin diese Datei zugeordnet ist.
                   Die Kennzahl oben sagt nur **wie viele**; wer eine Datei ersetzen oder
-                  entfernen will, muss wissen **wo**. Die Zeilen kommen aus dem Bestand, den
-                  der Rahmen ohnehin geladen hat, es ist also kein zweiter Aufruf.
+                  entfernen will, muss wissen **wo**. Die Zeilen kommen aus einem eigenen,
+                  schmalen Aufruf, siehe `useZuordnungen`.
                 */}
                 <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   <span className="mikro">{t("dokumente.zuordnungen")}</span>
-                  {zuordnungen.length === 0 ? (
+                  {zuordnungen === null ? (
+                    <span
+                      style={{ fontSize: "var(--t-ui)", lineHeight: 1.5, color: "var(--c-schrift-still)" }}
+                    >
+                      {t("dokumente.zuordnungenLaedt")}
+                    </span>
+                  ) : zuordnungen.length === 0 ? (
                     <span
                       style={{
                         fontSize: "var(--t-ui)",

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import {
   dateien,
   ebenen,
@@ -11,6 +11,7 @@ import {
 import { badRequest } from "../errors.js";
 import { neueFassung } from "../konnektorapi/aufloesung.js";
 import type { Kontext } from "../kontext.js";
+import { fuehreAssetsNach, pruefeAssetGrenze, zaehleAssets } from "./mandanten.js";
 import {
   pruefeEbene,
   pruefeItemId,
@@ -85,24 +86,16 @@ export interface AussaatBericht {
 }
 
 /**
- * Wie viele Zeilen in **einer** `insert`-Anweisung stehen.
+ * Der Seitencache waehrend einer Aussaat, in KiB (negativ heisst in SQLite: KiB statt Seiten).
  *
- * Gemessen am 12.08.2026: eine eigene Anweisung je Zeile kostete bei 5000 Assets und 250
- * Eigenschaften 164 Sekunden, weil Drizzle fuer jede der 1,25 Millionen Zeilen eine neue
- * Anweisung baut und vorbereitet. Das Zerlegen der Datei brauchte im selben Lauf 4,5
- * Sekunden; der Engpass lag also nie da, wo er vermutet wurde.
- *
- * 500 und nicht mehr: SQLite laesst hoechstens 32766 gebundene Werte je Anweisung zu, und
- * die breiteste Tabelle hier hat elf Spalten. 500 mal elf bleibt mit Abstand darunter, auch
- * wenn spaeter eine Spalte dazukommt.
+ * Gemessen am 12.08.2026: 5000 Assets mit 250 Eigenschaften brauchten 143 Sekunden, und das
+ * Zerlegen der Datei davon nur 4,5. Der Rest steckte in den B-Baeumen von `werte`, die bei
+ * jeder Zeile an einer zufaelligen Stelle wachsen (UUID als Schluessel). Mit dem Vorgabewert
+ * von 2 MB faellt dabei fast jede Seite aus dem Cache und wird von der Platte nachgelesen.
+ * 64 MB fuer die Dauer des Laufs, danach zurueck: der Speicher gehoert sonst fuenfzig
+ * offenen Mandantendateien zugleich.
  */
-const BUENDEL = 500;
-
-function inBuendeln<T>(zeilen: T[], schreibe: (teil: T[]) => void): void {
-  for (let i = 0; i < zeilen.length; i += BUENDEL) {
-    schreibe(zeilen.slice(i, i + BUENDEL));
-  }
-}
+const AUSSAAT_CACHE_KIB = 65_536;
 
 export function saeAus(
   ctx: Kontext,
@@ -193,87 +186,111 @@ export function saeAus(
     pruefeWeg(w.propertyId, istDokument, weg, w.wert ?? "", mimeType);
   }
 
+  /*
+   * Die Asset-Grenze gilt fuer den ganzen Arbeitsbereich. Die Aussaat ersetzt die Items
+   * **dieses** Konnektors, also zaehlt der Bestand ohne sie plus die neuen.
+   */
+  const assetsVorher = zaehleAssets(ctx, mandantId);
+  const assetsDieses =
+    db.all<{ n: number }>(sql`select count(*) as n from items where konnektor_id = ${konnektorId}`).at(0)
+      ?.n ?? 0;
+  pruefeAssetGrenze(ctx, mandantId, assetsVorher, assetsVorher - assetsDieses + eItems.length);
+
   // --- Schreiben, in einer Transaktion ---
 
-  const knotenIds = new Map<string, string>();
-  db.transaction((tx) => {
-    tx.delete(werte).where(eq(werte.konnektorId, konnektorId)).run();
-    tx.delete(items).where(eq(items.konnektorId, konnektorId)).run();
-    tx.delete(eigenschaften).where(eq(eigenschaften.konnektorId, konnektorId)).run();
-    tx.delete(knoten).where(eq(knoten.konnektorId, konnektorId)).run();
-    tx.delete(ebenen).where(eq(ebenen.konnektorId, konnektorId)).run();
+  /*
+   * **Vorbereitete Anweisungen direkt an better-sqlite3**, eine je Tabelle, zeilenweise
+   * ausgefuehrt. Drizzle baut fuer jedes `insert().values()` die Anweisung neu und laesst sie
+   * neu vorbereiten, auch gebuendelt zu 500 Zeilen. Eine einmal vorbereitete Anweisung
+   * kostet je Zeile nur noch das Binden. Die Spaltennamen stehen hier ausgeschrieben, das
+   * ist der Preis; `test/aussaat` und die Vertragstests fangen eine vergessene Spalte.
+   */
+  const roh = ctx.mandanten.holeRoh(mandantId);
+  const neuEbene = roh.prepare(
+    "insert into ebenen (konnektor_id, level, name) values (?, ?, ?)",
+  );
+  const neuKnoten = roh.prepare(
+    "insert into knoten (id, konnektor_id, eltern_id, level, name) values (?, ?, ?, ?, ?)",
+  );
+  const neuEigenschaft = roh.prepare(
+    `insert into eigenschaften
+       (id, konnektor_id, property_id, name, beschreibung, typ, mlp, filter, semantic_ids, sortierung)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const neuItem = roh.prepare(
+    "insert into items (id, konnektor_id, item_id, hierarchie_pfad, sortierung) values (?, ?, ?, ?, ?)",
+  );
+  const neuWert = roh.prepare(
+    `insert into werte (id, konnektor_id, item_id, property_id, sprache, wert, weg, datei_id)
+     values (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
 
-    for (const e of eEbenen) {
-      tx.insert(ebenen).values({ konnektorId, level: e.level, name: e.name }).run();
-    }
+  const cacheVorher = roh.pragma("cache_size", { simple: true }) as number;
+  roh.pragma(`cache_size = -${String(AUSSAAT_CACHE_KIB)}`);
+  try {
+    db.transaction((tx) => {
+      tx.delete(werte).where(eq(werte.konnektorId, konnektorId)).run();
+      tx.delete(items).where(eq(items.konnektorId, konnektorId)).run();
+      tx.delete(eigenschaften).where(eq(eigenschaften.konnektorId, konnektorId)).run();
+      tx.delete(knoten).where(eq(knoten.konnektorId, konnektorId)).run();
+      tx.delete(ebenen).where(eq(ebenen.konnektorId, konnektorId)).run();
 
-    // Erst alle Knoten anlegen, dann die Eltern setzen: ein Elternteil darf in der Eingabe
-    // hinter seinem Kind stehen.
-    for (const k of eKnoten) knotenIds.set(`${String(k.level)}:${k.name}`, randomUUID());
-    for (const k of eKnoten) {
-      const elternSchluessel =
-        k.eltern == null ? null : `${String(k.level - 1)}:${k.eltern}`;
-      tx.insert(knoten)
-        .values({
-          id: knotenIds.get(`${String(k.level)}:${k.name}`) as string,
+      for (const e of eEbenen) neuEbene.run(konnektorId, e.level, e.name);
+
+      // Erst alle Knoten anlegen, dann die Eltern setzen: ein Elternteil darf in der Eingabe
+      // hinter seinem Kind stehen.
+      const knotenIds = new Map<string, string>();
+      for (const k of eKnoten) knotenIds.set(`${String(k.level)}:${k.name}`, randomUUID());
+      for (const k of eKnoten) {
+        const elternSchluessel = k.eltern == null ? null : `${String(k.level - 1)}:${k.eltern}`;
+        neuKnoten.run(
+          knotenIds.get(`${String(k.level)}:${k.name}`) as string,
           konnektorId,
-          elternId: elternSchluessel === null ? null : (knotenIds.get(elternSchluessel) ?? null),
-          level: k.level,
-          name: k.name,
-        })
-        .run();
-    }
+          elternSchluessel === null ? null : (knotenIds.get(elternSchluessel) ?? null),
+          k.level,
+          k.name,
+        );
+      }
 
-    inBuendeln(
-      eEigenschaften.map((p, reihe) => ({
-        id: randomUUID(),
-        konnektorId,
-        propertyId: p.propertyId,
-        name: p.name ?? "",
-        beschreibung: p.beschreibung ?? "",
-        typ: p.typ ?? "property",
-        mlp: p.mlp ?? false,
-        filter: JSON.stringify(p.filter ?? {}),
-        semanticIds: JSON.stringify(p.semanticIds ?? []),
-        sortierung: reihe,
-      })),
-      (teil) => {
-        tx.insert(eigenschaften).values(teil).run();
-      },
-    );
+      eEigenschaften.forEach((p, reihe) => {
+        neuEigenschaft.run(
+          randomUUID(),
+          konnektorId,
+          p.propertyId,
+          p.name ?? "",
+          p.beschreibung ?? "",
+          p.typ ?? "property",
+          (p.mlp ?? false) ? 1 : 0,
+          JSON.stringify(p.filter ?? {}),
+          JSON.stringify(p.semanticIds ?? []),
+          reihe,
+        );
+      });
 
-    inBuendeln(
-      eItems.map((i, reihe) => ({
-        id: randomUUID(),
-        konnektorId,
-        itemId: i.itemId,
-        hierarchiePfad: JSON.stringify(i.hierarchiePfad ?? []),
-        sortierung: reihe,
-      })),
-      (teil) => {
-        tx.insert(items).values(teil).run();
-      },
-    );
+      eItems.forEach((i, reihe) => {
+        neuItem.run(randomUUID(), konnektorId, i.itemId, JSON.stringify(i.hierarchiePfad ?? []), reihe);
+      });
 
-    inBuendeln(
-      eWerte.map((w) => ({
-        id: randomUUID(),
-        konnektorId,
-        itemId: w.itemId,
-        propertyId: w.propertyId,
-        sprache: w.sprache ?? "",
-        wert: w.wert ?? "",
-        // Der oben schon entschiedene Weg, damit hier nicht zum zweiten Mal abgeleitet wird.
-        weg: wegJeWert.get(w) ?? "wert",
-        dateiId: w.dateiId ?? null,
-      })),
-      (teil) => {
-        tx.insert(werte).values(teil).run();
-      },
-    );
-  });
+      for (const w of eWerte) {
+        neuWert.run(
+          randomUUID(),
+          konnektorId,
+          w.itemId,
+          w.propertyId,
+          w.sprache ?? "",
+          w.wert ?? "",
+          // Der oben schon entschiedene Weg, damit hier nicht zum zweiten Mal abgeleitet wird.
+          wegJeWert.get(w) ?? "wert",
+          w.dateiId ?? null,
+        );
+      }
+    });
+  } finally {
+    roh.pragma(`cache_size = ${String(cacheVorher)}`);
+  }
 
   neueFassung(ctx, mandantId, konnektorId, schluessel);
+  fuehreAssetsNach(ctx, mandantId);
 
   return {
     ebenen: eEbenen.length,

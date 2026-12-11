@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { kontingente, konnektoren, mandanten, mitgliedschaften, zaehler } from "../db/schema.steuer.js";
-import { stillgelegt } from "../errors.js";
+import { kontingentErschoepft, stillgelegt } from "../errors.js";
 import type { Kontext } from "../kontext.js";
 import type { Organisation } from "./organisationen.js";
 
@@ -221,6 +221,58 @@ export function sicherstellenArbeitsbereiche(
         and(eq(mitgliedschaften.nutzerId, nutzerId), inArray(mitgliedschaften.mandantId, kennungen)),
       )
       .run();
+  }
+}
+
+/** Wie viele Assets liegen in diesem Arbeitsbereich, ueber alle Konnektoren? Gezaehlt, nicht gefuehrt. */
+export function zaehleAssets(ctx: Kontext, mandantId: string): number {
+  const db = ctx.mandanten.hole(mandantId);
+  return db.all<{ n: number }>(sql`select count(*) as n from items`).at(0)?.n ?? 0;
+}
+
+/**
+ * Setzt den Asset-Zaehler auf den gezaehlten Stand.
+ *
+ * **Absolut, nicht per Delta.** Der Zaehler wurde bis zum 11.12.2026 nie geschrieben und
+ * stand ueberall auf 0; ein Delta haette diesen Fehler mitgeschleppt, ein Nachzaehlen heilt
+ * ihn beim ersten Schreiben. Ein `count(*)` ueber `items` ist auch bei fuenfzigtausend
+ * Zeilen eine Sache von Millisekunden.
+ */
+export function fuehreAssetsNach(ctx: Kontext, mandantId: string): void {
+  ctx.steuer
+    .update(zaehler)
+    .set({ assets: zaehleAssets(ctx, mandantId) })
+    .where(eq(zaehler.mandantId, mandantId))
+    .run();
+}
+
+/**
+ * Wirft, wenn ein Schreibvorgang den Bestand **ueber** die Asset-Grenze wachsen liesse.
+ *
+ * Nur Wachstum wird abgelehnt. Ein Bestand, der schon darueber liegt (etwa weil die Grenze
+ * gesenkt wurde), bleibt les- und bearbeitbar; sonst saesse jemand vor Daten, die er nicht
+ * einmal mehr verkleinern darf.
+ */
+export function pruefeAssetGrenze(
+  ctx: Kontext,
+  mandantId: string,
+  vorher: number,
+  nachher: number,
+): void {
+  if (nachher <= vorher) return;
+  const grenze =
+    ctx.steuer
+      .select({ max: kontingente.maxAssets })
+      .from(kontingente)
+      .where(eq(kontingente.mandantId, mandantId))
+      .get()?.max ?? Number.POSITIVE_INFINITY;
+  if (nachher > grenze) {
+    throw kontingentErschoepft(`The quota of ${String(grenze)} assets would be exceeded.`, {
+      wert: "assets",
+      belegt: vorher,
+      grenze,
+      angefragt: nachher,
+    });
   }
 }
 

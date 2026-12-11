@@ -1,12 +1,13 @@
+import { sql } from "drizzle-orm";
 import { unzipSync, zipSync } from "fflate";
 import { badRequest } from "../errors.js";
 import type { Kontext } from "../kontext.js";
 import { saeAus, type Aussaat } from "./aussaat.js";
 import { holeBestand, holeDateien } from "./bestand.js";
 import { knotenAusPfaden } from "./knoten.js";
-import { lisDateiInhalt, nimmDatei } from "./dateien.js";
+import { entferneDatei, lisDateiInhalt, nimmDatei } from "./dateien.js";
 import { holeEinstellungen, setzeEinstellungen } from "./konnektorEinstellungen.js";
-import { holeKonnektor, legeKonnektorAn, listeKonnektoren } from "./konnektoren.js";
+import { entferneKonnektor, holeKonnektor, legeKonnektorAn, listeKonnektoren } from "./konnektoren.js";
 
 /**
  * Export und Import eines Konnektors als **eine** ZIP-Datei.
@@ -191,6 +192,15 @@ export async function lisP(
   const k = holeKonnektor(ctx, mandantId, konnektorId);
 
   /*
+   * Die Dateien, die der Konnektor **vor** dem Einlesen hatte. Beim Ueberschreiben ersetzt
+   * das Paket den ganzen Bestand, die alten Dateien haengen danach an keinem Wert mehr.
+   * Bis zum 11.12.2026 blieben sie stehen: jedes erneute Einlesen verdoppelte die
+   * Dateiliste, und die kleinen Dateien belegten das Kontingent zweimal.
+   */
+  const alteDateien =
+    ziel.art === "ueber" ? holeDateien(ctx, mandantId, konnektorId).map((d) => d.id) : [];
+
+  /*
    * Erst die Dateien, dann die Daten. Die Werte verweisen auf Dateikennungen, und die
    * entstehen beim Hochladen neu; ohne diese Reihenfolge zeigten sie ins Leere.
    */
@@ -201,6 +211,18 @@ export async function lisP(
     const eintrag = await nimmDatei(ctx, mandantId, konnektorId, d.name, Buffer.from(bytes));
     neueId.set(d.pfad.slice(ORDNER.length), eintrag.id);
   }
+
+  /*
+   * Ein Wert, dessen Datei im Paket fehlt, wird ausgelassen und gemeldet, wie beim
+   * Excel-Weg. Vorher ging er mit `dateiId: undefined` an `saeAus`, und das liess den
+   * ganzen Import an einer einzigen fehlenden Datei scheitern.
+   */
+  const fehlend: string[] = [];
+  const werteRoh = (inhalt.werte ?? []).filter((w) => {
+    if (w.dateiId == null || neueId.has(w.dateiId)) return true;
+    fehlend.push(`${w.itemId}/${w.propertyId}${w.sprache ? ` (${w.sprache})` : ""}`);
+    return false;
+  });
 
   const aussaat: Aussaat = {
     ebenen: inhalt.ebenen ?? [],
@@ -221,7 +243,7 @@ export async function lisP(
       itemId: i.itemId,
       hierarchiePfad: i.hierarchiePfad ?? [],
     })),
-    werte: (inhalt.werte ?? []).map((w) => ({
+    werte: werteRoh.map((w) => ({
       itemId: w.itemId,
       propertyId: w.propertyId,
       sprache: w.sprache ?? "",
@@ -241,7 +263,29 @@ export async function lisP(
     })),
   };
 
-  const bericht = saeAus(ctx, mandantId, konnektorId, k.schluessel, aussaat);
+  let bericht: ReturnType<typeof saeAus>;
+  try {
+    bericht = saeAus(ctx, mandantId, konnektorId, k.schluessel, aussaat);
+  } catch (ursache) {
+    /*
+     * Scheitert die Aussaat (Kontingent, ungueltige Daten), sind die Dateien schon
+     * hochgeladen. Ohne Aufraeumen blieben sie als Leichen stehen. Ein eben erst angelegter
+     * Konnektor geht ganz, bei einem bestehenden nur das, was dieser Lauf hinzugefuegt hat.
+     */
+    if (ziel.art === "neu") {
+      await entferneKonnektor(ctx, mandantId, konnektorId);
+    } else {
+      for (const id of neueId.values()) await entferneDatei(ctx, mandantId, konnektorId, id);
+    }
+    throw ursache;
+  }
+
+  for (const id of alteDateien) {
+    if (!wirdVerwendet(ctx, mandantId, konnektorId, id)) {
+      await entferneDatei(ctx, mandantId, konnektorId, id);
+    }
+  }
+
   if (inhalt.einstellungen !== undefined) {
     setzeEinstellungen(ctx, mandantId, konnektorId, inhalt.einstellungen);
   }
@@ -253,8 +297,23 @@ export async function lisP(
     items: bericht.items,
     werte: bericht.werte,
     dateien: neueId.size,
-    warnungen: bericht.warnungen,
+    warnungen: [
+      ...bericht.warnungen,
+      ...fehlend.map((w) => `Value ${w} was skipped: its file is missing from the archive.`),
+    ],
   };
+}
+
+/** Zeigt noch ein Wert dieses Konnektors auf die Datei? */
+function wirdVerwendet(ctx: Kontext, mandantId: string, konnektorId: string, dateiId: string): boolean {
+  const db = ctx.mandanten.hole(mandantId);
+  return (
+    db
+      .all<{ n: number }>(
+        sql`select count(*) as n from werte where konnektor_id = ${konnektorId} and datei_id = ${dateiId}`,
+      )
+      .at(0)?.n !== 0
+  );
 }
 
 /**

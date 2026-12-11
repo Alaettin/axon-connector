@@ -287,6 +287,7 @@ describe("Rundlauf", () => {
         groesse: null,
       })),
       ausschnitt: false,
+      werteFuer: null,
     };
 
     const zweit = await zerlegeBlatt(await baueBlatt(bestand));

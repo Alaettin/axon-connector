@@ -64,9 +64,12 @@ export const eigenschaften = sqliteTable(
     sortierung: integer("sortierung").notNull().default(0),
   },
   (t) => [
+    /*
+     * Zugleich der Index des heissen Pfades. Bis zum 11.12.2026 stand daneben ein zweiter,
+     * gleich gebauter (`eigenschaft_property`), den keine Abfrage je benutzt hat, siehe
+     * Migration 0002.
+     */
     unique("eigenschaft_je_konnektor").on(t.konnektorId, t.propertyId),
-    // Erster der beiden Indizes des heissen Pfades.
-    index("eigenschaft_property").on(t.konnektorId, t.propertyId),
   ],
 );
 
@@ -113,9 +116,13 @@ export const werte = sqliteTable(
     dateiId: text("datei_id"),
   },
   (t) => [
-    // Zweiter Index des heissen Pfades. Reihenfolge der Spalten ist die Reihenfolge der
-    // Einschraenkung: erst der Konnektor, dann das Item, dann die Eigenschaft.
-    index("wert_heiss").on(t.konnektorId, t.itemId, t.propertyId),
+    /*
+     * Der Index des heissen Pfades. Reihenfolge der Spalten ist die Reihenfolge der
+     * Einschraenkung: erst der Konnektor, dann das Item, dann die Eigenschaft, dann die
+     * Sprache. Bis zum 11.12.2026 stand daneben `wert_heiss` ueber die ersten drei Spalten,
+     * ein reiner Praefix dieses Index. SQLite hat ihn nie gewaehlt, gepflegt werden musste
+     * er bei jeder Zeile trotzdem, und beim Import war er ein Drittel der Schreibarbeit.
+     */
     unique("wert_je_sprache").on(t.konnektorId, t.itemId, t.propertyId, t.sprache),
   ],
 );

@@ -10,7 +10,7 @@ import {
 } from "../services/dateien.js";
 import { wendeAn, type Aenderung } from "../services/aenderungen.js";
 import { saeAus, type Aussaat } from "../services/aussaat.js";
-import { holeBestand, holeDateien, holeMonitoring } from "../services/bestand.js";
+import { holeBestand, holeDateien, holeMonitoring, holeZuordnungen } from "../services/bestand.js";
 import {
   baueBlatt,
   baueModellblatt,
@@ -252,6 +252,13 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       return daten;
     });
 
+    scope.get("/api/konnektoren/:id/dateien/:dateiId/zuordnungen", (req) => {
+      const m = mandant(ctx, req);
+      const { id, dateiId } = req.params as { id: string; dateiId: string };
+      holeKonnektor(ctx, m, id);
+      return { zuordnungen: holeZuordnungen(ctx, m, id, dateiId) };
+    });
+
     scope.delete("/api/konnektoren/:id/dateien/:dateiId", async (req) => {
       const m = mandant(ctx, req);
       const { id, dateiId } = req.params as { id: string; dateiId: string };
@@ -284,10 +291,12 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       const m = mandant(ctx, req);
       const { id } = req.params as { id: string };
       holeKonnektor(ctx, m, id);
-      const roh = (req.query as { assets?: string }).assets;
+      const abfrage = req.query as { assets?: string; werte?: string };
+      const roh = abfrage.assets;
       const auswahl =
         roh === undefined || roh.trim() === "" ? undefined : roh.split(",").filter(Boolean);
-      return holeBestand(ctx, m, id, auswahl);
+      // `?werte=keine` laesst die Werte ganz weg. Ohne Angabe bleibt alles wie bisher.
+      return holeBestand(ctx, m, id, auswahl, abfrage.werte === "keine" && auswahl === undefined);
     });
 
     scope.get("/api/konnektoren/:id/monitoring", (req) => {

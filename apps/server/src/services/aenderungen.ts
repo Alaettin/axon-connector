@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { dateien, ebenen, eigenschaften, items, werte } from "../db/schema.mandant.js";
 import { badRequest } from "../errors.js";
 import { neueFassung } from "../konnektorapi/aufloesung.js";
 import type { Kontext } from "../kontext.js";
+import { fuehreAssetsNach, pruefeAssetGrenze } from "./mandanten.js";
 import { schreibeKnoten } from "./knoten.js";
 import {
   pruefeEbene,
@@ -161,6 +162,10 @@ export function wendeAn(
      */
     let baumNeu = false;
 
+    const assetsJetzt = () =>
+      tx.all<{ n: number }>(sql`select count(*) as n from items`).at(0)?.n ?? 0;
+    const assetsVorher = assetsJetzt();
+
     const ebenenstand = () =>
       tx
         .select({ level: ebenen.level, name: ebenen.name })
@@ -231,15 +236,21 @@ export function wendeAn(
      * die Vorgabe `0` der Spalte hat jeden neuen Eintrag nach oben gesetzt.
      */
     const nummeriereEigenschaften = (neueKennung: string, stelle: number | undefined) => {
-      const bisher = tx
-        .select({ kennung: eigenschaften.propertyId })
+      const zeilen = tx
+        .select({ kennung: eigenschaften.propertyId, sortierung: eigenschaften.sortierung })
         .from(eigenschaften)
         .where(eq(eigenschaften.konnektorId, konnektorId))
         .orderBy(asc(eigenschaften.sortierung), asc(eigenschaften.propertyId))
-        .all()
-        .map((z) => z.kennung);
+        .all();
+      const ist = new Map(zeilen.map((z) => [z.kennung, z.sortierung]));
 
-      neueReihenfolge(bisher, neueKennung, stelle).forEach((kennung, n) => {
+      neueReihenfolge(
+        zeilen.map((z) => z.kennung),
+        neueKennung,
+        stelle,
+      ).forEach((kennung, n) => {
+        // Nur schreiben, was abweicht. Siehe `nummeriereItems`.
+        if (ist.get(kennung) === n) return;
         tx.update(eigenschaften)
           .set({ sortierung: n })
           .where(
@@ -253,15 +264,27 @@ export function wendeAn(
     };
 
     const nummeriereItems = (neueKennung: string, stelle: number | undefined) => {
-      const bisher = tx
-        .select({ kennung: items.itemId })
+      const zeilen = tx
+        .select({ kennung: items.itemId, sortierung: items.sortierung })
         .from(items)
         .where(eq(items.konnektorId, konnektorId))
         .orderBy(asc(items.sortierung), asc(items.itemId))
-        .all()
-        .map((z) => z.kennung);
+        .all();
+      const ist = new Map(zeilen.map((z) => [z.kennung, z.sortierung]));
 
-      neueReihenfolge(bisher, neueKennung, stelle).forEach((kennung, n) => {
+      neueReihenfolge(
+        zeilen.map((z) => z.kennung),
+        neueKennung,
+        stelle,
+      ).forEach((kennung, n) => {
+        /*
+         * **Nur schreiben, was abweicht.** Vorher ging jede Zeile durch ein `update`, auch
+         * wenn ihre Nummer schon stimmte: fuenfzig neue Assets an einem Bestand von
+         * fuenftausend waren zweihundertfuenfzigtausend Schreibvorgaenge. Haengt ein neues
+         * Asset hinten an, ist es jetzt genau einer. Der Altbestand mit lauter Nullen wird
+         * beim ersten Mal trotzdem vollstaendig geheilt, denn dort weicht jede Zeile ab.
+         */
+        if (ist.get(kennung) === n) return;
         tx.update(items)
           .set({ sortierung: n })
           .where(and(eq(items.konnektorId, konnektorId), eq(items.itemId, kennung)))
@@ -601,6 +624,12 @@ export function wendeAn(
       }
     }
 
+    /*
+     * Die Asset-Grenze am Ende, ueber die ganze Liste: zehn neue und zehn entfernte Assets in
+     * einer Sammelaenderung sind kein Wachstum. Der Wurf rollt die Transaktion zurueck.
+     */
+    pruefeAssetGrenze(ctx, mandantId, assetsVorher, assetsJetzt());
+
     // Der Baum ist eine Ableitung, keine eigene Wahrheit. Siehe `services/knoten.ts`.
     if (baumNeu) {
       schreibeKnoten(
@@ -613,5 +642,6 @@ export function wendeAn(
   });
 
   neueFassung(ctx, mandantId, konnektorId, schluessel);
+  fuehreAssetsNach(ctx, mandantId);
   return { angewendet: liste.length, warnungen };
 }

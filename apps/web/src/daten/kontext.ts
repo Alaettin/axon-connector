@@ -23,6 +23,11 @@ export interface BereichKontext {
   /** `still` lässt den Ladehinweis weg, siehe den Kommentar bei `neuLaden`. */
   neuLaden: (still?: boolean) => Promise<void>;
   senden: (aenderungen: Aenderung[]) => Promise<void>;
-  /** Nur die Assets, deren Werte geladen werden sollen. Leer heißt: die Vorgabe. */
+  /**
+   * Die Assets, deren Werte geladen werden sollen. `null` heißt: gar keine Werte.
+   *
+   * Nur das Raster braucht Werte, und nur für seine sichtbaren Spalten. Es meldet sie hier,
+   * der Rahmen lädt nach. Dieselbe Liste ein zweites Mal zu melden löst nichts aus.
+   */
   setAssetauswahl: (assets: string[] | null) => void;
 }

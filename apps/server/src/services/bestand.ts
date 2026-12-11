@@ -50,6 +50,13 @@ export interface Bestand {
   werte: BestandWert[];
   /** Ist die Werteliste auf eine Auswahl von Assets beschränkt? */
   ausschnitt: boolean;
+  /**
+   * Für welche Assets `werte` vollständig ist: `null` heißt alle, `[]` heißt keine.
+   *
+   * Die Oberfläche braucht das, um „noch nicht geladen" von „leer" zu unterscheiden. Ein
+   * Raster, das eine Spalte ohne geladene Werte leer zeichnet, behauptet einen leeren Bestand.
+   */
+  werteFuer: string[] | null;
 }
 
 function alsObjekt(roh: string): Record<string, string[]> {
@@ -88,6 +95,12 @@ export function holeBestand(
   mandantId: string,
   konnektorId: string,
   nurAssets?: string[],
+  /**
+   * Ganz ohne Werte. Der Weg für den Rahmen der Oberfläche: Datenmodell, Assets, Ebenen und
+   * Sprachen brauchen alle Bereiche, die Werte nur das Raster, und das fragt sie für seine
+   * sichtbaren Spalten eigens nach.
+   */
+  ohneWerte = false,
 ): Bestand {
   const db = ctx.mandanten.hole(mandantId);
 
@@ -98,10 +111,15 @@ export function holeBestand(
     .orderBy(asc(eigenschaften.sortierung), asc(eigenschaften.propertyId))
     .all();
 
+  /*
+   * Die Klammer um das `or` ist der Inhalt dieser Abfrage: ohne sie bindet SQLite
+   * `(konnektor and wert) or datei`, und jede Dokumentzeile eines **anderen** Konnektors im
+   * selben Arbeitsbereich zaehlte hier mit. So stand es bis zum 11.12.2026.
+   */
   const belegtJe = new Map<string, number>();
   for (const z of db.all<{ propertyId: string; anzahl: number }>(sql`
     select property_id as propertyId, count(distinct item_id) as anzahl
-    from werte where konnektor_id = ${konnektorId} and wert <> '' or datei_id is not null
+    from werte where konnektor_id = ${konnektorId} and (wert <> '' or datei_id is not null)
     group by property_id
   `)) {
     belegtJe.set(z.propertyId, z.anzahl);
@@ -131,7 +149,9 @@ export function holeBestand(
       )})`
     : sql``;
 
-  const wertzeilen = db.all<BestandWert>(sql`
+  const wertzeilen = ohneWerte
+    ? []
+    : db.all<BestandWert>(sql`
     select w.item_id as itemId, w.property_id as propertyId, w.sprache as sprache,
            w.wert as wert, w.weg as weg, w.datei_id as dateiId,
            d.name as dateiName, d.mime_type as mimeType, d.groesse as groesse
@@ -185,8 +205,29 @@ export function holeBestand(
       werte: werteJeItem.get(z.itemId) ?? 0,
     })),
     werte: wertzeilen,
-    ausschnitt,
+    ausschnitt: ausschnitt || ohneWerte,
+    werteFuer: ohneWerte ? [] : ausschnitt ? (nurAssets as string[]) : null,
   };
+}
+
+/**
+ * Wo eine Datei zugeordnet ist, für das Dateiblatt im Bereich Dokumente.
+ *
+ * Eigens gefragt, weil der Rahmen der Oberfläche seit dem 11.12.2026 keine Werte mehr lädt.
+ * Vorher stand die Liste aus `bestand.werte`, und dafür kam jeder Wert jedes Assets herüber.
+ */
+export function holeZuordnungen(
+  ctx: Kontext,
+  mandantId: string,
+  konnektorId: string,
+  dateiId: string,
+): { itemId: string; propertyId: string; sprache: string }[] {
+  const db = ctx.mandanten.hole(mandantId);
+  return db.all<{ itemId: string; propertyId: string; sprache: string }>(sql`
+    select item_id as itemId, property_id as propertyId, sprache
+    from werte where konnektor_id = ${konnektorId} and datei_id = ${dateiId}
+    order by item_id, property_id, sprache
+  `);
 }
 
 /** Die Dateien eines Konnektors samt ihrer Verwendung. Für den Bereich Dokumente. */
@@ -307,15 +348,24 @@ export function holeMonitoring(
   // Aussage, ein fehlender Balken sieht nach einem Fehler in der Grafik aus.
   const proStunde = Array.from({ length: 24 }, () => ({ ok: 0, fehler: 0 }));
   const fensterMs = (stunden * 60 * 60 * 1000) / 24;
-  for (const z of db.all<{ zeitpunkt: number; status: number }>(
-    sql`select zeitpunkt, status from abrufe
-        where konnektor_id = ${konnektorId} and zeitpunkt >= ${seit}`,
+  /*
+   * Gezaehlt in SQL, nicht in JavaScript: ein Konnektor, den eine DTI im Minutentakt fragt,
+   * hat in 30 Tagen vierzigtausend Zeilen, und die kamen bis zum 11.12.2026 alle einzeln
+   * herueber, nur um in 24 Eimer zu fallen. `min(23, ...)` wie vorher, damit der juengste
+   * Abruf genau an der Grenze nicht in einem 25. Eimer landet.
+   */
+  for (const z of db.all<{ eimer: number; ok: number; fehler: number }>(
+    sql`select min(23, cast((zeitpunkt - ${seit}) / ${fensterMs} as integer)) as eimer,
+               sum(case when status >= 400 then 0 else 1 end) as ok,
+               sum(case when status >= 400 then 1 else 0 end) as fehler
+        from abrufe
+        where konnektor_id = ${konnektorId} and zeitpunkt >= ${seit}
+        group by 1`,
   )) {
-    const eimer = Math.min(23, Math.floor((z.zeitpunkt - seit) / fensterMs));
-    const ziel = proStunde[eimer];
+    const ziel = proStunde[z.eimer];
     if (ziel === undefined) continue;
-    if (z.status >= 400) ziel.fehler += 1;
-    else ziel.ok += 1;
+    ziel.ok += z.ok;
+    ziel.fehler += z.fehler;
   }
 
   const letzte = db

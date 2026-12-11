@@ -173,6 +173,7 @@
     "schliessen": "Ansicht schließen",
     "zuordnungen": "Zuordnungen",
     "zuordnungenLeer": "Diese Datei ist noch keinem Datenpunkt zugeordnet. Das geschieht im Raster unter Assets und Werte: dort auf eine Zelle vom Typ DOC klicken und die Datei wählen.",
+    "zuordnungenLaedt": "Zuordnungen werden geladen …",
     "spalteAsset": "Asset",
     "spalteDatenpunkt": "Datenpunkt",
     "spalteSprache": "Sprache",
