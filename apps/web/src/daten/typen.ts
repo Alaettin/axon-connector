@@ -4,10 +4,11 @@ export interface Konnektor {
   id: string;
   schluessel: string;
   name: string;
-  status: string;
   angelegtAm: number;
   geaendertAm: number;
   basisAdresse: string;
+  /** Anzahl Assets, nur in der Liste (`GET /api/konnektoren`). */
+  assets?: number;
   /**
    * Wem er gehoert. Kommt aus der Liste, weil die ueber alle Bereiche geht: ohne die Angabe
    * saehe man zwei Konnektoren gleichen Anblicks und wuesste nicht, welcher geteilt ist.

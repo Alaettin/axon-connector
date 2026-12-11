@@ -224,7 +224,6 @@ export function KonnektorRahmen() {
       id: konnektorId ?? "",
       schluessel: "",
       name: "",
-      status: "entwurf",
       angelegtAm: 0,
       geaendertAm: 0,
       basisAdresse: "",

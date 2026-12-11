@@ -26,25 +26,17 @@
     "bestand": "Der Bestand ließ sich nicht laden."
   },
   "rahmen": {
-    "konnektor": "Konnektor",
     "keinerGewaehlt": "keiner gewählt",
     "wechseln": "Konnektor wechseln",
     "keinerAngelegt": "Noch keiner angelegt.",
-    "entwurf": "Entwurf",
-    "aktiv": "aktiv",
-    "neuerKonnektor": "+ Konnektor anlegen",
     "angemeldetAls": "Angemeldet als",
-    "abmelden": "Abmelden"
-  },
-  "neu": {
-    "mikro": "Neuer Konnektor",
-    "titel": "Konnektor anlegen",
-    "name": "Name",
-    "regel": "Erlaubt sind Buchstaben, Zahlen, Unterstrich und Minus.",
-    "verboten": "Nicht erlaubt: {{zeichen}}",
-    "belegt": "Dieser Name ist schon belegt.",
-    "frei": "Name ist frei.",
-    "platzhalter": "Name"
+    "abmelden": "Abmelden",
+    "bereiche": "Bereiche",
+    "suchen": "Konnektor suchen",
+    "keinTreffer": "Kein Konnektor gefunden",
+    "alleKonnektoren": "Alle Konnektoren",
+    "assets_one": "{{anzahl}} Asset",
+    "assets_other": "{{anzahl}} Assets"
   },
   "sprache": {
     "nachEn": "Switch to English",
@@ -93,7 +85,9 @@
     "arbeitsbereich": "Arbeitsbereich",
     "persoenlich": "Persönlich",
     "konnektorenIn": "Konnektoren in {{bereich}}",
-    "ablageIn": "von {{grenze}} Ablage in {{bereich}}"
+    "ablageIn": "von {{grenze}} Ablage in {{bereich}}",
+    "aktionen": "Aktionen für „{{name}}\"",
+    "oeffnen": "Öffnen"
   },
   "waechter": {
     "titel": "Nicht gespeicherte Änderungen",

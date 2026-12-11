@@ -14,16 +14,16 @@ import {
   Suchfeld,
   ankerVon,
 } from "@/bausteine/Bausteine";
-import { Marke } from "@/components/Marke";
-import { Profilmenue } from "@/components/Profilmenue";
-import { Sprachknopf } from "@/components/Sprachknopf";
+import { Menue } from "@/bausteine/Ziehen";
+import { Kopfzeile } from "@/components/Kopfzeile";
 import { groesseLesbar } from "@/lib/utils";
 import { useAuth } from "@/store/auth";
 
 interface Konnektor {
   readonly id: string;
   readonly name: string;
-  readonly status: string;
+  /** Anzahl Assets dieses Konnektors. */
+  readonly assets: number;
   readonly schluessel: string;
   readonly basisAdresse: string;
   /**
@@ -164,27 +164,7 @@ export function KonnektorenRoute() {
         boxSizing: "border-box",
       }}
     >
-      <header
-        data-glas
-        className="flex items-center gap-5"
-        style={{
-          height: "var(--h-kopfzeile)",
-          padding: "0 20px 0 24px",
-          borderRadius: 0,
-          borderWidth: "0 0 1px 0",
-        }}
-      >
-        <Marke />
-        {/*
-          Dieselbe Kopfzeile wie im Rahmen eines Konnektors: Sprache, dann der Avatar mit dem
-          Abmelden darin. Ein sichtbarer Abmeldeknopf **neben** einem Avatar ohne Funktion war
-          die einzige Stelle, an der sich die beiden Kopfzeilen verschieden bedienen ließen.
-        */}
-        <div className="ml-auto flex items-center gap-4">
-          <Sprachknopf />
-          <Profilmenue />
-        </div>
-      </header>
+      <Kopfzeile />
 
       <main
         style={{
@@ -393,7 +373,7 @@ function Zeile({
   oeffnen: () => void;
   fragen: (el: HTMLElement) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [ueber, setUeber] = useState(false);
 
   return (
@@ -419,6 +399,9 @@ function Zeile({
       <span style={{ display: "flex", flexDirection: "column", gap: 3, minWidth: 0, flex: 1 }}>
         <span style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
           <span style={{ fontSize: "var(--t-body)", fontWeight: 500 }}>{k.name}</span>
+          <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-stiller)", whiteSpace: "nowrap" }}>
+            {t("rahmen.assets", { count: k.assets, anzahl: k.assets.toLocaleString(i18n.language) })}
+          </span>
           {/*
             Nur die geteilten tragen ein Etikett. Der persoenliche Bereich bekommt keines:
             eine Marke, die an jeder Zeile steht, unterscheidet nichts.
@@ -467,22 +450,20 @@ function Zeile({
         style={{ display: "flex", alignItems: "center", gap: 8, flex: "none" }}
       >
         <KopierKnopf text={k.basisAdresse} titel={t("liste.adresseKopieren")} />
-        <button
-          onClick={(e) => {
-            fragen(e.currentTarget);
-          }}
-          style={{
-            padding: "6px 12px",
-            borderRadius: "var(--radius-knopf)",
-            border: "1px solid rgb(194 78 30 / 0.4)",
-            background: "transparent",
-            color: "var(--c-fehler-text)",
-            fontSize: "var(--t-ui)",
-            cursor: "pointer",
-          }}
-        >
-          {t("allgemein.entfernen")}
-        </button>
+        <Menue
+          titel={t("liste.aktionen", { name: k.name })}
+          punkte={[
+            {
+              text: t("liste.oeffnen"),
+              tun: oeffnen,
+            },
+            {
+              text: t("allgemein.entfernen"),
+              gefahr: true,
+              tun: fragen,
+            },
+          ]}
+        />
       </span>
     </div>
   );

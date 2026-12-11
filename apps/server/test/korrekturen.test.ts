@@ -338,3 +338,21 @@ describe("Verschieben", () => {
     );
   });
 });
+
+describe("Konnektorliste", () => {
+  it("nennt je Konnektor die Zahl seiner Assets, nicht die des Arbeitsbereichs", async () => {
+    const nachbar = await legeProbeAn(stand, "nachbar");
+    wendeAn(stand.ctx, nachbar.mandantId, nachbar.konnektorId, nachbar.schluessel, [
+      { art: "item-neu", itemId: "NACHBAR-3" },
+    ]);
+    const kekse = await stand.anmelden();
+    const antwort = await stand.app.inject({
+      method: "GET",
+      url: "/api/konnektoren",
+      headers: { cookie: kekse },
+    });
+    const liste = (antwort.json() as { konnektoren: { id: string; assets: number }[] }).konnektoren;
+    expect(liste.find((k) => k.id === probe.konnektorId)?.assets).toBe(2);
+    expect(liste.find((k) => k.id === nachbar.konnektorId)?.assets).toBe(3);
+  });
+});

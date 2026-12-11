@@ -48,6 +48,20 @@ export function listeKonnektoren(ctx: Kontext, mandantId: string): Konnektor[] {
     .all();
 }
 
+/**
+ * Assets je Konnektor eines Arbeitsbereichs, in einer Abfrage. Für die Liste und den
+ * Umschalter: dort steht die Zahl unter dem Namen.
+ */
+export function assetsJeKonnektor(ctx: Kontext, mandantId: string): Map<string, number> {
+  const db = ctx.mandanten.hole(mandantId);
+  const zeilen = db
+    .select({ konnektorId: items.konnektorId, anzahl: sql<number>`count(*)` })
+    .from(items)
+    .groupBy(items.konnektorId)
+    .all();
+  return new Map(zeilen.map((z) => [z.konnektorId, Number(z.anzahl)]));
+}
+
 export function holeKonnektor(ctx: Kontext, mandantId: string, id: string): Konnektor {
   const treffer = ctx.steuer
     .select({

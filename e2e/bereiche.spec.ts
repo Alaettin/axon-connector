@@ -226,7 +226,7 @@ test("Das Profilmenue liegt vor dem Seiteninhalt, nicht dahinter", async ({ page
   await page.goto(`/k/${k.id}/assets`);
   await expect(page.getByRole("heading", { name: "Assets und Werte" })).toBeVisible();
 
-  // Der Avatar sitzt seit dem 11.12.2026 unten in der Seitenleiste. Ueber seine Initialen zu
+  // Der Avatar sitzt rechts in der Kopfzeile. Ueber seine Initialen zu
   // greifen ginge nicht: der Sprachumschalter daneben traegt mit "DE" dieselbe Form.
   await page.locator("[data-profilmenue]").click();
   const menue = page.getByText("Angemeldet als");

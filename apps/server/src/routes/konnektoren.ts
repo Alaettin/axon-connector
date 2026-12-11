@@ -31,6 +31,7 @@ import {
   erneuereSchluessel,
   holeKonnektor,
   legeKonnektorAn,
+  assetsJeKonnektor,
   listeKonnektoren,
   type Konnektor,
 } from "../services/konnektoren.js";
@@ -165,16 +166,18 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       const bereiche = arbeitsbereicheVon(ctx, benutzer.id, benutzer.name);
 
       return {
-        konnektoren: bereiche.flatMap((bereich) =>
-          listeKonnektoren(ctx, bereich.id).map((k) => ({
+        konnektoren: bereiche.flatMap((bereich) => {
+          const assets = assetsJeKonnektor(ctx, bereich.id);
+          return listeKonnektoren(ctx, bereich.id).map((k) => ({
             ...nachAussen(req, ctx, k),
+            assets: assets.get(k.id) ?? 0,
             arbeitsbereich: {
               id: bereich.id,
               name: bereich.name,
               organisation: bereich.organisationId !== null && bereich.organisationId !== undefined,
             },
-          })),
-        ),
+          }));
+        }),
         kontingente: Object.fromEntries(
           bereiche.map((bereich) => [bereich.id, kontingentstand(ctx, bereich.id)]),
         ),

@@ -94,7 +94,6 @@
   --tr-mikro: 0.12em;
 
   --h-kopfzeile: 64px;
-  --b-sidebar: 240px;
   --h-zeile: 36px;
 
   /* Eckig sind Flaechen, rund sind Bedienelemente: die Formsprache der Marke. */
@@ -510,7 +509,7 @@
 .speicherleiste {
   position: fixed;
   bottom: 24px;
-  left: calc(var(--b-sidebar) + (100vw - var(--b-sidebar)) / 2);
+  left: 50%;
   transform: translateX(-50%);
   z-index: 20;
   display: flex;
@@ -541,4 +540,125 @@
 .speicherleiste-verwerfen:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+/*
+  Kopfzeile und Reiter (layout/Rahmen.tsx, components/Kopfzeile.tsx), nach der HMI-App.
+  Aktiver Reiter: kräftigere Schrift und ein grüner Strich unten, sonst leise Schrift.
+*/
+.kopfzeile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 56px;
+  padding: 0 24px;
+  background: #fff;
+  border-bottom: 1px solid var(--glas-rand);
+}
+.kopfzeile-trenner {
+  width: 1px;
+  height: 24px;
+  background: var(--glas-rand);
+}
+.umschalter {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 320px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--glas-rand);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--c-schrift);
+  font: inherit;
+  font-size: var(--t-body);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--dauer) var(--kurve), border-color var(--dauer) var(--kurve);
+}
+.umschalter:hover,
+.umschalter[aria-expanded="true"] {
+  background: var(--c-grund);
+  border-color: var(--c-rand-feld);
+}
+.umschalter:focus-visible,
+.reiter:focus-visible,
+.umschalter-eintrag:focus-visible {
+  outline: none;
+  box-shadow: var(--fokus-ring);
+}
+.reiterzeile {
+  display: flex;
+  gap: 4px;
+  padding: 0 16px;
+  overflow-x: auto;
+  background: #fff;
+  border-bottom: 1px solid var(--glas-rand);
+  scrollbar-width: none;
+}
+.reiter {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 14px;
+  font-size: var(--t-body);
+  font-weight: 500;
+  color: var(--c-schrift-still);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color var(--dauer) var(--kurve);
+}
+.reiter:hover {
+  color: var(--c-schrift);
+}
+.reiter.active {
+  font-weight: 600;
+  color: var(--c-schrift);
+  box-shadow: inset 0 -2px 0 var(--c-akzent);
+}
+.umschalter-eintrag {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dauer) var(--kurve);
+}
+.umschalter-eintrag:hover {
+  background: var(--c-grund);
+}
+.umschalter-eintrag[data-aktiv] {
+  background: var(--c-akzent-flaeche);
+  box-shadow: inset 2px 0 0 var(--c-akzent);
+}
+.umschalter-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--t-body);
+  color: var(--c-schrift);
+}
+.umschalter-eintrag[data-aktiv] .umschalter-name {
+  font-weight: 600;
+}
+.umschalter-zahl {
+  flex: none;
+  font-size: var(--t-ui);
+  color: var(--c-schrift-stiller);
+}
+.umschalter-alle {
+  padding: 4px 4px 0;
+  font-size: var(--t-ui);
+  font-weight: 600;
+  color: var(--c-akzent-hell);
+  text-decoration: none;
 }

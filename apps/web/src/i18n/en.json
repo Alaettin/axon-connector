@@ -26,25 +26,17 @@
     "bestand": "The contents could not be loaded."
   },
   "rahmen": {
-    "konnektor": "Connector",
     "keinerGewaehlt": "none selected",
     "wechseln": "Switch connector",
     "keinerAngelegt": "None created yet.",
-    "entwurf": "Draft",
-    "aktiv": "active",
-    "neuerKonnektor": "+ New connector",
     "angemeldetAls": "Signed in as",
-    "abmelden": "Sign out"
-  },
-  "neu": {
-    "mikro": "New connector",
-    "titel": "Create connector",
-    "name": "Name",
-    "regel": "Letters, digits, underscore and hyphen are allowed.",
-    "verboten": "Not allowed: {{zeichen}}",
-    "belegt": "That name is already taken.",
-    "frei": "The name is free.",
-    "platzhalter": "Name"
+    "abmelden": "Sign out",
+    "bereiche": "Sections",
+    "suchen": "Search connectors",
+    "keinTreffer": "No connector found",
+    "alleKonnektoren": "All connectors",
+    "assets_one": "{{anzahl}} asset",
+    "assets_other": "{{anzahl}} assets"
   },
   "sprache": {
     "nachEn": "Switch to English",
@@ -93,7 +85,9 @@
     "arbeitsbereich": "Workspace",
     "persoenlich": "Personal",
     "konnektorenIn": "connectors in {{bereich}}",
-    "ablageIn": "of {{grenze}} storage in {{bereich}}"
+    "ablageIn": "of {{grenze}} storage in {{bereich}}",
+    "aktionen": "Actions for \"{{name}}\"",
+    "oeffnen": "Open"
   },
   "waechter": {
     "titel": "Unsaved changes",
