@@ -127,9 +127,9 @@ async function loeseArbeitsbereichAuf(ctx: Kontext, req: FastifyRequest): Promis
 /**
  * Die Basis-Adresse eines Konnektors, so wie sie in die DTI eingetragen wird.
  *
- * Sie traegt den Schluessel, und der ist zugleich der Zugang. Sie ist damit das eine Datum, das der Nutzer weitergibt, und zugleich ein
- * Geheimnis. Deshalb steht sie hier zusammengesetzt an genau einer Stelle und nicht in der
- * Oberflaeche.
+ * Sie traegt den Schluessel, und der ist zugleich der Zugang. Sie ist damit das eine Datum, das der
+ * Nutzer weitergibt, und zugleich ein Geheimnis. Deshalb steht sie hier zusammengesetzt an genau
+ * einer Stelle und nicht in der Oberflaeche.
  */
 function basisAdresse(req: FastifyRequest, ctx: Kontext, k: Konnektor): string {
   return `${wurzelVon(req, ctx.env)}/c/${k.schluessel}/${k.name}`;

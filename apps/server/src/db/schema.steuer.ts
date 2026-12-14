@@ -80,8 +80,9 @@ export const konnektoren = sqliteTable(
     /**
      * Der Schluessel aus der Basis-Adresse (`/c/{schluessel}/{name}`).
      *
-     * Er **adressiert und authentifiziert zugleich**. Deshalb liegt er im Klartext: die Einstellungen zeigen ihn an und
-     * machen ihn kopierbar, ein Hash liesse sich nicht mehr anzeigen.
+     * Er **adressiert und authentifiziert zugleich**. Deshalb liegt er im Klartext: die
+     * Einstellungen zeigen ihn an und machen ihn kopierbar, ein Hash liesse sich nicht mehr
+     * anzeigen.
      *
      * Die Folge gehoert benannt: der Schluessel steht damit in Serverprotokollen und im
      * Browserverlauf, und wer eine Basis-Adresse weitergibt, gibt den Zugang mit. Was den

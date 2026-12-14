@@ -207,7 +207,8 @@ test("Eine leere Hierarchie laesst sich fuellen", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Assets und Werte" })).toBeVisible();
 
   /*
-   * Ueber die Plus-Zeile unter der Hierarchie. Sie steht auch bei null Ebenen da, genau dafuer gibt es sie.
+   * Ueber die Plus-Zeile unter der Hierarchie. Sie steht auch bei null Ebenen da, genau dafuer gibt
+   * es sie.
    */
   const plusEbene = page.getByPlaceholder("+ Ebene (Bezeichnung)");
   await plusEbene.fill("Segment");

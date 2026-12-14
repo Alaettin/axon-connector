@@ -234,8 +234,8 @@ export function zaehleAssets(ctx: Kontext, mandantId: string): number {
  * Setzt den Asset-Zaehler auf den gezaehlten Stand.
  *
  * **Absolut, nicht per Delta.** Ein Delta schleppt jeden frueheren Zaehlfehler mit, ein
- * Nachzaehlen heilt ihn beim ersten Schreiben. Ein `count(*)` ueber `items` ist auch bei fuenfzigtausend
- * Zeilen eine Sache von Millisekunden.
+ * Nachzaehlen heilt ihn beim ersten Schreiben. Ein `count(*)` ueber `items` ist auch bei
+ * fuenfzigtausend Zeilen eine Sache von Millisekunden.
  */
 export function fuehreAssetsNach(ctx: Kontext, mandantId: string): void {
   ctx.steuer

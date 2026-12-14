@@ -34,8 +34,9 @@ beforeEach(() => {
    * liegen relativ zu diesem Zeitpunkt, `holeMonitoring` rechnet aber mit `Date.now()`.
    * Ohne die feste Uhr wandert der Rueckblick mit dem Kalender davon, und der Test faellt
    * irgendwann um, ohne dass jemand etwas geaendert haette: "40 Tage alte" Abrufe fallen
-   * aus einem 60-Tage-Fenster, sobald zwischen Schreiben und Lauf genug echte Tage liegen. Nur `Date` wird ersetzt, nicht die Zeitgeber:
-   * hier laeuft nichts asynchron, und ein angehaltener `setTimeout` haette nur Nebenwirkungen.
+   * aus einem 60-Tage-Fenster, sobald zwischen Schreiben und Lauf genug echte Tage liegen. Nur
+   * `Date` wird ersetzt, nicht die Zeitgeber: hier laeuft nichts asynchron, und ein angehaltener
+   * `setTimeout` haette nur Nebenwirkungen.
    */
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(JETZT);

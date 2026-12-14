@@ -10,9 +10,9 @@ import {
 /**
  * Die Oberflaeche laedt nie den ganzen Bestand.
  *
- * Der Rahmen laedt die Struktur ohne Werte (`/bestand?werte=keine`), das Raster meldet die sichtbaren Spalten,
- * und nur deren Werte kommen ueber `/werte?assets=` nach, je Asset einmal. "Dokumente"
- * fragt die Zuordnungen einer Datei an einem eigenen Endpunkt.
+ * Der Rahmen laedt die Struktur ohne Werte (`/bestand?werte=keine`), das Raster meldet die
+ * sichtbaren Spalten, und nur deren Werte kommen ueber `/werte?assets=` nach, je Asset einmal.
+ * "Dokumente" fragt die Zuordnungen einer Datei an einem eigenen Endpunkt.
  *
  * Geprueft wird beides von aussen: welche Anfragen der Browser stellt, und dass trotzdem die
  * richtigen Werte und Zuordnungen dastehen. Ein Umbau, der schneller laedt und dabei Werte
