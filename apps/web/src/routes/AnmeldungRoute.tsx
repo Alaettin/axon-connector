@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router";
 import { ApiError } from "@/api/client";
 import { Marke } from "@/components/Marke";
+import { useSeitentitel } from "@/lib/seitentitel";
 import { useAuth } from "@/store/auth";
 
 /**
@@ -28,6 +29,7 @@ export function AnmeldungRoute() {
   const { modus, benutzer, geprueft, anmelden, pruefe } = useAuth();
   const navigate = useNavigate();
   const [suche] = useSearchParams();
+  useSeitentitel(t("anmeldung.anmelden"));
 
   /*
    * Die Anmeldemaske fragt **selbst**, womit sich dieser Dienst anmeldet.

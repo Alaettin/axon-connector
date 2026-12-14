@@ -127,7 +127,7 @@ export function Einstellungen() {
               >
                 {t("einstellungen.neuerSchluessel")}
               </button>
-              <span className="font-mono" style={{ fontSize: 11, opacity: 0.64 }}>
+              <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-stiller)" }}>
                 {t("einstellungen.geaendertAm", {
               datum: new Date(konnektor.geaendertAm).toLocaleDateString(
                 sprache === "en" ? "en-GB" : "de-DE",

@@ -81,7 +81,7 @@ test("Ein neuer Datenpunkt bleibt an der Stelle, an der er angelegt wurde", asyn
   expect(ersteVorher).toBeTruthy();
 
   // Die zweite Fuge: die Marke der zweiten Zeile fuegt oberhalb von ihr ein, also an Stelle 1.
-  await page.getByTitle("Datenpunkt hier einfügen").nth(1).click();
+  await page.getByTitle("Eigenschaft hier einfügen").nth(1).click();
 
   const feld = page.locator('input:not([placeholder]):not([type="file"])').first();
   await feld.fill("AnZweiterStelle");
@@ -105,7 +105,7 @@ test("Ein Bereichswechsel mit offenen Aenderungen fragt nach, statt still zu ver
   await page.goto(`/k/${voll.id}/datenmodell`);
   await expect(page.getByRole("heading", { name: "Datenmodell" })).toBeVisible();
 
-  await page.getByRole("button", { name: "+ Datenpunkt" }).click();
+  await page.getByRole("button", { name: "+ Eigenschaft" }).click();
   await page.keyboard.press("Escape");
   await expect(page.getByText(/Änderung(en)? offen/)).toBeVisible();
 
@@ -228,7 +228,7 @@ test("Eine mehrsprachige Eigenschaft ist befuellbar, sobald eine Sprache gepfleg
    */
   // MLP einschalten. Der Schalter traegt seine Folge als Hinweis, nicht ein Wort wie "MLP".
   await page.goto(`/k/${roh.id}/datenmodell`);
-  await page.getByTitle("Ein Wert, keiner Sprache zugeordnet").first().click();
+  await page.getByTitle("Ein Wert ohne Sprache").first().click();
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText(/Änderung(en)? offen/)).toBeHidden({ timeout: 15_000 });
 
@@ -295,7 +295,7 @@ test("Ein Datenpunkt entsteht in der Plus-Zeile, als Property oder Document", as
   // Nur Dokumente zeigen: die Plus-Zeile steht dann ohne Scrollen da.
   await page.getByRole("button", { name: "DOC", exact: true }).click();
 
-  const plus = page.getByPlaceholder("+ Datenpunkt (Property ID)");
+  const plus = page.getByPlaceholder("+ Eigenschaft (Property ID)");
   await plus.fill("PlusDokument");
   await page.getByRole("button", { name: "Typ wechseln: Property oder Document" }).click();
   await plus.press("Enter");

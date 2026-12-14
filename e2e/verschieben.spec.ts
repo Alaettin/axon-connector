@@ -146,7 +146,7 @@ test("Mit einer ungespeicherten neuen Zeile ist Verschieben gesperrt", async ({ 
   await expect(page.locator("[data-kennung]")).toHaveCount(3);
   await expect(page.locator(".griff[data-gesperrt]")).toHaveCount(0);
 
-  await page.getByTitle("Datenpunkt hier einfügen").first().click();
+  await page.getByTitle("Eigenschaft hier einfügen").first().click();
   await expect(page.locator(".griff[data-gesperrt]")).toHaveCount(4);
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "Aktionen für „P2\"" }).click();
@@ -158,7 +158,7 @@ test("Zeile im Datenmodell über das Menü entfernen, wirksam mit Speichern", as
   await page.goto(`/k/${k.id}/datenmodell`);
   await expect(page.locator("[data-kennung]")).toHaveCount(3);
   await page.getByRole("button", { name: "Aktionen für „P2\"" }).click();
-  await page.getByRole("menuitem", { name: "Zeile entfernen" }).click();
+  await page.getByRole("menuitem", { name: "Eigenschaft entfernen" }).click();
   await page.getByRole("button", { name: "Entfernen", exact: true }).click();
   await expect.poll(() => kennungen(page)).toEqual(["P1", "P3"]);
   await page.getByRole("button", { name: "Speichern", exact: true }).click();

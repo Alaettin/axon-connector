@@ -5,6 +5,7 @@ import { api } from "@/api/client";
 import { AnkerPopover, ankerVon, Suchfeld } from "@/bausteine/Bausteine";
 import { Kopfzeile } from "@/components/Kopfzeile";
 import type { Konnektor } from "@/daten/typen";
+import { useSeitentitel } from "@/lib/seitentitel";
 
 /**
  * Der Rahmen um die sechs Bereiche eines Konnektors: Kopfzeile mit Umschalter, darunter die
@@ -51,6 +52,7 @@ export function Rahmen({ children, laeuft = false }: { children: ReactNode; laeu
   const aktiv = liste.find((k) => k.id === konnektorId);
   const bereich = BEREICHE.find((b) => pathname.split("/")[3] === b.pfad);
   const maxBreite = bereich === undefined || "breit" in bereich ? undefined : bereich.breite;
+  useSeitentitel(bereich === undefined ? undefined : t(bereich.schluessel), aktiv?.name);
   const s = suche.trim().toLowerCase();
   const gefiltert = s === "" ? liste : liste.filter((k) => k.name.toLowerCase().includes(s));
 

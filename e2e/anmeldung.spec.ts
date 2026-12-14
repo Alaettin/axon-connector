@@ -25,7 +25,7 @@ test("die Maske erscheint auch beim direkten Aufruf", async ({ page }) => {
 
   await expect(page.getByLabel("Benutzername")).toBeVisible();
   await expect(page.getByRole("button", { name: "Anmelden" })).toBeVisible();
-  await expect(page.getByText("Schnittstelle erreichbar")).toBeVisible();
+  await expect(page.getByText("Dienst erreichbar")).toBeVisible();
 
   // Die AXON-Erscheinung: dunkler Grund und eine Glasflaeche, keine Standardformularseite.
   await expect(page.locator("[data-glas]").first()).toBeVisible();

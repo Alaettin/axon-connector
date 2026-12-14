@@ -40,7 +40,7 @@ export default tseslint.config(
      * `page.evaluate` und damit im Browser. Ohne diese Ausnahme meldet die Pruefung dort
      * `document is not defined`, obwohl genau das die Absicht ist.
      */
-    files: ["scripts/marke-aufbereiten.mjs"],
+    files: ["scripts/marke-aufbereiten.mjs", "scripts/favicon.mjs"],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
   {

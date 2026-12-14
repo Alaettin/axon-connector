@@ -77,7 +77,7 @@ test("Dateien per Ziehen ablegen: Kacheln mit Vorschau, Dateiblatt, Entfernen", 
   // Die zuletzt hochgeladene Datei ist gewaehlt, ihr Dateiblatt steht rechts.
   const blatt = page.getByRole("complementary", { name: "Dateiblatt" });
   await expect(blatt.getByText("datenblatt.pdf")).toBeVisible();
-  await expect(blatt.getByText("Noch keinem Datenpunkt zugeordnet", { exact: false })).toBeVisible();
+  await expect(blatt.getByText("Noch nicht zugeordnet", { exact: false })).toBeVisible();
 
   // Ein Klick auf die andere Kachel wechselt das Blatt, ein zweiter schliesst es.
   await bild.click();

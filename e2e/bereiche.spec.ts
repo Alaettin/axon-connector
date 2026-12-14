@@ -123,7 +123,7 @@ test("Assets und Werte: das Raster zeigt die echten Daten und speichert eine Aen
 test("Datenmodell: die Spalten stehen und das Umbenennen warnt vor der Folge", async ({ page }) => {
   await page.goto(`/k/${k.id}/datenmodell`);
   await expect(page.getByRole("heading", { name: "Datenmodell" })).toBeVisible();
-  await expect(page.getByText("MLP", { exact: true })).toBeVisible();
+  await expect(page.getByText("Mehrsprachig", { exact: true })).toBeVisible();
   await expect(page.getByText("Semantic ID", { exact: true })).toBeVisible();
 
   /*
@@ -135,7 +135,7 @@ test("Datenmodell: die Spalten stehen und das Umbenennen warnt vor der Folge", a
   const feld = page.locator('input:not([placeholder]):not([type="file"])').first();
   await expect(feld).toHaveValue("ManufacturerName");
   await feld.fill("ManufacturerNameX");
-  await expect(page.getByText(/Die DTI hat ihre Zuordnungsregeln/)).toBeVisible();
+  await expect(page.getByText(/Zuordnungen in der DTI, die auf der alten ID beruhen/)).toBeVisible();
 
   // Nicht speichern: der Bestand gehoert der naechsten Pruefung unveraendert.
   await page.keyboard.press("Escape");
@@ -153,7 +153,7 @@ test("Datenmodell: Semantic ID und Filter werden auch ohne Enter gespeichert", a
   await expect(page.getByRole("heading", { name: "Datenmodell" })).toBeVisible();
 
   await page.getByPlaceholder(/^Semantic ID/).first().fill(kennung);
-  await page.getByRole("button", { name: "+ Schlüssel" }).first().click();
+  await page.getByRole("button", { name: "+ Filter" }).first().click();
   await page.getByPlaceholder("Schlüssel, Enter").fill("abnahmeschluessel");
   // Das Feld verlassen, nicht bestaetigen.
   await page.getByRole("heading", { name: "Datenmodell" }).click();
@@ -187,11 +187,11 @@ test("API: der Aufruf aus der Konsole geht wirklich hinaus und kommt mit 200 zur
   page,
 }) => {
   await page.goto(`/k/${k.id}/api`);
-  await expect(page.getByText("Base URL")).toBeVisible();
+  await expect(page.getByText("Basis-Adresse")).toBeVisible();
   expect(await page.locator("text=/^\\/product\\//").count()).toBeGreaterThanOrEqual(5);
 
   await page.getByText("/model", { exact: true }).first().click();
-  await page.getByRole("button", { name: "Aufrufen" }).click();
+  await page.getByRole("button", { name: "Senden" }).click();
 
   /*
    * Bis zum 12.08.2026 scheiterte genau das im gebauten Stand: `connect-src 'self'` sperrte
@@ -210,7 +210,7 @@ test("Monitoring: der eigene Aufruf taucht in den Zahlen auf", async ({ page }) 
 
   // Der Aufruf aus dem Bereich API lief ueber die oeffentliche Schnittstelle und muss
   // deshalb hier stehen. Die Zahlen sind echt, keine ist erfunden.
-  await expect(page.getByText("Aufrufe", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Abrufe", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Noch kein Abruf")).toBeHidden();
 });
 

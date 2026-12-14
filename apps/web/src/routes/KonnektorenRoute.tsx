@@ -16,6 +16,7 @@ import {
 } from "@/bausteine/Bausteine";
 import { Menue } from "@/bausteine/Ziehen";
 import { Kopfzeile } from "@/components/Kopfzeile";
+import { useSeitentitel } from "@/lib/seitentitel";
 import { groesseLesbar } from "@/lib/utils";
 import { useAuth } from "@/store/auth";
 
@@ -62,6 +63,7 @@ interface Kontingente {
 export function KonnektorenRoute() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  useSeitentitel(t("liste.titel"));
   const [liste, setListe] = useState<Konnektor[]>([]);
   /** Je Arbeitsbereich eigene: jeder Mandant hat eigene Grenzen. */
   const [kontingente, setKontingente] = useState<Record<string, Kontingente>>({});
@@ -164,7 +166,9 @@ export function KonnektorenRoute() {
         boxSizing: "border-box",
       }}
     >
-      <Kopfzeile />
+      <header>
+        <Kopfzeile />
+      </header>
 
       <main
         style={{
