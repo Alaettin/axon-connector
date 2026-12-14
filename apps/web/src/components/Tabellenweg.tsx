@@ -6,10 +6,8 @@ import { Knopf, Tabellenaustausch } from "@/bausteine/Bausteine";
 /**
  * Der Weg einer Tabelle herein: wählen, lesen lassen, ansehen, übernehmen.
  *
- * **Zwischen Wählen und Schreiben steht immer die Vorschau.** Bis zum 13.08.2026 lag sie in
- * den Einstellungen, und der Knopf auf dem Arbeitsbildschirm navigierte dorthin. Das war ein
- * Bereichswechsel für einen Zwischenschritt. Jetzt öffnet derselbe Knopf den Dateiwähler, und
- * die Vorschau ist ein Dialog über dem Bildschirm, auf dem gearbeitet wird.
+ * **Zwischen Wählen und Schreiben steht immer die Vorschau**, als Dialog über dem Bildschirm,
+ * auf dem gearbeitet wird, nicht als eigener Bereich.
  *
  * Der Hook trägt nur den Ablauf. Was in der Vorschau **steht**, unterscheidet sich je Tabelle
  * (Bestand: Zahlen und Beanstandungen, Datenmodell: ein Abgleich) und kommt von außen.

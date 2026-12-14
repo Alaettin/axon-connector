@@ -27,10 +27,9 @@ import type { Einstellungen as Schalter } from "@/daten/typen";
  * Einstellungen: Basis-Adresse, Sprachen, Schnittstelle, Fehlersuche, Import und Export,
  * Entfernen.
  *
- * Seit dem 11.12.2026 liegt hier die gesamte Ein- und Ausgabe (ZIP und Excel); die Knöpfe im
- * Raster und im Datenmodell sind entfallen. Jede Karte trägt höchstens einen kurzen Satz,
- * Erklärungen stehen hinter dem Hinweiszeichen. Entfallen sind außerdem die Kundenanleitung
- * und die Wahl zwischen Zahl und Zeichenkette bei `PropertyType` (der Guide sagt Zahlen).
+ * Hier liegt die gesamte Ein- und Ausgabe (ZIP und Excel), nicht in Raster und Datenmodell.
+ * Jede Karte trägt höchstens einen kurzen Satz, Erklärungen stehen hinter dem Hinweiszeichen.
+ * `PropertyType` ist immer eine Zahl, wie der Guide es sagt.
  */
 export function Einstellungen() {
   const { t } = useTranslation();
@@ -108,10 +107,9 @@ export function Einstellungen() {
                 }}
               >
                 {/*
-                  Vollständig und unmaskiert. Bis zum 13.08.2026 stand der Schlüssel hinter
-                  Punkten und einem Knopf „Anzeigen": das schützt niemanden (die Adresse steht
-                  in derselben Anwendung im API-Bereich im Klartext) und kostet einen Griff
-                  genau dann, wenn man sie braucht, nämlich beim Eintragen.
+                  Vollständig und unmaskiert. Punkte mit einem Knopf „Anzeigen" schützten
+                  niemanden (die Adresse steht im API-Bereich im Klartext) und kosteten einen
+                  Griff genau dann, wenn man sie braucht, nämlich beim Eintragen.
                 */}
                 {konnektor.basisAdresse}
               </span>
@@ -231,8 +229,7 @@ export function Einstellungen() {
         )}
 
         {/*
-          Ein- und Ausgabe des ganzen Konnektors an einer Stelle (11.12.2026). Vorher standen
-          die Excel-Knöpfe im Raster und im Datenmodell, die Sicherung hier.
+          Ein- und Ausgabe des ganzen Konnektors an einer Stelle.
         */}
         <Karte titel={t("einstellungen.datenTitel")}>
           <div className="daten-zeilen">

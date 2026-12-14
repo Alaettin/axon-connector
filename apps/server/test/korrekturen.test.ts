@@ -11,8 +11,8 @@ import { baueEinen, type Pruefstand } from "./helpers/app.js";
 import { ITEM, legeProbeAn, type Probe } from "./helpers/konnektor.js";
 
 /**
- * Sieben Fehler aus der Durchsicht vom 11.12.2026. Keiner davon hat vorher einen Test rot
- * gemacht, jeder lieferte still eine falsche Zahl oder einen falschen Zustand.
+ * Sieben Fehler aus einer Durchsicht. Keiner davon hat vorher einen Test rot gemacht, jeder
+ * lieferte still eine falsche Zahl oder einen falschen Zustand.
  */
 
 let stand: Pruefstand;

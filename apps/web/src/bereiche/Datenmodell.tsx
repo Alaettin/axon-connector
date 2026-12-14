@@ -409,8 +409,8 @@ export function Datenmodell() {
                       {/*
                         Die Einfügemarke an der oberen Zeilenfuge, nach dem Entwurf
                         (`Datenmodell.dc.html:151`). Die geklickte Stelle geht als `stelle` mit
-                        hinaus und überlebt damit das Speichern; bis zum 24.08.2026 wurde sie an
-                        der API-Grenze weggeworfen und die neue Zeile sprang an den Anfang.
+                        hinaus und überlebt damit das Speichern; ohne sie spränge die neue Zeile an
+                        den Anfang.
                       */}
                       {(zugLuecke === zeilennummer ||
                         (zugLuecke === gefiltert.length && zeilennummer === gefiltert.length - 1)) && (
@@ -749,9 +749,9 @@ function Feld({
   /**
    * Trägt das Feld eine **offene Änderung**?
    *
-   * Bis zum 12.08.2026 war hier `gefuellt` gefragt, also ob überhaupt etwas drinsteht. Damit
-   * waren zwei ganze Spalten dauerhaft grün, und Grün heißt in dieser Anwendung überall
-   * sonst „noch nicht gespeichert". Eine Farbe, die immer leuchtet, sagt nichts mehr.
+   * Nicht, ob überhaupt etwas drinsteht: sonst wären zwei ganze Spalten dauerhaft grün, und
+   * Grün heißt in dieser Anwendung „noch nicht gespeichert". Eine Farbe, die immer leuchtet,
+   * sagt nichts mehr.
    */
   geaendert: boolean;
 }) {
@@ -794,9 +794,9 @@ function Marken({
   const { t } = useTranslation();
   const [neu, setNeu] = useState("");
   /*
-   * Übernommen wird bei Enter **und** beim Verlassen des Feldes. Bis zum 07.12.2026 nur bei
-   * Enter: wer tippte und dann auf Speichern klickte, sah den Text im Feld, gezählt wurde
-   * aber keine Änderung, und er ging still verloren.
+   * Übernommen wird bei Enter **und** beim Verlassen des Feldes. Nur bei Enter sähe, wer
+   * tippt und dann auf Speichern klickt, den Text im Feld, gezählt würde aber keine Änderung,
+   * und er ginge still verloren.
    */
   function uebernehmen() {
     const w = neu.trim();
@@ -868,7 +868,7 @@ function Filter({
   const [neuerWert, setNeuerWert] = useState<{ schluessel: string; text: string } | null>(null);
   /*
    * Wie bei den Semantic IDs: übernommen wird bei Enter **und** beim Verlassen des Feldes,
-   * nur Escape bricht ab. Bis zum 07.12.2026 verwarf das Verlassen den getippten Text.
+   * nur Escape bricht ab.
    * Der Merker fängt ein Blur ab, das beim Ausblenden nach Enter oder Escape noch eintrifft.
    */
   const erledigt = useRef(false);

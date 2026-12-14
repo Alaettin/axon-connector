@@ -288,10 +288,8 @@ export function konnektorApiRoutes(app: FastifyInstance, ctx: Kontext): void {
  * Ein ETag spart der Gegenseite die Antwort, nicht die Anfrage, und das ist bei einem
  * Modell mit tausend Eigenschaften bereits der groessere Teil.
  *
- * **Bis zum 11.12.2026 wurde der Kopf gesetzt, aber `If-None-Match` nie gelesen**: der
- * Vertrag war halb erfuellt, eine 304 kam nie. Gilt jetzt, und damit muss jede Aenderung,
- * die eine dieser drei Antworten aendert, die Fassung hochzaehlen, auch das Umlegen eines
- * Schalters (`setzeEinstellungen`).
+ * Weil `If-None-Match` ausgewertet wird, muss jede Aenderung an einer dieser drei
+ * Antworten die Fassung hochzaehlen, auch das Umlegen eines Schalters (`setzeEinstellungen`).
  *
  * Gibt `true` zurueck, wenn die Gegenseite den Stand schon hat.
  */

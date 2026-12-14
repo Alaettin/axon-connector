@@ -13,9 +13,7 @@ import {
  * Die Prüfung des ID-Tokens.
  *
  * **Die eine Schicht, in der ein Fehler alles betrifft.** Wer hier durchkommt, ist
- * angemeldet, und zwar als wer er will. Bis zum 12.08.2026 gab es dafür keinen einzigen
- * Test; die Absicherung war ein Kommentar über die Herkunft der Datei. Eine kopierte Datei
- * driftet, und ein Anmeldeweg, der nur woanders geprüft ist, ist hier ungeprüft.
+ * angemeldet, und zwar als wer er will. Eine kopierte Datei driftet, und ein Anmeldeweg, der nur woanders geprüft ist, ist hier ungeprüft.
  *
  * Gemessen wird gegen einen Aussteller im Prozess, siehe `helpers/aussteller.ts`.
  */

@@ -284,11 +284,10 @@ export function wendeAn(
         stelle,
       ).forEach((kennung, n) => {
         /*
-         * **Nur schreiben, was abweicht.** Vorher ging jede Zeile durch ein `update`, auch
-         * wenn ihre Nummer schon stimmte: fuenfzig neue Assets an einem Bestand von
-         * fuenftausend waren zweihundertfuenfzigtausend Schreibvorgaenge. Haengt ein neues
-         * Asset hinten an, ist es jetzt genau einer. Der Altbestand mit lauter Nullen wird
-         * beim ersten Mal trotzdem vollstaendig geheilt, denn dort weicht jede Zeile ab.
+         * **Nur schreiben, was abweicht.** Ein `update` je Zeile machte aus fuenfzig neuen
+         * Assets an einem Bestand von fuenftausend zweihundertfuenfzigtausend Schreibvorgaenge;
+         * haengt ein neues Asset hinten an, ist es so genau einer. Ein Bestand mit lauter Nullen
+         * wird beim ersten Mal trotzdem vollstaendig geheilt, denn dort weicht jede Zeile ab.
          */
         if (ist.get(kennung) === n) return;
         tx.update(items)

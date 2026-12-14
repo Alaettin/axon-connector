@@ -10,13 +10,13 @@ import {
 /**
  * Die sieben Punkte aus dem Benutzen, gemessen am gebauten Dienst.
  *
- * Gemeinsam ist ihnen, dass **keine** der 179 Pruefungen vom 13.08.2026 sie gefunden hat.
- * Drei davon machten Arbeit unmoeglich (ein Datenpunkt landete an der falschen Stelle, eine
+ * Gemeinsam ist ihnen, dass keine der uebrigen Pruefungen sie gefunden hat. Drei davon
+ * machten Arbeit unmoeglich (ein Datenpunkt landete an der falschen Stelle, eine
  * mehrsprachige Eigenschaft war nie zu befuellen, eine leere Hierarchie nie zu fuellen), zwei
  * verloren Daten ohne ein Wort, zwei waren nicht zu finden.
  *
  * Der grosse Teil laeuft an einem **leeren** Konnektor, und das ist Absicht: der Weg "neuer
- * Konnektor, ohne eine einzige Excel-Datei bis zum ersten Wert" war bisher nirgends
+ * Konnektor, ohne eine einzige Excel-Datei bis zum ersten Wert" ist sonst nirgends
  * abgenommen, und genau dort lagen die Fehler.
  */
 
@@ -109,7 +109,7 @@ test("Ein Bereichswechsel mit offenen Aenderungen fragt nach, statt still zu ver
   await page.keyboard.press("Escape");
   await expect(page.getByText(/Änderung(en)? offen/)).toBeVisible();
 
-  // Erst der Weg, der bis zum 24.08.2026 alles kommentarlos wegwarf.
+  // Erst der Weg, auf dem offene Aenderungen am leichtesten kommentarlos verloren gingen.
   await page.getByRole("link", { name: "Dokumente", exact: true }).click();
 
   await expect(page.getByRole("dialog")).toBeVisible();
@@ -129,9 +129,8 @@ test("Ein Bereichswechsel mit offenen Aenderungen fragt nach, statt still zu ver
 
 test("Ein Asset entsteht ueber einen benannten Knopf, ohne Excel", async ({ page }) => {
   /*
-   * Bis zum 24.08.2026 fuehrte der einzige Weg ueber eine 20 Pixel breite, vollstaendig
-   * unsichtbare Marke in der Spaltenfuge. Im Leerzustand gab es ihn gar nicht: dort stand
-   * allein "Excel importieren".
+   * Der Weg muss sichtbar sein, auch im Leerzustand: eine unsichtbare Marke in der
+   * Spaltenfuge findet niemand.
    */
   await page.goto(`/k/${leer.id}/assets`);
   await expect(page.getByText("Noch keine Daten")).toBeVisible();
@@ -208,8 +207,7 @@ test("Eine leere Hierarchie laesst sich fuellen", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Assets und Werte" })).toBeVisible();
 
   /*
-   * Seit dem 11.12.2026 ueber die Plus-Zeile unter der Hierarchie statt ueber einen Knopf
-   * mit Dialog. Sie steht auch bei null Ebenen da, genau dafuer gibt es sie.
+   * Ueber die Plus-Zeile unter der Hierarchie. Sie steht auch bei null Ebenen da, genau dafuer gibt es sie.
    */
   const plusEbene = page.getByPlaceholder("+ Ebene (Bezeichnung)");
   await plusEbene.fill("Segment");
@@ -260,8 +258,7 @@ test("Eine mehrsprachige Eigenschaft ist befuellbar, sobald eine Sprache gepfleg
 
 test("Ein Asset entsteht in der Plus-Spalte: Item ID tippen, Enter", async ({ page }) => {
   /*
-   * Bis zum 11.12.2026 ein Knopf, ein Dialog und eine Auswahl, in die das neue Asset erst
-   * aufgenommen werden musste. Jetzt steht am Ende der Spalten ein Feld; eine verbotene
+   * Am Ende der Spalten steht ein Feld; eine verbotene
    * Kennung meldet es beim Tippen, nicht erst beim Speichern.
    */
   await page.goto(`/k/${voll.id}/assets`);
@@ -321,7 +318,7 @@ test("Tab geht nach rechts, Enter nach unten, Escape nimmt die Zelle zurueck", a
   expect(erste).toBeTruthy();
   const [punkt, asset] = (erste ?? "").split("|");
   /*
-   * Seit dem 11.12.2026 wie in Excel: der Klick waehlt, Tippen ersetzt den Inhalt, Tab und
+   * Wie in Excel: der Klick waehlt, Tippen ersetzt den Inhalt, Tab und
    * Enter uebernehmen und ruecken die **Auswahl** weiter, ohne die naechste Zelle zu oeffnen.
    */
   await zellen.first().click();

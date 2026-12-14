@@ -132,9 +132,9 @@ describe("Eigenschaften", () => {
 /**
  * Die Stelle, an der ein neuer Eintrag landet.
  *
- * Bis zum 24.08.2026 wurde `sortierung` beim Anlegen nie gesetzt und fiel auf die Vorgabe
- * `0`: jeder neue Datenpunkt sprang beim Speichern an den **Anfang**, egal an welcher Fuge
- * das Pluszeichen geklickt wurde. Diese Gruppe misst das Gegenteil.
+ * Fiele `sortierung` beim Anlegen auf die Vorgabe `0`, spraenge jeder neue Datenpunkt beim
+ * Speichern an den **Anfang**, egal an welcher Fuge das Pluszeichen geklickt wurde. Diese
+ * Gruppe misst das Gegenteil.
  */
 describe("Reihenfolge", () => {
   const kennungen = () => bestand().eigenschaften.map((e) => e.propertyId);

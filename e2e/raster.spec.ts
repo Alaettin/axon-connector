@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { abnahmeName, legeKonnektorAn, leseBlattEin, loescheKonnektor, type Angelegt } from "./hilfen";
 
 /**
- * Das Raster wie Excel (11.12.2026): Auswahl mit Pfeiltasten, Tippen ersetzt, Kopieren und
+ * Das Raster wie Excel: Auswahl mit Pfeiltasten, Tippen ersetzt, Kopieren und
  * Einfuegen ueber die echte Zwischenablage, Ausfuellen, Rueckgaengig im Entwurf.
  *
  * Kopieren und Einfuegen laufen ueber die Ereignisse des Browsers, ausgeloest von Strg+C und

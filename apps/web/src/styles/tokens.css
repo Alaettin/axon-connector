@@ -12,15 +12,10 @@
 /*
  * AXON Connector, Tokens.
  *
- * Seit 11.12.2026 nach dem **Neoception Design System** (Org-Vorgabe in Claude, Artifact
- * "Neoception Design System"), abgenommen am Entwurf "AXON Connector, neuer Entwurf".
- * Hell und schlicht: Soft Gray als Grund, weisse Flaechen, PF Green als einzige
- * Aktionsfarbe, Off-Black fuer Schrift, Raleway. Die dunkle Glasoptik der Entwuerfe vom
- * August ist aufgehoben (Akte `07 AXON Connector`, Nachtrag 11.12.2026).
+ * Nach dem **Neoception Design System**. Hell und schlicht: Soft Gray als Grund, weisse
+ * Flaechen, PF Green als einzige Aktionsfarbe, Off-Black fuer Schrift, Raleway.
  *
- * Die Namen der Tokens sind geblieben, nur ihre Werte nicht: so wechselt jede Stelle, die
- * schon ueber Tokens faerbt, ohne eigenen Eingriff. `--glas` heisst weiter so, ist aber die
- * weisse Flaeche, nicht mehr Glas.
+ * `--glas` ist die weisse Flaeche, kein Glas; der Name stammt aus einer frueheren Optik.
  *
  * Es gibt genau **eine** Erscheinung, keinen Dunkelmodus.
  */
@@ -697,7 +692,7 @@
   color: var(--c-schrift-still);
 }
 
-/* Dokumente: Kacheln, Dateiblatt, Ablage per Ziehen (11.12.2026). */
+/* Dokumente: Kacheln, Dateiblatt, Ablage per Ziehen. */
 .dokumente {
   position: relative;
   display: flex;
@@ -1002,7 +997,7 @@
   background: rgb(255 255 255 / 0.12);
 }
 
-/* Raster wie Excel: Auswahl und aktive Zelle (11.12.2026). */
+/* Raster wie Excel: Auswahl und aktive Zelle. */
 [data-raster]:focus {
   outline: none;
 }

@@ -102,8 +102,8 @@ export function Api() {
    *
    * Beides ist derselbe Dienst, aber die öffentliche Adresse kann auf einer anderen Herkunft
    * liegen (eigene Domain, anderer Port), und dann sperrt unsere eigene CSP mit
-   * `connect-src 'self'` den Aufruf. Gemessen am 12.08.2026: die Konsole meldete
-   * „Failed to fetch", obwohl die API einwandfrei antwortete.
+   * `connect-src 'self'` den Aufruf: die Konsole meldet „Failed to fetch", obwohl die API
+   * einwandfrei antwortet.
    */
   const eigenerPfad = (() => {
     try {

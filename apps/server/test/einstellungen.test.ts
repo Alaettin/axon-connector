@@ -8,10 +8,9 @@ import { legeProbeAn, type Probe } from "./helpers/konnektor.js";
 /**
  * Die gepflegten Sprachen.
  *
- * Bis zum 24.08.2026 kannte die Anwendung nur die Sprachen, die schon in Werten vorkamen.
  * Eine Liste, die aus den Daten entsteht, kann den **ersten** Datensatz nicht erzeugen: eine
- * MultiLanguageProperty in einem frischen Konnektor hatte keine Sprachspalte und war deshalb
- * nie zu befuellen. Diese Datei misst beides, die Auslegung der Liste und ihre Wirkung im
+ * MultiLanguageProperty in einem frischen Konnektor haette keine Sprachspalte und waere
+ * deshalb nie zu befuellen. Diese Datei misst beides, die Auslegung der Liste und ihre Wirkung im
  * Bestand.
  */
 

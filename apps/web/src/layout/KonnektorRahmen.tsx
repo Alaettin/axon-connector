@@ -43,9 +43,8 @@ async function holeWerte(konnektorId: string, assets: string[]): Promise<Map<str
  *
  * **Struktur und Werte kommen getrennt.** Die Struktur (Ebenen, Datenpunkte, Assets) lädt
  * mit `?werte=keine` und ist klein. Die Werte hält ein Speicher je Asset, und er lädt nur,
- * was das Raster gerade zeigt und noch nicht hat. Bis zum 11.12.2026 löste jede neue
- * Spaltenauswahl ein komplettes Nachladen aus, Konnektor, Bestand und Dateien; beim freien
- * Scrollen durch alle Assets wäre das bei jeder Bewegung geschehen.
+ * was das Raster gerade zeigt und noch nicht hat; sonst löste freies Scrollen durch alle
+ * Assets bei jeder Bewegung ein komplettes Nachladen aus.
  */
 export function KonnektorRahmen() {
   const { t } = useTranslation();

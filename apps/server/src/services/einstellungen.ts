@@ -53,10 +53,9 @@ export interface Einstellungen {
   /**
    * Die Sprachen, in denen dieser Konnektor gepflegt wird.
    *
-   * **Gepflegt, nicht abgeleitet.** Bis zum 24.08.2026 kannte die Anwendung nur die Sprachen,
-   * die schon in Werten vorkamen. Eine Liste, die aus den Daten entsteht, kann den ersten
-   * Datensatz nicht erzeugen: eine MultiLanguageProperty in einem frischen Konnektor hatte
-   * keine einzige Sprachspalte und war damit nie zu befuellen. Wer hier eine Sprache eintraegt,
+   * **Gepflegt, nicht abgeleitet.** Eine Liste, die aus den Daten entsteht, kann den ersten
+   * Datensatz nicht erzeugen: eine MultiLanguageProperty in einem frischen Konnektor haette
+   * keine einzige Sprachspalte und waere damit nie zu befuellen. Wer hier eine Sprache eintraegt,
    * bekommt die Spalte, bevor der erste Wert darin steht.
    *
    * Vorgabe leer, nicht `["de", "en"]`: ein Konnektor, der nur sprachunabhaengige Werte

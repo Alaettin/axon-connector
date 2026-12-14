@@ -8,11 +8,9 @@ import {
 } from "./hilfen";
 
 /**
- * Die Oberflaeche laedt nicht mehr den ganzen Bestand (11.12.2026).
+ * Die Oberflaeche laedt nie den ganzen Bestand.
  *
- * Bis dahin holte der Rahmen bei jedem Betreten eines Konnektors und nach jedem Speichern
- * `/bestand` ohne Einschraenkung, also jeden Wert jedes Assets. Jetzt laedt der Rahmen die
- * Struktur ohne Werte (`/bestand?werte=keine`), das Raster meldet die sichtbaren Spalten,
+ * Der Rahmen laedt die Struktur ohne Werte (`/bestand?werte=keine`), das Raster meldet die sichtbaren Spalten,
  * und nur deren Werte kommen ueber `/werte?assets=` nach, je Asset einmal. "Dokumente"
  * fragt die Zuordnungen einer Datei an einem eigenen Endpunkt.
  *

@@ -34,10 +34,8 @@ export function AnmeldungRoute() {
   /*
    * Die Anmeldemaske fragt **selbst**, womit sich dieser Dienst anmeldet.
    *
-   * Sie hing bis zum 12.08.2026 daran, dass eine andere Route vorher geladen hatte. Wer
-   * `/anmeldung` als Lesezeichen aufrief oder die Seite dort neu lud, sah eine leere Karte
-   * und in der Fußleiste "Schnittstelle antwortet nicht", obwohl alles lief. Eine Maske,
-   * die von einer anderen Route abhängt, ist keine.
+   * Wer `/anmeldung` als Lesezeichen aufruft oder dort neu lädt, hat keine andere Route
+   * vorher geladen. Eine Maske, die davon abhängt, ist keine.
    */
   useEffect(() => {
     if (modus === null) void pruefe();

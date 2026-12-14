@@ -30,7 +30,7 @@ const ORDNER = "dateien/";
 interface Manifest {
   fassung: number;
   konnektor: string;
-  /** Seit 14.12.2026; aeltere Pakete tragen nur das Kuerzel. */
+  /** Fehlt in aelteren Paketen; dann gilt das Kuerzel. */
   anzeigename?: string;
   specVersion: string;
   appVersion: string;
@@ -201,8 +201,8 @@ export async function lisP(
   /*
    * Die Dateien, die der Konnektor **vor** dem Einlesen hatte. Beim Ueberschreiben ersetzt
    * das Paket den ganzen Bestand, die alten Dateien haengen danach an keinem Wert mehr.
-   * Bis zum 11.12.2026 blieben sie stehen: jedes erneute Einlesen verdoppelte die
-   * Dateiliste, und die kleinen Dateien belegten das Kontingent zweimal.
+   * Blieben sie stehen, verdoppelte jedes erneute Einlesen die Dateiliste, und die kleinen
+   * Dateien belegten das Kontingent zweimal.
    */
   const alteDateien =
     ziel.art === "ueber" ? holeDateien(ctx, mandantId, konnektorId).map((d) => d.id) : [];
@@ -221,8 +221,8 @@ export async function lisP(
 
   /*
    * Ein Wert, dessen Datei im Paket fehlt, wird ausgelassen und gemeldet, wie beim
-   * Excel-Weg. Vorher ging er mit `dateiId: undefined` an `saeAus`, und das liess den
-   * ganzen Import an einer einzigen fehlenden Datei scheitern.
+   * Excel-Weg. Mit `dateiId: undefined` an `saeAus` liesse er den ganzen Import an einer
+   * einzigen fehlenden Datei scheitern.
    */
   const fehlend: string[] = [];
   const werteRoh = (inhalt.werte ?? []).filter((w) => {

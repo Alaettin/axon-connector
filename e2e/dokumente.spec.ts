@@ -2,7 +2,7 @@ import { expect, test, type JSHandle, type Page } from "@playwright/test";
 import { abnahmeName, legeKonnektorAn, loescheKonnektor, type Angelegt } from "./hilfen";
 
 /**
- * Dokumente als Kacheln, hochgeladen per Ziehen (11.12.2026).
+ * Dokumente als Kacheln, hochgeladen per Ziehen.
  *
  * Das Ziehen aus dem Dateimanager laesst sich in Playwright nicht ausloesen; nachgestellt
  * werden die Ereignisse, die der Browser dabei schickt, mit einem echten `DataTransfer`.

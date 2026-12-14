@@ -40,8 +40,7 @@ export function installiereSicherheitskopfzeilen(app: FastifyInstance, productio
     void reply.header("x-content-type-options", "nosniff");
     /*
      * `no-referrer` ist hier mehr als Hygiene. Die Basis-Adresse eines Konnektors traegt
-     * seinen Schluessel, und der Schluessel ist zugleich der Zugang (Entscheidung vom
-     * 12.08.2026). Ein Referrer wuerde ihn an jedes verlinkte Ziel weiterreichen.
+     * seinen Schluessel, und der Schluessel ist zugleich der Zugang. Ein Referrer wuerde ihn an jedes verlinkte Ziel weiterreichen.
      */
     void reply.header("referrer-policy", "no-referrer");
     // Keine der starken Browser-Funktionen wird gebraucht; alles abschalten.

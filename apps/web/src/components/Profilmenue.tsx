@@ -9,9 +9,8 @@ import { useAuth } from "@/store/auth";
  * **In den Entwürfen hat der Avatar keinen Klick.** Ohne Abmelden bliebe aber jeder
  * angemeldet, bis die Sitzung abläuft, also bekommt er hier eines.
  *
- * Bis zum 12.08.2026 stand er nur im Rahmen eines geöffneten Konnektors; die Konnektorliste
- * hatte stattdessen einen sichtbaren Knopf „Abmelden" neben einem Avatar ohne Funktion. Zwei
- * Kopfzeilen, die sich verschieden bedienen lassen, sind eine zu viel.
+ * Es steht in der Konnektorliste und in den Bereichen gleich: zwei Kopfzeilen, die sich
+ * verschieden bedienen lassen, sind eine zu viel.
  */
 export function Profilmenue() {
   const { t } = useTranslation();

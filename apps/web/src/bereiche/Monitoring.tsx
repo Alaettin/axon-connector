@@ -183,10 +183,8 @@ export function Monitoring() {
           </Glaskarte>
 
           {/*
-            Die beiden unteren Karten füllen den Rest der Höhe und scrollen **in sich**.
-            Vorher endeten sie nach ihrem Inhalt und darunter blieb Leerraum bis zur Fußzeile;
-            die Liste der letzten Aufrufe war zugleich auf 340 px gedeckelt und zeigte
-            deshalb weniger, als Platz gewesen wäre.
+            Die beiden unteren Karten füllen den Rest der Höhe und scrollen **in sich**,
+            statt nach ihrem Inhalt zu enden und Leerraum bis zur Fußzeile zu lassen.
           */}
           <div
             style={{

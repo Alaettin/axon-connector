@@ -11,9 +11,8 @@ import { useSeitentitel } from "@/lib/seitentitel";
  * Der Rahmen um die sechs Bereiche eines Konnektors: Kopfzeile mit Umschalter, darunter die
  * Reiter, darunter der Bereich.
  *
- * **Navigation oben, nicht links** (11.12.2026, nach dem Muster der HMI-App). Die Seitenleiste
- * kostete den beiden großen Tabellen 240 px. Verworfen: Seitenleiste einklappbar; ein Knopf
- * mehr, und eingeklappt sah man nicht mehr, wo man ist.
+ * **Navigation oben, nicht links**: eine Seitenleiste kostet den beiden großen Tabellen 240 px,
+ * und eingeklappt sieht man nicht mehr, wo man ist.
  */
 
 const BEREICHE = [

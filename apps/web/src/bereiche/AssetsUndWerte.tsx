@@ -61,9 +61,7 @@ import type {
  * Der dichteste Bildschirm der Anwendung, und der einzige, der wie eine Tabellenkalkulation
  * aussehen darf.
  *
- * **Alle Assets stehen als Spalten da.** Bis zum 11.12.2026 zeigte das Raster sieben, und
- * wer ein anderes sehen wollte, ging über „Spalten wählen". Jetzt scrollt man, die Suche
- * springt zu einem Asset, und die Werte lädt der Rahmen nur für das, was gerade zu sehen ist.
+ * **Alle Assets stehen als Spalten da.** Man scrollt, die Suche springt zu einem Asset, und die Werte lädt der Rahmen nur für das, was gerade zu sehen ist.
  * Neue Assets und Datenpunkte entstehen am Ende, in der Plus-Spalte und der Plus-Zeile.
  *
  * **Die Sprache ist eine eigene Achse, kein Namenspräfix.** Im Blattformat des Vorgängers
@@ -214,8 +212,8 @@ export function AssetsUndWerte() {
   /** Der Entwurf einer Zelle, bevor ihre Bearbeitung begann; Escape stellt ihn wieder her. */
   const vorBearbeitung = useRef<{ schluessel: string; wert: string | undefined } | null>(null);
   /**
-   * Die aktive Zelle und die Gegenecke der Auswahl, in Zeile und Teilspalte (seit dem
-   * 11.12.2026). Ein Klick wählt, bearbeitet wird erst mit Doppelklick, Enter, F2 oder Tippen.
+   * Die aktive Zelle und die Gegenecke der Auswahl, in Zeile und Teilspalte. Ein Klick
+   * wählt, bearbeitet wird erst mit Doppelklick, Enter, F2 oder Tippen.
    */
   const [aktiv, setAktiv] = useState<Punkt | null>(null);
   const [ecke, setEcke] = useState<Punkt | null>(null);
@@ -504,7 +502,7 @@ export function AssetsUndWerte() {
     [ebenenAnzahl, pfadNach, hEntwurf],
   );
 
-  // --- Auswahl und Zellen (Raster wie Excel, 11.12.2026) ---
+  // --- Auswahl und Zellen (Raster wie Excel) ---
 
   /** Teilspalten je Asset: eine je Sprache, wenn die Sprachen nebeneinander stehen. */
   const jeAsset = nebeneinander ? sprachen.length : 1;
@@ -1430,9 +1428,7 @@ export function AssetsUndWerte() {
                 })}
 
                 {/*
-                  Die Plus-Spalte. Hier entsteht ein Asset: Item ID tippen, Enter. Bis zum
-                  11.12.2026 ging das über einen Dialog, erreichbar über einen Knopf oder eine
-                  bis zum Überfahren unsichtbare Marke in der Spaltenfuge.
+                  Die Plus-Spalte. Hier entsteht ein Asset: Item ID tippen, Enter.
                 */}
                 <div
                   style={{

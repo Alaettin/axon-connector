@@ -22,11 +22,11 @@ import type { DateiEintrag } from "@/daten/typen";
 /**
  * Der Bereich Dokumente: Kacheln mit Vorschau, rechts das Dateiblatt der gewählten Datei.
  *
- * Seit dem 11.12.2026 Kacheln statt einer Namensliste: Bilder erkennt man am Bild, alles andere
+ * Kacheln statt einer Namensliste: Bilder erkennt man am Bild, alles andere
  * am Dateityp. Dateien lassen sich auf die ganze Seite ziehen; jede bekommt beim Hochladen eine
  * eigene Kachel mit ihrem Stand, ein Fehler steht an der Datei, die ihn hat.
  *
- * **Kein Abholweg hier** (seit dem 12.08.2026): verbindlich ist die Regel in
+ * **Kein Abholweg hier**: verbindlich ist die Regel in
  * `services/pruefungen.ts` (`pruefeWeg`), gesetzt wird der Weg je Zuordnung im Raster.
  */
 

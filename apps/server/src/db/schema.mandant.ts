@@ -65,9 +65,8 @@ export const eigenschaften = sqliteTable(
   },
   (t) => [
     /*
-     * Zugleich der Index des heissen Pfades. Bis zum 11.12.2026 stand daneben ein zweiter,
-     * gleich gebauter (`eigenschaft_property`), den keine Abfrage je benutzt hat, siehe
-     * Migration 0002.
+     * Zugleich der Index des heissen Pfades; ein zweiter, gleich gebauter waere reiner
+     * Ballast (Migration 0002 hat ihn entfernt).
      */
     unique("eigenschaft_je_konnektor").on(t.konnektorId, t.propertyId),
   ],
@@ -119,9 +118,9 @@ export const werte = sqliteTable(
     /*
      * Der Index des heissen Pfades. Reihenfolge der Spalten ist die Reihenfolge der
      * Einschraenkung: erst der Konnektor, dann das Item, dann die Eigenschaft, dann die
-     * Sprache. Bis zum 11.12.2026 stand daneben `wert_heiss` ueber die ersten drei Spalten,
-     * ein reiner Praefix dieses Index. SQLite hat ihn nie gewaehlt, gepflegt werden musste
-     * er bei jeder Zeile trotzdem, und beim Import war er ein Drittel der Schreibarbeit.
+     * Sprache. Kein zusaetzlicher Index ueber einen Praefix dieser Spalten: SQLite waehlt
+     * ihn nicht, gepflegt werden muesste er bei jeder Zeile trotzdem, und beim Import
+     * waere er ein Drittel der Schreibarbeit.
      */
     unique("wert_je_sprache").on(t.konnektorId, t.itemId, t.propertyId, t.sprache),
   ],

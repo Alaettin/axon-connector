@@ -164,8 +164,7 @@ try {
   /*
    * Gesucht wird **nach Namen dieses Laufs**, nicht nach "der erste mit Organisation": ein
    * Rueckstand aus einem abgebrochenen Lauf ist sonst der Bereich, in dem gearbeitet wird,
-   * und der Rundlauf misst danach die falsche Organisation. Genau das ist am 07.09.2026
-   * passiert.
+   * und der Rundlauf misst danach die falsche Organisation.
    */
   const org = bereiche.find((b) => b.name === NAME);
   console.log("   Organisation dabei    :", org === undefined ? "NEIN" : "ja");

@@ -80,8 +80,7 @@ export const konnektoren = sqliteTable(
     /**
      * Der Schluessel aus der Basis-Adresse (`/c/{schluessel}/{name}`).
      *
-     * Er **adressiert und authentifiziert zugleich** (Nutzerentscheidung 12.08.2026, nach
-     * dem Entwurf). Deshalb liegt er im Klartext: die Einstellungen zeigen ihn an und
+     * Er **adressiert und authentifiziert zugleich**. Deshalb liegt er im Klartext: die Einstellungen zeigen ihn an und
      * machen ihn kopierbar, ein Hash liesse sich nicht mehr anzeigen.
      *
      * Die Folge gehoert benannt: der Schluessel steht damit in Serverprotokollen und im
@@ -96,7 +95,7 @@ export const konnektoren = sqliteTable(
       .references(() => mandanten.id, { onDelete: "cascade" }),
     /** Das zweite Pfadsegment der Basis-Adresse. Nur `A-Za-z0-9_-`. */
     name: text("name").notNull(),
-    /** Der Name, wie ihn die Oberflaeche zeigt; frei waehlbar. Leer bei Konnektoren von vor dem 14.12.2026, dann gilt `name`. */
+    /** Der Name, wie ihn die Oberflaeche zeigt; frei waehlbar. Leer bei aelteren Konnektoren, dann gilt `name`. */
     anzeigename: text("anzeigename"),
     /** `entwurf` oder `aktiv`. */
     status: text("status").notNull().default("entwurf"),

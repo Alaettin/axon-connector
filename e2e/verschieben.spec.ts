@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { abnahmeName, legeKonnektorAn, loescheKonnektor, type Angelegt } from "./hilfen";
 
 /**
- * Spalten und Zeilen verschieben, Assets löschen (Rückmeldung vom 11.12.2026).
+ * Spalten und Zeilen verschieben, Assets löschen.
  *
  * Jeder Fall geht über ein Neuladen: die Reihenfolge lebt im Dienst (`sortierung`), und ein
  * Raster, das nur lokal umsortiert, sähe vor dem Neuladen genauso richtig aus.

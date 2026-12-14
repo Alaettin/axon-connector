@@ -13,9 +13,8 @@ export interface BereichKontext {
   /**
    * Die hochgeladenen Dateien, an **einer** Stelle geladen.
    *
-   * Sie stand bis zum 24.08.2026 zweimal da, in „Dokumente" und in „Assets und Werte", und
-   * die zweite lud nur beim Betreten des Bereichs. Wer eine Datei hochlud und sie im Raster
-   * zuordnen wollte, fand sie dort nicht, bis er den Bereich verließ und neu betrat.
+   * Eine zweite Kopie, die nur beim Betreten eines Bereichs lädt, kennte eine frisch
+   * hochgeladene Datei erst nach einem Bereichswechsel.
    * `null` heißt „noch nicht geladen", und das ist etwas anderes als eine leere Liste.
    */
   dateien: DateiEintrag[] | null;

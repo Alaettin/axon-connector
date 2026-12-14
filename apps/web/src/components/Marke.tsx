@@ -4,8 +4,7 @@ import logo from "@/assets/axon-connector.png";
  * Das Logolockup: Signet, Wortmarke, Herausgeber, Trenner, Produktname.
  *
  * Die Datei ist aus `logo axon connector.png` abgeleitet (`scripts/marke-aufbereiten.mjs`).
- * Fuer die dunkle Oberflaeche bis 11.12.2026 war alles Unbunte auf Weiss umgefaerbt; seit
- * dem hellen Neoception-Stil ist es wieder Off-Black `#1B1D26`, das Gruen blieb immer.
+ * Alles Unbunte ist Off-Black `#1B1D26`, dazu das Markengruen.
  *
  * Nur die Hoehe wird gesetzt, das Seitenverhaeltnis steht fest im Bild.
  */

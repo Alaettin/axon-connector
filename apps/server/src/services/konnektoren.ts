@@ -205,7 +205,7 @@ export function legeKonnektorAn(
 
   const id = randomUUID();
   /*
-   * Der Schluessel adressiert **und** authentifiziert (Entscheidung vom 12.08.2026). Eine
+   * Der Schluessel adressiert **und** authentifiziert. Eine
    * UUID v4 traegt 122 zufaellige Bit und ist damit nicht durchprobierbar; das ist der
    * Grund, warum die Vermischung hier tragbar ist, und nicht, dass sie huebsch waere.
    */
@@ -438,9 +438,8 @@ export async function entferneKonnektor(
   // 2. Die Fachdaten, in einer Transaktion.
   const verwaist: { hash: string; groesse: number }[] = [];
   /*
-   * Die kleinen Dateien liegen in der Mandanten-DB und zaehlen trotzdem zum Kontingent.
-   * Bis zum 11.12.2026 wurde nur die Ablage freigegeben, und jeder geloeschte Konnektor
-   * liess seine kleinen Dateien im Zaehler stehen.
+   * Die kleinen Dateien liegen in der Mandanten-DB und zaehlen trotzdem zum Kontingent;
+   * nur die Ablage freizugeben liesse sie nach dem Loeschen im Zaehler stehen.
    */
   let inlineBytes = 0;
   db.transaction((tx) => {

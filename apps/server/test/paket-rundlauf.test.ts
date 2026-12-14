@@ -8,7 +8,7 @@ import { baueEinen, type Pruefstand } from "./helpers/app.js";
 import { ITEM, legeProbeAn, type Probe } from "./helpers/konnektor.js";
 
 /**
- * Der Gesamtexport in den Einstellungen ist seit dem 11.12.2026 der einzige Weg, einen
+ * Der Gesamtexport in den Einstellungen ist der einzige Weg, einen
  * Konnektor als Ganzes zu sichern. Geprüft wird deshalb nicht, ob das Paket etwas enthält,
  * sondern ob nach Export und Einlesen **derselbe** Konnektor dasteht: Bestand in seiner
  * Reihenfolge, jede Datei Byte für Byte, die Einstellungen.

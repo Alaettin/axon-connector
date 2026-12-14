@@ -127,8 +127,7 @@ async function loeseArbeitsbereichAuf(ctx: Kontext, req: FastifyRequest): Promis
 /**
  * Die Basis-Adresse eines Konnektors, so wie sie in die DTI eingetragen wird.
  *
- * Sie traegt den Schluessel, und der ist zugleich der Zugang (Entscheidung vom
- * 12.08.2026). Sie ist damit das eine Datum, das der Nutzer weitergibt, und zugleich ein
+ * Sie traegt den Schluessel, und der ist zugleich der Zugang. Sie ist damit das eine Datum, das der Nutzer weitergibt, und zugleich ein
  * Geheimnis. Deshalb steht sie hier zusammengesetzt an genau einer Stelle und nicht in der
  * Oberflaeche.
  */
@@ -309,8 +308,7 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       /*
        * `holeDateien` und nicht `listeDateien`: nur die erste zählt die Zuordnungen mit.
        * Die Oberfläche zeigt sie an zwei Stellen, in der Kennzahl „zugeordnet" und in der
-       * Dokumentwahl im Raster, und beide standen bis zum 12.08.2026 auf 0 beziehungsweise
-       * „undefined", weil hier die ärmere der beiden Listen antwortete. Ein Feld, das der Typ
+       * Dokumentwahl im Raster. Ein Feld, das der Typ
        * verspricht und der Dienst nicht liefert, fällt nirgends auf: `undefined > 0` ist
        * einfach `false`.
        */

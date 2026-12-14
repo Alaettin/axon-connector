@@ -88,7 +88,7 @@ export interface AussaatBericht {
 /**
  * Der Seitencache waehrend einer Aussaat, in KiB (negativ heisst in SQLite: KiB statt Seiten).
  *
- * Gemessen am 12.08.2026: 5000 Assets mit 250 Eigenschaften brauchten 143 Sekunden, und das
+ * Gemessen: 5000 Assets mit 250 Eigenschaften brauchten 143 Sekunden, und das
  * Zerlegen der Datei davon nur 4,5. Der Rest steckte in den B-Baeumen von `werte`, die bei
  * jeder Zeile an einer zufaelligen Stelle wachsen (UUID als Schluessel). Mit dem Vorgabewert
  * von 2 MB faellt dabei fast jede Seite aus dem Cache und wird von der Platte nachgelesen.

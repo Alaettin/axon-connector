@@ -218,8 +218,7 @@ export async function zerlegeBlatt(daten: Buffer): Promise<Zerlegung> {
        * **Kein `weg`.** Dokumente kommen aus dem Blatt als Dateiname, und die Zuordnung auf
        * eine hochgeladene Datei geschieht in `verknuepfeDateien`, nicht hier: die Zerlegung
        * kennt keine Datenbank und damit auch keinen MIME-Typ. Ein `weg: "wert"` an dieser
-       * Stelle waere eine Behauptung, die sie nicht belegen kann, und genau die stand hier
-       * vorher.
+       * Stelle waere eine Behauptung, die sie nicht belegen kann.
        */
       werte.push({ itemId: a, propertyId: name, sprache, wert });
     });
@@ -314,10 +313,9 @@ export function verknuepfeDateien(
       continue;
     }
     /*
-     * Der Weg wird **abgeleitet**. Vorher stand hier fest `weg: "wert"`, und damit konnte
-     * der Excel-Weg gar kein Ticket erzeugen: jedes Datenblatt und jede STEP-Datei ging als
-     * Base64 mitten in die Antwort von `/values`. Der Guide erlaubt `By Value` nur fuer
-     * Bilder.
+     * Der Weg wird **abgeleitet**. Ein festes `weg: "wert"` schickte jedes Datenblatt und
+     * jede STEP-Datei als Base64 mitten in die Antwort von `/values`; der Guide erlaubt
+     * `By Value` nur fuer Bilder.
      *
      * Der MIME-Typ kommt aus der Endung, genau wie in `nimmDatei`, deshalb steht hier
      * derselbe Wert wie an der Datei selbst.

@@ -10,8 +10,8 @@ import { BLATT } from "./umgebung";
  * wird hier nicht nur geprueft, dass etwas ankommt, sondern dass die Vorschau die richtigen
  * Zahlen zeigt und die fehlenden Dokumente **namentlich** meldet.
  *
- * **Der Weg liegt seit dem 13.08.2026 auf „Assets und Werte"**, nicht mehr in den
- * Einstellungen: der Knopf oeffnet den Dateiwaehler, die Vorschau ist ein Dialog darueber.
+ * Der Weg liegt in den Einstellungen, Karte „Import und Export": der Knopf oeffnet den
+ * Dateiwaehler, die Vorschau ist ein Dialog darueber.
  */
 
 let k: Angelegt;
@@ -35,7 +35,6 @@ test.afterAll(async ({ playwright }, testInfo) => {
 });
 
 test("die Datei laeuft durch Vorschau und Uebernahme in den Bestand", async ({ page }) => {
-  // Seit dem 11.12.2026 in den Einstellungen, Karte „Import und Export".
   await page.goto(`/k/${k.id}/einstellungen`);
   await expect(page.getByRole("heading", { name: "Einstellungen" })).toBeVisible();
 
@@ -50,9 +49,8 @@ test("die Datei laeuft durch Vorschau und Uebernahme in den Bestand", async ({ p
 
   /*
    * Die fehlenden Dokumente. Das Blatt verweist auf Dateien ueber ihren **Namen**, der
-   * Schreibweg braucht aber eine dateiId. Bis zum 12.08.2026 brach der Import an dieser
-   * Stelle mit einer Meldung ab, die den Namen nicht nannte, und niemand wusste, welche
-   * Datei fehlt. Die Meldung muss den Namen tragen.
+   * Schreibweg braucht aber eine dateiId. Eine Meldung ohne den Namen liesse offen, welche
+   * Datei fehlt; die Meldung muss den Namen tragen.
    */
   const hinweis = vorschau.getByText(/\.(png|jpg|jpeg|pdf|dwg|dxf)/i).first();
   if (await hinweis.count()) {

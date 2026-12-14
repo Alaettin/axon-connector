@@ -114,7 +114,7 @@ export function holeBestand(
   /*
    * Die Klammer um das `or` ist der Inhalt dieser Abfrage: ohne sie bindet SQLite
    * `(konnektor and wert) or datei`, und jede Dokumentzeile eines **anderen** Konnektors im
-   * selben Arbeitsbereich zaehlte hier mit. So stand es bis zum 11.12.2026.
+   * selben Arbeitsbereich zaehlte hier mit.
    */
   const belegtJe = new Map<string, number>();
   for (const z of db.all<{ propertyId: string; anzahl: number }>(sql`
@@ -151,8 +151,8 @@ export function holeBestand(
    *
    * Abgeleitet, damit ein Konnektor mit `fr` in den Werten die Spalte bekommt, ohne dass
    * jemand eine Liste pflegt. Gepflegt, weil eine rein abgeleitete Liste den **ersten** Wert
-   * nicht erzeugen kann: eine MultiLanguageProperty in einem frischen Konnektor hatte bis
-   * zum 24.08.2026 keine einzige Sprachspalte und war deshalb nie zu befuellen.
+   * nicht erzeugen kann: eine MultiLanguageProperty in einem frischen Konnektor haette keine
+   * einzige Sprachspalte und waere deshalb nie zu befuellen.
    *
    * Eine gepflegte Sprache aus der Liste zu nehmen loescht keine Werte. Steht sie noch in
    * Werten, bleibt sie ueber die Ableitung sichtbar, und das ist richtig so: eine Spalte
@@ -198,7 +198,7 @@ export function holeBestand(
 /**
  * Die Werte eines Konnektors, auf Wunsch nur fuer bestimmte Assets.
  *
- * Der Weg des Rasters seit dem 11.12.2026: es zeigt alle Assets nebeneinander und laedt die
+ * Der Weg des Rasters: es zeigt alle Assets nebeneinander und laedt die
  * Werte nur fuer die Spalten nach, die gerade im Bild sind. Ohne `nurAssets` alle Werte.
  */
 export function holeWerte(
@@ -229,8 +229,8 @@ export function holeWerte(
 /**
  * Wo eine Datei zugeordnet ist, für das Dateiblatt im Bereich Dokumente.
  *
- * Eigens gefragt, weil der Rahmen der Oberfläche seit dem 11.12.2026 keine Werte mehr lädt.
- * Vorher stand die Liste aus `bestand.werte`, und dafür kam jeder Wert jedes Assets herüber.
+ * Eigens gefragt, weil der Rahmen der Oberfläche keine Werte lädt; die Liste aus allen Werten
+ * abzuleiten hiesse, jeden Wert jedes Assets zu übertragen.
  */
 export function holeZuordnungen(
   ctx: Kontext,
@@ -366,8 +366,8 @@ export function holeMonitoring(
   const fensterMs = (stunden * 60 * 60 * 1000) / 24;
   /*
    * Gezaehlt in SQL, nicht in JavaScript: ein Konnektor, den eine DTI im Minutentakt fragt,
-   * hat in 30 Tagen vierzigtausend Zeilen, und die kamen bis zum 11.12.2026 alle einzeln
-   * herueber, nur um in 24 Eimer zu fallen. `min(23, ...)` wie vorher, damit der juengste
+   * hat in 30 Tagen vierzigtausend Zeilen, die nicht einzeln herueberkommen sollen, nur um in
+   * 24 Eimer zu fallen. `min(23, ...)`, damit der juengste
    * Abruf genau an der Grenze nicht in einem 25. Eimer landet.
    */
   for (const z of db.all<{ eimer: number; ok: number; fehler: number }>(

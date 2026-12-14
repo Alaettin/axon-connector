@@ -103,8 +103,7 @@ export function Bereichskopf({
       </div>
       {/*
         Kennzahlen als Satz unter dem Titel, nicht als große Zahlen am rechten Rand: dort
-        standen sie bis zum 11.12.2026 und lasen sich wie ein Armaturenbrett, auf einem
-        Bildschirm, der zum Arbeiten da ist.
+        lesen sie sich wie ein Armaturenbrett, auf einem Bildschirm, der zum Arbeiten da ist.
       */}
       {(untertitel !== undefined || kennzahlen.length > 0) && (
         <span style={{ fontSize: "var(--t-body)", color: "var(--c-schrift-still)" }}>
@@ -119,9 +118,6 @@ export function Bereichskopf({
 
 /**
  * Eine Zahl mit ihrer Beschriftung darunter, wie sie in jeder Vorschau steht.
- *
- * Bis zum 13.08.2026 stand sie nur in den Einstellungen. Seit der Excel-Weg auf „Assets und
- * Werte" liegt und das Datenmodell denselben bekommt, wird sie an drei Stellen gebraucht.
  */
 export function Zahl({ wert, text }: { wert: number | string; text: string }) {
   return (
@@ -492,7 +488,7 @@ export function Knopf({
    * Ein `<button>` ohne `type` ist in einem Formular ein Absendeknopf, und die Eingabetaste
    * löst den **ersten** davon aus. In jedem Dialog steht links „Abbrechen": Enter hat also
    * abgebrochen statt bestätigt, und zwar ohne eine Spur, weil der Dialog dabei ordentlich
-   * zuging. Gefunden am 12.08.2026.
+   * zuging.
    */
   typ?: "button" | "submit";
   /** `haupt` grün, `still` mit Rand, `gefahr` rot, `warn` orange. */
@@ -577,7 +573,7 @@ export function ankerVon(
 /**
  * **Immer an `document.body`, nie dort, wo das Popover steht.**
  *
- * Gemessen am 13.08.2026: `[data-glas]` setzt `backdrop-filter`, und das erzeugt nicht nur
+ * `[data-glas]` setzt `backdrop-filter`, und das erzeugt nicht nur
  * einen eigenen Stapelkontext, sondern auch einen **Enthaltungsblock für `position: fixed`**.
  * Das Profilmenü hängt in der Kopfzeile, also war sein `inset: 0` die Kopfzeile und sein
  * `zIndex: 9` galt nur zwischen deren Kindern. Der Bereichskopf im `main` steht im DOM später
@@ -887,10 +883,8 @@ export function Hinweiszeichen({ text, breite = 300 }: { text: string; breite?: 
  * `style-hover="background:rgba(226,59,78,.28);color:#fff"` (Entwurf `Assets und Werte:193`,
  * `Dokumente:121`, `Datenmodell:162`), bei den kleinen Kreuzen `.32`.
  *
- * Bis zum 12.08.2026 stand dasselbe Kreuz fünfmal handgeschrieben im Bestand, mit vier
- * verschiedenen Farbwerten in drei Größen und **ohne jeden Überfahreffekt**. Genau deshalb
- * ist niemandem aufgefallen, dass er fehlt: es gab keine Stelle, an der er hätte stehen
- * müssen.
+ * Ein Baustein statt handgeschriebener Kreuze: sonst laufen Farbwerte, Größen und der
+ * Überfahreffekt auseinander, und keiner merkt, dass einer fehlt.
  *
  * `title` ist Pflicht. Ein Kreuz ohne Beschriftung sagt nicht, was es entfernt, und diese
  * Frage stellt sich genau einmal, nämlich zu spät.
@@ -948,12 +942,9 @@ export function Kreuz({
 /**
  * Eine Einfügemarke in einer Fuge des Rasters.
  *
- * **Sie ruht sichtbar.** Der Entwurf zeichnet sie unsichtbar bis zum Überfahren
- * (`Assets und Werte.dc.html:203` und `:229`), und genau so war sie bis zum 24.08.2026
- * gebaut: 20 × 20 px, Rahmen, Fläche und Schrift allesamt durchsichtig. Ein Kollege hat den
- * Bildschirm daraufhin für „nur mit Excel zu füllen" gehalten und die Marke erst nach
- * längerem Suchen entdeckt. Eine Schaltfläche, die niemand findet, gibt es nicht. Ruhend ist
- * sie jetzt ein blasser Umriss, beim Überfahren wie im Entwurf grün.
+ * **Sie ruht sichtbar**, anders als im Entwurf (`Assets und Werte.dc.html:203` und `:229`):
+ * eine bis zum Überfahren unsichtbare Marke findet niemand, und der Bildschirm wirkt dann wie
+ * „nur mit Excel zu füllen". Ruhend ist sie ein blasser Umriss, beim Überfahren grün.
  *
  * Sie stand zweimal fast gleich in `AssetsUndWerte` und `Datenmodell`; ausgerechnet die
  * Sichtbarkeit an zwei Stellen zu pflegen wäre die Gelegenheit, sie auseinanderlaufen zu

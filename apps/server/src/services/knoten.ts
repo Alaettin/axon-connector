@@ -12,9 +12,8 @@ import type { MandantDb } from "../db/client.js";
  * ein Baum, der gepflegt wird, treibt irgendwann von den Pfaden weg, und dann liefern
  * `/product/hierarchies` und `/product/{itemId}/hierarchy` einander widersprechende Antworten.
  *
- * Dieselbe Ableitung stand bis zum 12.08.2026 zweimal im Bestand, als `baueKnoten` in
- * `excel.ts` und als `baueKnotenAusPfaden` in `paket.ts`, mit zwei kleinen Unterschieden, die
- * niemand beabsichtigt hatte.
+ * Excel-Weg und ZIP-Weg leiten den Baum beide hier ab, damit sie sich nicht unbeabsichtigt
+ * unterscheiden.
  */
 
 export interface Knotenzeile {

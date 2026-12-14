@@ -81,8 +81,8 @@ describe("Zerlegung der echten Kundendatei", () => {
 
   it("behauptet in der Zerlegung noch keinen Abholweg", async () => {
     /*
-     * Die Zerlegung kennt keine Datenbank und damit keinen MIME-Typ. Vorher stand hier
-     * `weg: "wert"`, also `By Value`, und das ist laut Guide nur fuer Bilder erlaubt. Wer
+     * Die Zerlegung kennt keine Datenbank und damit keinen MIME-Typ. `weg: "wert"` hiesse
+     * `By Value`, und das ist laut Guide nur fuer Bilder erlaubt. Wer
      * die Zerlegung ohne `verknuepfeDateien` weiterreicht, saete damit Datenblaetter auf
      * dem Wertweg aus.
      */

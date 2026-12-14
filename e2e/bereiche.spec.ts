@@ -44,10 +44,9 @@ test.afterAll(async ({ playwright }, testInfo) => {
 
 test("Konnektorliste: sie fuehrt in einen Konnektor hinein", async ({ page }) => {
   /*
-   * Der erste Bildschirm nach der Anmeldung, und bis zum 12.08.2026 der einzige ohne
-   * Abnahme. Deshalb fiel monatelang nicht auf, dass die Zeile zwar "Adresse kopieren" und
-   * "Entfernen" trug, aber **keinen Weg hinein**: wer sich anmeldete, kam nicht an seine
-   * Daten. Ein Bildschirm ohne Pruefung ist ein Bildschirm, dessen Fehler niemand sieht.
+   * Der erste Bildschirm nach der Anmeldung. Eine Zeile mit "Adresse kopieren" und
+   * "Entfernen", aber **ohne Weg hinein** faellt sonst nirgends auf: wer sich anmeldet,
+   * kaeme nicht an seine Daten.
    */
   await page.goto("/konnektoren");
   await expect(page.getByRole("heading", { name: "Konnektoren" })).toBeVisible();
@@ -143,9 +142,9 @@ test("Datenmodell: die Spalten stehen und das Umbenennen warnt vor der Folge", a
 
 test("Datenmodell: Semantic ID und Filter werden auch ohne Enter gespeichert", async ({ page }) => {
   /*
-   * Der Fehler vom 07.12.2026: die Eingabefelder der Marken-Spalten uebernahmen den Text nur
-   * bei Enter. Wer tippte und dann woanders hinklickte, sah den Text im Feld stehen, aber
-   * gezaehlt wurde keine Aenderung, und beim Speichern ging er still verloren. Geprueft wird
+   * Uebernaehmen die Eingabefelder der Marken-Spalten den Text nur bei Enter, saehe, wer
+   * tippt und woanders hinklickt, den Text im Feld stehen, gezaehlt wuerde aber keine
+   * Aenderung, und beim Speichern ginge er still verloren. Geprueft wird
    * deshalb ausdruecklich **ohne** Enter: das Feld verlassen muss genuegen.
    */
   const kennung = "urn:abnahme:semantik-ohne-enter";
@@ -194,9 +193,9 @@ test("API: der Aufruf aus der Konsole geht wirklich hinaus und kommt mit 200 zur
   await page.getByRole("button", { name: "Senden" }).click();
 
   /*
-   * Bis zum 12.08.2026 scheiterte genau das im gebauten Stand: `connect-src 'self'` sperrte
-   * den Aufruf, wenn die oeffentliche Basis-Adresse auf einer anderen Herkunft liegt, und
-   * die Konsole meldete "Failed to fetch", waehrend die API tadellos antwortete. Nur der
+   * Im gebauten Stand sperrt `connect-src 'self'` den Aufruf, wenn die oeffentliche
+   * Basis-Adresse auf einer anderen Herkunft liegt: die Konsole meldet "Failed to fetch",
+   * waehrend die API tadellos antwortet. Nur der
    * gebaute Dienst schickt die Sicherheitskopfzeilen mit, im Vite-Betrieb waere das hier
    * gruen geblieben.
    */
@@ -216,10 +215,10 @@ test("Monitoring: der eigene Aufruf taucht in den Zahlen auf", async ({ page }) 
 
 test("Das Profilmenue liegt vor dem Seiteninhalt, nicht dahinter", async ({ page }) => {
   /*
-   * Der Fehler vom 13.08.2026, und der Grund, warum ein `z-index` ihn nicht behob: die
+   * Warum ein `z-index` hier nicht reicht: die
    * Kopfzeile traegt `backdrop-filter`, und das macht sie zum Enthaltungsblock fuer
    * `position: fixed` **und** zu einem eigenen Stapelkontext. Das Popover hing darin fest,
-   * der Bereichskopf im `main` steht im DOM spaeter und malte darueber.
+   * der Bereichskopf im `main` steht im DOM spaeter und malt darueber.
    *
    * Geprueft wird deshalb nicht, ob das Menue sichtbar ist (das war es die ganze Zeit),
    * sondern **was an seiner Stelle wirklich getroffen wird**. Nur das faellt auf den Fehler
@@ -253,8 +252,8 @@ test("Das Profilmenue liegt vor dem Seiteninhalt, nicht dahinter", async ({ page
 
 test("Import und Export: nur in den Einstellungen, und das ZIP kommt", async ({ page }) => {
   /*
-   * Die Excel-Knöpfe standen bis zum 11.12.2026 in Assets und Werte und im Datenmodell. Jetzt
-   * gibt es Ein- und Ausgabe an einer Stelle. Dass das Paket inhaltlich vollständig ist,
+   * Ein- und Ausgabe gibt es an einer Stelle, nicht in Assets und Werte oder im Datenmodell.
+   * Dass das Paket inhaltlich vollständig ist,
    * prüft der Rundlauf im Server (`paket-rundlauf.test.ts`); hier geht es um den Weg.
    */
   for (const b of ["assets", "datenmodell"]) {
@@ -283,9 +282,8 @@ test("Einstellungen: die Basis-Adresse steht vollstaendig da, und die Karten sti
   await expect(page.getByRole("heading", { name: "Einstellungen" })).toBeVisible();
 
   /*
-   * Vollstaendig und unmaskiert. Bis zum 13.08.2026 stand der Schluessel hinter Punkten und
-   * einem Knopf „Anzeigen"; geschuetzt hat das niemanden, denn dieselbe Adresse steht im
-   * Bereich API im Klartext.
+   * Vollstaendig und unmaskiert. Punkte mit einem Knopf „Anzeigen" schuetzten niemanden,
+   * denn dieselbe Adresse steht im Bereich API im Klartext.
    */
   await expect(page.getByText(k.basisAdresse, { exact: true })).toBeVisible();
   await expect(page.getByText(/•{8}/)).toBeHidden();

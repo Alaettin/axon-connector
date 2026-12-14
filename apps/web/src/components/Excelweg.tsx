@@ -7,7 +7,7 @@ import type { ExcelVorschau } from "@/daten/typen";
  * Der Excel-Weg eines Konnektors: Tabelle im Format des Excel Connectors herunterladen oder
  * einlesen, mit Vorschau vor dem Übernehmen.
  *
- * Seit dem 11.12.2026 in den Einstellungen statt als Knöpfe im Raster: die Bereiche sind
+ * In den Einstellungen statt als Knöpfe im Raster: die Bereiche sind
  * zum Arbeiten da, Ein- und Ausgabe des ganzen Bestands gehört an eine Stelle.
  */
 export function useExcelweg(konnektorId: string, fertig: () => Promise<void>) {

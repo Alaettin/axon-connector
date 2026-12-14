@@ -19,10 +19,8 @@ import type { ProductProperty, Wertzeile } from "./werte.js";
 /**
  * Nach Base64, direkt ueber die Bytes.
  *
- * Bis zum 11.12.2026 lief das ueber einen Umweg aus dem Excel Connector: erst stueckweise
- * ein Binaerstring, dann daraus ein Buffer. Das kommt aus einer Laufzeit ohne `Buffer`
- * (Deno) und kostet hier zwei volle Kopien der Datei. `Buffer.from` auf demselben Speicher
- * kopiert nichts.
+ * Kein Umweg ueber einen Binaerstring, wie ihn Laufzeiten ohne `Buffer` brauchen: der kostet
+ * zwei volle Kopien der Datei. `Buffer.from` auf demselben Speicher kopiert nichts.
  */
 export function nachBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
