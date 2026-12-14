@@ -80,7 +80,7 @@
     "keinTrefferText": "No connector with this name.",
     "adresseKopieren": "Copy address",
     "entfernenTitel": "Remove \"{{name}}\"",
-    "entfernenText": "The data model, assets, values and all documents of this connector will be deleted. The address will then answer with 401, even if it is still entered in a DTI instance. This cannot be undone.",
+    "entfernenText": "The connector goes to the trash for 30 days. The address answers with 401 from now on.",
     "listeFehler": "The list could not be loaded. Reload the page.",
     "arbeitsbereich": "Workspace",
     "persoenlich": "Personal",
@@ -94,7 +94,14 @@
     "beispielName": "Example",
     "zipEinlesen": "Import ZIP",
     "zipHinweis": "Import an exported package as a new connector",
-    "kuerzelLeer": "The address is derived from the name."
+    "kuerzelLeer": "The address is derived from the name.",
+    "papierkorb": "Trash ({{anzahl}})",
+    "papierkorbTitel": "Trash",
+    "papierkorbSatz": "Removed connectors stay here for 30 days and can be restored with the same address.",
+    "papierkorbBis": "Permanently deleted on {{datum}}",
+    "wiederherstellen": "Restore",
+    "endgueltig": "Delete permanently",
+    "endgueltigFrage": "Really delete?"
   },
   "waechter": {
     "titel": "Unsaved changes",
@@ -316,11 +323,11 @@
     "alsNeuenEinlesen": "Import as a new connector",
     "neuerKonnektorHinweis": "Will be created as a new connector. This one stays unchanged.",
     "entfernenTitel": "Remove connector",
-    "entfernenErklaerung": "Permanently deletes the data model, assets, values and documents.",
+    "entfernenErklaerung": "Moves the connector to the trash for 30 days.",
     "entfernenKnopf": "Remove connector",
-    "entfernenEndgueltig": "Remove permanently",
+    "entfernenEndgueltig": "Move to trash",
     "entfernenFrageTitel": "Remove \"{{name}}\"",
-    "entfernenFrageText": "The data model, assets, values and documents will be deleted. This cannot be undone.",
+    "entfernenFrageText": "The address answers with 401 from now on. The connector can be restored from the trash for 30 days.",
     "fehlersucheTitel": "Troubleshooting",
     "datenTitel": "Import and export",
     "paketHinweis": "Without key, base URL and monitoring. Importing always creates a new connector.",
@@ -333,7 +340,7 @@
     "sprachenHinweis": "Each language appears as a column in “Assets and values”. Multi-language properties can only be filled in once at least one language is listed here.",
     "sprachHinweis": "Omit: the property is missing from the response. Fall back to en: the viewer shows the English value even though it was not requested.",
     "felderHinweis": "mimeType and filename are optional according to the specification. Switching them off helps when the other side fails on either field.",
-    "entfernenHinweis": "The base URL then answers with 401. The connector can only be restored from a full backup downloaded beforehand."
+    "entfernenHinweis": "After 30 days in the trash, the service permanently deletes the data model, assets, values and documents."
   },
   "assets": {
     "titel": "Assets and values",

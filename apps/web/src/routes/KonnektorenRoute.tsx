@@ -35,6 +35,12 @@ interface Konnektor {
   readonly arbeitsbereich?: { id: string; name: string; organisation: boolean };
 }
 
+interface Papierkorbeintrag {
+  readonly id: string;
+  readonly anzeigename: string;
+  readonly endgueltigAm: number;
+}
+
 interface Kontingente {
   readonly konnektoren: { belegt: number; grenze: number };
   readonly ablageBytes: { belegt: number; grenze: number };
@@ -47,6 +53,8 @@ export function KonnektorenRoute() {
   const navigate = useNavigate();
   useSeitentitel(t("liste.titel"));
   const [liste, setListe] = useState<Konnektor[]>([]);
+  const [papierkorb, setPapierkorb] = useState<Papierkorbeintrag[]>([]);
+  const [korbOffen, setKorbOffen] = useState(false);
   /** Je Arbeitsbereich eigene: jeder Mandant hat eigene Grenzen. */
   const [kontingente, setKontingente] = useState<Record<string, Kontingente>>({});
   const arbeitsbereiche = useAuth((z) => z.arbeitsbereiche);
@@ -63,9 +71,11 @@ export function KonnektorenRoute() {
     try {
       const antwort = await api<{
         konnektoren: Konnektor[];
+        papierkorb: Papierkorbeintrag[];
         kontingente: Record<string, Kontingente>;
       }>("/api/konnektoren");
       setListe(antwort.konnektoren);
+      setPapierkorb(antwort.papierkorb);
       setKontingente(antwort.kontingente);
     } catch (ursache) {
       setFehler(ursache instanceof ApiError ? ursache.text : t("liste.listeFehler"));
@@ -193,6 +203,16 @@ export function KonnektorenRoute() {
                 breite={{ width: 260, flex: "none" }}
               />
               <div style={{ flex: 1 }} />
+              {papierkorb.length > 0 && (
+                <Knopf
+                  art="still"
+                  onClick={() => {
+                    setKorbOffen(true);
+                  }}
+                >
+                  {t("liste.papierkorb", { anzahl: papierkorb.length })}
+                </Knopf>
+              )}
               <Knopf onClick={() => zipFeld.current?.click()} titel={t("liste.zipHinweis")}>
                 {t("liste.zipEinlesen")}
               </Knopf>
@@ -278,6 +298,16 @@ export function KonnektorenRoute() {
         />
       )}
 
+      {korbOffen && (
+        <PapierkorbDialog
+          eintraege={papierkorb}
+          schliessen={() => {
+            setKorbOffen(false);
+          }}
+          geaendert={() => void neuLaden()}
+        />
+      )}
+
       {frage !== null && (
         <Bestaetigung
           anker={frage.anker}
@@ -290,6 +320,96 @@ export function KonnektorenRoute() {
         />
       )}
     </div>
+  );
+}
+
+/** Der Papierkorb: zurückholen oder sofort endgültig löschen. */
+function PapierkorbDialog({
+  eintraege,
+  schliessen,
+  geaendert,
+}: {
+  eintraege: Papierkorbeintrag[];
+  schliessen: () => void;
+  geaendert: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [frage, setFrage] = useState<string | null>(null);
+  const [fehler, setFehler] = useState<string | null>(null);
+
+  async function tue(pfad: string, method: "POST" | "DELETE") {
+    setFehler(null);
+    try {
+      await api(pfad, { method });
+      setFrage(null);
+      // Der letzte Eintrag ist weg: der Dialog geht zu, statt beim nächsten Entfernen
+      // ungefragt wieder aufzutauchen.
+      if (eintraege.length === 1) schliessen();
+      geaendert();
+    } catch (ursache) {
+      setFehler(ursache instanceof ApiError ? ursache.text : t("fehler.speichern"));
+    }
+  }
+
+  return (
+    <Dialog
+      titel={t("liste.papierkorbTitel")}
+      breite={560}
+      schliessen={schliessen}
+      fuss={<Knopf onClick={schliessen}>{t("allgemein.schliessen")}</Knopf>}
+    >
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-still)" }}>
+          {t("liste.papierkorbSatz")}
+        </span>
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          {eintraege.map((e) => (
+            <div
+              key={e.id}
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                padding: "10px 0",
+                borderTop: "1px solid rgb(27 29 38 / 0.07)",
+              }}
+            >
+              <span
+                style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1, minWidth: 0 }}
+              >
+                <span style={{ fontWeight: 500 }}>{e.anzeigename}</span>
+                <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-stiller)" }}>
+                  {t("liste.papierkorbBis", {
+                    datum: new Date(e.endgueltigAm).toLocaleDateString(i18n.language, {
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                    }),
+                  })}
+                </span>
+              </span>
+              <Knopf
+                art="gefahr"
+                onClick={() => {
+                  if (frage === e.id) void tue(`/api/konnektoren/${e.id}?endgueltig=1`, "DELETE");
+                  else setFrage(e.id);
+                }}
+              >
+                {frage === e.id ? t("liste.endgueltigFrage") : t("liste.endgueltig")}
+              </Knopf>
+              <Knopf onClick={() => void tue(`/api/konnektoren/${e.id}/wiederherstellen`, "POST")}>
+                {t("liste.wiederherstellen")}
+              </Knopf>
+            </div>
+          ))}
+        </div>
+        {fehler !== null && (
+          <span role="alert" style={{ fontSize: "var(--t-ui)", color: "var(--c-fehler-text)" }}>
+            {fehler}
+          </span>
+        )}
+      </div>
+    </Dialog>
   );
 }
 
@@ -461,7 +581,10 @@ function Zeile({
               whiteSpace: "nowrap",
             }}
           >
-            {t("rahmen.assets", { count: k.assets, anzahl: k.assets.toLocaleString(i18n.language) })}
+            {t("rahmen.assets", {
+              count: k.assets,
+              anzahl: k.assets.toLocaleString(i18n.language),
+            })}
           </span>
           {/* Nur geteilte tragen ein Etikett: eine Marke an jeder Zeile unterscheidet nichts. */}
           {k.arbeitsbereich?.organisation === true && (

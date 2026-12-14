@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { konnektoren, zaehler } from "../db/schema.steuer.js";
 import {
   abrufe,
@@ -89,7 +89,7 @@ export function listeKonnektoren(ctx: Kontext, mandantId: string): Konnektor[] {
       geaendertAm: konnektoren.geaendertAm,
     })
     .from(konnektoren)
-    .where(eq(konnektoren.mandantId, mandantId))
+    .where(and(eq(konnektoren.mandantId, mandantId), isNull(konnektoren.entferntAm)))
     .all();
 }
 
@@ -119,10 +119,47 @@ export function holeKonnektor(ctx: Kontext, mandantId: string, id: string): Konn
       geaendertAm: konnektoren.geaendertAm,
     })
     .from(konnektoren)
+    .where(
+      and(
+        eq(konnektoren.mandantId, mandantId),
+        eq(konnektoren.id, id),
+        isNull(konnektoren.entferntAm),
+      ),
+    )
+    .get();
+  if (treffer === undefined) throw notFound("konnektor-unbekannt", "Unknown connector.");
+  return treffer;
+}
+
+/** Wie `holeKonnektor`, findet aber auch einen im Papierkorb. */
+function holeAuchEntfernt(
+  ctx: Kontext,
+  mandantId: string,
+  id: string,
+): { schluessel: string; anzeigename: string; entferntAm: number | null } {
+  const treffer = ctx.steuer
+    .select({
+      schluessel: konnektoren.schluessel,
+      anzeigename: sql<string>`coalesce(${konnektoren.anzeigename}, ${konnektoren.name})`,
+      entferntAm: konnektoren.entferntAm,
+    })
+    .from(konnektoren)
     .where(and(eq(konnektoren.mandantId, mandantId), eq(konnektoren.id, id)))
     .get();
   if (treffer === undefined) throw notFound("konnektor-unbekannt", "Unknown connector.");
   return treffer;
+}
+
+/** Alle Kürzel des Bereichs, auch die im Papierkorb: die bleiben für die Wiederherstellung reserviert. */
+function belegteKuerzel(ctx: Kontext, mandantId: string): Set<string> {
+  return new Set(
+    ctx.steuer
+      .select({ name: konnektoren.name })
+      .from(konnektoren)
+      .where(eq(konnektoren.mandantId, mandantId))
+      .all()
+      .map((k) => k.name),
+  );
 }
 
 /**
@@ -152,7 +189,7 @@ export function legeKonnektorAn(
     );
   }
 
-  const kuerzelBelegt = new Set(listeKonnektoren(ctx, mandantId).map((k) => k.name));
+  const kuerzelBelegt = belegteKuerzel(ctx, mandantId);
   let name: string;
   if (kuerzel !== undefined) {
     if (kuerzelBelegt.has(kuerzel)) {
@@ -216,8 +253,115 @@ export function erneuereSchluessel(ctx: Kontext, mandantId: string, id: string):
   return holeKonnektor(ctx, mandantId, id);
 }
 
+/** Wie lange ein entfernter Konnektor im Papierkorb bleibt. */
+export const PAPIERKORB_TAGE = 30;
+const PAPIERKORB_MS = PAPIERKORB_TAGE * 24 * 60 * 60 * 1000;
+
+export interface Papierkorbeintrag {
+  readonly id: string;
+  readonly anzeigename: string;
+  readonly entferntAm: number;
+  /** Ab dann löscht der Dienst endgültig. */
+  readonly endgueltigAm: number;
+}
+
 /**
- * Entfernt einen Konnektor samt allen Daten und allen Dateien.
+ * Legt einen Konnektor in den Papierkorb. Die Adresse antwortet sofort mit 401, die Daten
+ * bleiben 30 Tage, und der Platz in der Konnektorgrenze wird frei. Der Speicher nicht: die
+ * Dateien liegen ja noch da.
+ */
+export function legeInPapierkorb(
+  ctx: Kontext,
+  mandantId: string,
+  id: string,
+  jetzt = Date.now(),
+): Papierkorbeintrag {
+  const k = holeKonnektor(ctx, mandantId, id);
+  ctx.steuer.transaction((tx) => {
+    tx.update(konnektoren)
+      .set({ entferntAm: jetzt })
+      .where(and(eq(konnektoren.mandantId, mandantId), eq(konnektoren.id, id)))
+      .run();
+    tx.update(zaehler)
+      .set({ konnektoren: sql`max(0, ${zaehler.konnektoren} - 1)` })
+      .where(eq(zaehler.mandantId, mandantId))
+      .run();
+  });
+  vergiss(k.schluessel);
+  return { id, anzeigename: k.anzeigename, entferntAm: jetzt, endgueltigAm: jetzt + PAPIERKORB_MS };
+}
+
+export function listePapierkorb(ctx: Kontext, mandantId: string): Papierkorbeintrag[] {
+  return ctx.steuer
+    .select({
+      id: konnektoren.id,
+      anzeigename: sql<string>`coalesce(${konnektoren.anzeigename}, ${konnektoren.name})`,
+      entferntAm: konnektoren.entferntAm,
+    })
+    .from(konnektoren)
+    .where(and(eq(konnektoren.mandantId, mandantId), isNotNull(konnektoren.entferntAm)))
+    .orderBy(sql`${konnektoren.entferntAm} desc`)
+    .all()
+    .map((z) => {
+      const entferntAm = z.entferntAm ?? 0;
+      return { id: z.id, anzeigename: z.anzeigename, entferntAm, endgueltigAm: entferntAm + PAPIERKORB_MS };
+    });
+}
+
+/**
+ * Holt einen Konnektor aus dem Papierkorb zurück, mit derselben Adresse und demselben
+ * Schlüssel. Ist der Name inzwischen vergeben, bekommt er eine Nummer angehängt.
+ */
+export function stelleWiederHer(ctx: Kontext, mandantId: string, id: string): Konnektor {
+  const k = holeAuchEntfernt(ctx, mandantId, id);
+  if (k.entferntAm === null) return holeKonnektor(ctx, mandantId, id);
+
+  const stand = kontingentstand(ctx, mandantId);
+  if (stand.konnektoren.belegt >= stand.konnektoren.grenze) {
+    throw kontingentErschoepft(
+      `The quota of ${String(stand.konnektoren.grenze)} connectors is used up.`,
+      { wert: "konnektoren", ...stand.konnektoren },
+    );
+  }
+
+  const vergeben = new Set(listeKonnektoren(ctx, mandantId).map((x) => x.anzeigename.toLowerCase()));
+  let anzeigename = k.anzeigename;
+  for (let n = 2; vergeben.has(anzeigename.toLowerCase()); n += 1) {
+    anzeigename = `${k.anzeigename} (${String(n)})`.slice(0, ANZEIGENAME_HOECHSTENS);
+  }
+
+  ctx.steuer.transaction((tx) => {
+    tx.update(konnektoren)
+      .set({ entferntAm: null, anzeigename, geaendertAm: Date.now() })
+      .where(and(eq(konnektoren.mandantId, mandantId), eq(konnektoren.id, id)))
+      .run();
+    tx.update(zaehler)
+      .set({ konnektoren: sql`${zaehler.konnektoren} + 1` })
+      .where(eq(zaehler.mandantId, mandantId))
+      .run();
+  });
+  vergiss(k.schluessel);
+  return holeKonnektor(ctx, mandantId, id);
+}
+
+/** Löscht endgültig, was länger als 30 Tage im Papierkorb liegt. Gibt die Zahl zurück. */
+export async function leerePapierkorb(
+  ctx: Kontext,
+  mandantId: string,
+  jetzt = Date.now(),
+): Promise<number> {
+  const alt = ctx.steuer
+    .select({ id: konnektoren.id })
+    .from(konnektoren)
+    .where(and(eq(konnektoren.mandantId, mandantId), lt(konnektoren.entferntAm, jetzt - PAPIERKORB_MS)))
+    .all();
+  for (const { id } of alt) await entferneKonnektor(ctx, mandantId, id);
+  return alt.length;
+}
+
+/**
+ * Entfernt einen Konnektor endgültig samt allen Daten und allen Dateien, auch aus dem
+ * Papierkorb heraus.
  *
  * **Die Reihenfolge ist der eigentliche Inhalt dieser Funktion**, und sie darf nicht
  * umgedreht werden:
@@ -242,18 +386,20 @@ export async function entferneKonnektor(
   mandantId: string,
   id: string,
 ): Promise<{ dateienEntfernt: number; bytesFrei: number }> {
-  const k = holeKonnektor(ctx, mandantId, id);
+  const k = holeAuchEntfernt(ctx, mandantId, id);
   const db = ctx.mandanten.hole(mandantId);
 
-  // 1. Nicht mehr adressierbar.
+  // 1. Nicht mehr adressierbar. Wer im Papierkorb lag, zählt schon nicht mehr mit.
   ctx.steuer.transaction((tx) => {
     tx.delete(konnektoren)
       .where(and(eq(konnektoren.mandantId, mandantId), eq(konnektoren.id, id)))
       .run();
-    tx.update(zaehler)
-      .set({ konnektoren: sql`max(0, ${zaehler.konnektoren} - 1)` })
-      .where(eq(zaehler.mandantId, mandantId))
-      .run();
+    if (k.entferntAm === null) {
+      tx.update(zaehler)
+        .set({ konnektoren: sql`max(0, ${zaehler.konnektoren} - 1)` })
+        .where(eq(zaehler.mandantId, mandantId))
+        .run();
+    }
   });
   vergiss(k.schluessel);
 

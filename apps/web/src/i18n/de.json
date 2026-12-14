@@ -80,7 +80,7 @@
     "keinTrefferText": "Kein Konnektor mit diesem Namen.",
     "adresseKopieren": "Adresse kopieren",
     "entfernenTitel": "„{{name}}\" entfernen",
-    "entfernenText": "Datenmodell, Assets, Werte und Dokumente werden gelöscht. Die Adresse antwortet danach mit 401. Nicht umkehrbar.",
+    "entfernenText": "Der Konnektor kommt für 30 Tage in den Papierkorb. Die Adresse antwortet ab sofort mit 401.",
     "listeFehler": "Liste konnte nicht geladen werden. Seite neu laden.",
     "arbeitsbereich": "Arbeitsbereich",
     "persoenlich": "Persönlich",
@@ -94,7 +94,14 @@
     "beispielName": "Beispiel",
     "zipEinlesen": "ZIP einlesen",
     "zipHinweis": "Ein exportiertes Paket als neuen Konnektor einlesen",
-    "kuerzelLeer": "Die Adresse entsteht aus dem Namen."
+    "kuerzelLeer": "Die Adresse entsteht aus dem Namen.",
+    "papierkorb": "Papierkorb ({{anzahl}})",
+    "papierkorbTitel": "Papierkorb",
+    "papierkorbSatz": "Entfernte Konnektoren bleiben 30 Tage hier und lassen sich mit derselben Adresse zurückholen.",
+    "papierkorbBis": "Endgültig gelöscht am {{datum}}",
+    "wiederherstellen": "Wiederherstellen",
+    "endgueltig": "Endgültig löschen",
+    "endgueltigFrage": "Wirklich löschen?"
   },
   "waechter": {
     "titel": "Nicht gespeicherte Änderungen",
@@ -316,11 +323,11 @@
     "alsNeuenEinlesen": "Als neuen Konnektor einlesen",
     "neuerKonnektorHinweis": "Wird als neuer Konnektor angelegt. Dieser bleibt unverändert.",
     "entfernenTitel": "Konnektor entfernen",
-    "entfernenErklaerung": "Löscht Datenmodell, Assets, Werte und Dokumente endgültig.",
+    "entfernenErklaerung": "Legt den Konnektor für 30 Tage in den Papierkorb.",
     "entfernenKnopf": "Konnektor entfernen",
-    "entfernenEndgueltig": "Endgültig entfernen",
+    "entfernenEndgueltig": "In den Papierkorb",
     "entfernenFrageTitel": "„{{name}}\" entfernen",
-    "entfernenFrageText": "Datenmodell, Assets, Werte und Dokumente werden gelöscht. Nicht umkehrbar.",
+    "entfernenFrageText": "Die Adresse antwortet ab sofort mit 401. Aus dem Papierkorb lässt sich der Konnektor 30 Tage lang zurückholen.",
     "fehlersucheTitel": "Fehlersuche",
     "datenTitel": "Import und Export",
     "paketHinweis": "Ohne Schlüssel, Basis-Adresse und Monitoring. Einlesen legt immer einen neuen Konnektor an.",
@@ -333,7 +340,7 @@
     "sprachenHinweis": "Jede Sprache erscheint als Spalte in „Assets und Werte“. Mehrsprachige Eigenschaften lassen sich erst befüllen, wenn hier mindestens eine Sprache steht.",
     "sprachHinweis": "Auslassen: die Eigenschaft fehlt in der Antwort. Rückfall auf en: der Viewer zeigt den englischen Wert, auch wenn er nicht angefragt wurde.",
     "felderHinweis": "mimeType und filename sind laut Spezifikation optional. Abschalten hilft, wenn die Gegenseite an einem der Felder scheitert.",
-    "entfernenHinweis": "Die Basis-Adresse antwortet danach mit 401. Wiederherstellen ist nur aus einer vorher heruntergeladenen Gesamtsicherung möglich."
+    "entfernenHinweis": "Nach 30 Tagen im Papierkorb löscht der Dienst Datenmodell, Assets, Werte und Dokumente endgültig."
   },
   "assets": {
     "titel": "Assets und Werte",

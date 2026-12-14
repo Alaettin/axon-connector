@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { konnektoren, mandanten } from "../db/schema.steuer.js";
 import type { Kontext } from "../kontext.js";
 import { leseEinstellungen, type Einstellungen } from "../services/einstellungen.js";
@@ -103,7 +103,7 @@ function hole(ctx: Kontext, schluessel: string): Aufloesung | null {
     })
     .from(konnektoren)
     .innerJoin(mandanten, eq(mandanten.id, konnektoren.mandantId))
-    .where(eq(konnektoren.schluessel, schluessel))
+    .where(and(eq(konnektoren.schluessel, schluessel), isNull(konnektoren.entferntAm)))
     .get();
 
   if (zeile === undefined) return null;

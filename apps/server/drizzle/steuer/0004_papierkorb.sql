@@ -1,0 +1,1 @@
+ALTER TABLE `konnektoren` ADD `entfernt_am` integer;

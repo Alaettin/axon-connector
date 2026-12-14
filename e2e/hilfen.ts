@@ -58,5 +58,6 @@ export async function leseBlattEin(
 
 /** Raeumt hinterher auf. Ein Lauf, der Konnektoren liegen laesst, verstopft das Kontingent. */
 export async function loescheKonnektor(anfrage: APIRequestContext, id: string): Promise<void> {
-  await anfrage.delete(`/api/konnektoren/${id}`);
+  // Endgültig, sonst sammeln sich die Läufe 30 Tage lang im Papierkorb.
+  await anfrage.delete(`/api/konnektoren/${id}?endgueltig=1`);
 }

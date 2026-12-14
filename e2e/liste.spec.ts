@@ -51,6 +51,24 @@ test("Liste: ein Name mit Leerzeichen wird angelegt, umbenannt und entfernt", as
   await page.getByRole("menuitem", { name: "Entfernen" }).click();
   await page.getByRole("button", { name: "Entfernen", exact: true }).last().click();
   await expect(page.getByText(`${name} neu`, { exact: true })).toHaveCount(0);
+
+  // Aus dem Papierkorb zurück, mit derselben Adresse.
+  await page.getByRole("button", { name: /^Papierkorb \(\d+\)$/ }).click();
+  const korb = page.getByRole("dialog", { name: "Papierkorb" });
+  const eintrag = korb.locator("div", { hasText: `${name} neu` }).last();
+  await eintrag.getByRole("button", { name: "Wiederherstellen" }).click();
+  await expect(page.getByText(`${name} neu`, { exact: true })).toBeVisible();
+  await expect(page.getByText(adresse ?? "").first()).toBeVisible();
+
+  // Und endgültig: zweimal klicken, der erste Klick fragt nach.
+  await page.getByRole("button", { name: `Aktionen für „${name} neu"` }).click();
+  await page.getByRole("menuitem", { name: "Entfernen" }).click();
+  await page.getByRole("button", { name: "Entfernen", exact: true }).last().click();
+  await page.getByRole("button", { name: /^Papierkorb \(\d+\)$/ }).click();
+  const zeile = korb.locator("div", { hasText: `${name} neu` }).last();
+  await zeile.getByRole("button", { name: "Endgültig löschen" }).click();
+  await zeile.getByRole("button", { name: "Wirklich löschen?" }).click();
+  await expect(korb.getByText(`${name} neu`)).toHaveCount(0);
 });
 
 test("Liste: das Beispiel führt in einen fertigen Konnektor", async ({ page }) => {

@@ -128,6 +128,8 @@ export const konnektoren = sqliteTable(
     geaendertAm: integer("geaendert_am")
       .notNull()
       .default(sql`(unixepoch() * 1000)`),
+    /** Gesetzt, solange der Konnektor im Papierkorb liegt. Die Adresse antwortet dann mit 401. */
+    entferntAm: integer("entfernt_am"),
   },
   (t) => [unique("konnektor_name_je_mandant").on(t.mandantId, t.name), index("konnektor_mandant").on(t.mandantId)],
 );

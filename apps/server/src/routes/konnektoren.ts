@@ -28,6 +28,10 @@ import { ergaenzeSprachen, holeEinstellungen, setzeEinstellungen } from "../serv
 import {
   entferneKonnektor,
   erneuereSchluessel,
+  leerePapierkorb,
+  legeInPapierkorb,
+  listePapierkorb,
+  stelleWiederHer,
   holeKonnektor,
   legeKonnektorAn,
   benenneKonnektorUm,
@@ -160,10 +164,12 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
      * Die Kontingente kommen je Bereich, denn jeder Mandant hat eigene. Eine einzelne Zahl
      * waere eine Summe ueber Grenzen, die nichts miteinander zu tun haben.
      */
-    scope.get("/api/konnektoren", (req) => {
+    scope.get("/api/konnektoren", async (req) => {
       const benutzer = req.benutzer;
       if (benutzer === null) throw unauthorized();
       const bereiche = arbeitsbereicheVon(ctx, benutzer.id, benutzer.name);
+      // Hier und nicht an einem Zeitgeber: wer die Liste öffnet, sieht danach den wahren Stand.
+      for (const bereich of bereiche) await leerePapierkorb(ctx, bereich.id);
 
       return {
         konnektoren: bereiche.flatMap((bereich) => {
@@ -178,6 +184,12 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
             },
           }));
         }),
+        papierkorb: bereiche.flatMap((bereich) =>
+          listePapierkorb(ctx, bereich.id).map((e) => ({
+            ...e,
+            arbeitsbereich: { id: bereich.id, name: bereich.name },
+          })),
+        ),
         kontingente: Object.fromEntries(
           bereiche.map((bereich) => [bereich.id, kontingentstand(ctx, bereich.id)]),
         ),
@@ -234,10 +246,20 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       return nachAussen(req, ctx, erneuereSchluessel(ctx, m, id));
     });
 
+    /** In den Papierkorb; mit `?endgueltig=1` sofort und ohne Rückweg. */
     scope.delete("/api/konnektoren/:id", async (req) => {
       const m = mandant(ctx, req);
       const { id } = req.params as { id: string };
-      return await entferneKonnektor(ctx, m, id);
+      if ((req.query as { endgueltig?: string }).endgueltig === "1") {
+        return await entferneKonnektor(ctx, m, id);
+      }
+      return legeInPapierkorb(ctx, m, id);
+    });
+
+    scope.post("/api/konnektoren/:id/wiederherstellen", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      return nachAussen(req, ctx, stelleWiederHer(ctx, m, id));
     });
 
     scope.get("/api/konnektoren/:id/dateien", (req) => {
