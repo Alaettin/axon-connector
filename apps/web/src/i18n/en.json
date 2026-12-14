@@ -459,5 +459,26 @@
     "mandant-stillgelegt": "This workspace is suspended.",
     "route-unbekannt": "This address does not exist.",
     "serverfehler": "Unexpected error in the service. Please try again."
+  },
+  "verlauf": {
+    "titel": "History",
+    "satz": "Who changed what on this connector, and when.",
+    "leer": "No change recorded yet.",
+    "mehr": "Show all {{anzahl}}",
+    "unbekannt": "Unknown",
+    "angelegt": "Created as “{{name}}”",
+    "beispiel": "Created as an example",
+    "umbenannt": "Renamed from “{{von}}” to “{{nach}}”",
+    "schluessel": "New key generated",
+    "papierkorb": "Moved to the trash",
+    "wiederhergestellt": "Restored from the trash",
+    "datei-hochgeladen": "File {{name}} uploaded",
+    "datei-entfernt": "File {{name}} removed",
+    "aussaat": "Inventory imported",
+    "aenderungen_one": "One change saved",
+    "aenderungen_other": "{{count}} changes saved",
+    "excel": "Excel file {{datei}} imported",
+    "paket": "ZIP package {{datei}} imported",
+    "einstellungen": "Settings changed"
   }
 }

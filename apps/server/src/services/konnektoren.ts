@@ -10,6 +10,7 @@ import {
   inhalte,
   items,
   knoten,
+  verlauf,
   werte,
 } from "../db/schema.mandant.js";
 import { badRequest, conflict, kontingentErschoepft, notFound } from "../errors.js";
@@ -440,6 +441,7 @@ export async function entferneKonnektor(
     tx.delete(ebenen).where(eq(ebenen.konnektorId, id)).run();
     tx.delete(abrufe).where(eq(abrufe.konnektorId, id)).run();
     tx.delete(abrufeTage).where(eq(abrufeTage.konnektorId, id)).run();
+    tx.delete(verlauf).where(eq(verlauf.konnektorId, id)).run();
 
     if (hashes.length > 0) {
       const ohneVerweis = tx

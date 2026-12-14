@@ -24,6 +24,7 @@ import {
 } from "../services/excel.js";
 import { baueP, lisP } from "../services/paket.js";
 import { legeBeispielAn } from "../services/beispiel.js";
+import { leseVerlauf, vermerke, type Verlaufsart } from "../services/verlauf.js";
 import { ergaenzeSprachen, holeEinstellungen, setzeEinstellungen } from "../services/konnektorEinstellungen.js";
 import {
   entferneKonnektor,
@@ -150,6 +151,25 @@ function dateienNachName(ctx: Kontext, mandantId: string, konnektorId: string): 
 }
 
 export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
+  /**
+   * Schreibt in den Verlauf, **nachdem** die Änderung gespeichert ist. Scheitert das
+   * Schreiben, wird es protokolliert und die Antwort bleibt ein Erfolg: die Änderung ist ja
+   * da, und ein Fehler verleitete zum Wiederholen.
+   */
+  function halteFest(
+    req: FastifyRequest,
+    m: string,
+    konnektorId: string,
+    art: Verlaufsart,
+    angaben: Record<string, unknown> = {},
+  ): void {
+    try {
+      vermerke(ctx, m, konnektorId, req.benutzer?.name ?? "", art, angaben);
+    } catch (ursache) {
+      req.log.warn({ err: ursache, konnektorId, art }, "Verlauf nicht geschrieben");
+    }
+  }
+
   app.register((scope, _opts, fertig) => {
     scope.addHook("preHandler", app.requireAuth);
     scope.addHook("preHandler", async (req) => {
@@ -210,6 +230,7 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       const kuerzel =
         typeof body.kuerzel === "string" && body.kuerzel.trim() !== "" ? body.kuerzel.trim() : undefined;
       const k = legeKonnektorAn(ctx, m, body.name, kuerzel);
+      halteFest(req, m, k.id, "angelegt", { name: k.anzeigename });
       void reply.code(201);
       return nachAussen(req, ctx, k);
     });
@@ -219,8 +240,10 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       const m = mandant(ctx, req);
       const body = (req.body ?? {}) as { name?: unknown };
       const name = typeof body.name === "string" && body.name.trim() !== "" ? body.name.trim() : "Beispiel";
+      const k = legeBeispielAn(ctx, m, name);
+      halteFest(req, m, k.id, "beispiel", { name: k.anzeigename });
       void reply.code(201);
-      return nachAussen(req, ctx, legeBeispielAn(ctx, m, name));
+      return nachAussen(req, ctx, k);
     });
 
     scope.get("/api/konnektoren/:id", (req) => {
@@ -237,13 +260,20 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       if (typeof body.name !== "string") {
         throw badRequest("name-fehlt", "A connector name is required.");
       }
-      return nachAussen(req, ctx, benenneKonnektorUm(ctx, m, id, body.name));
+      const vorher = holeKonnektor(ctx, m, id).anzeigename;
+      const k = benenneKonnektorUm(ctx, m, id, body.name);
+      if (k.anzeigename !== vorher) {
+        halteFest(req, m, id, "umbenannt", { von: vorher, nach: k.anzeigename });
+      }
+      return nachAussen(req, ctx, k);
     });
 
     scope.post("/api/konnektoren/:id/schluessel", (req) => {
       const m = mandant(ctx, req);
       const { id } = req.params as { id: string };
-      return nachAussen(req, ctx, erneuereSchluessel(ctx, m, id));
+      const k = erneuereSchluessel(ctx, m, id);
+      halteFest(req, m, id, "schluessel");
+      return nachAussen(req, ctx, k);
     });
 
     /** In den Papierkorb; mit `?endgueltig=1` sofort und ohne Rückweg. */
@@ -253,13 +283,17 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       if ((req.query as { endgueltig?: string }).endgueltig === "1") {
         return await entferneKonnektor(ctx, m, id);
       }
-      return legeInPapierkorb(ctx, m, id);
+      const eintrag = legeInPapierkorb(ctx, m, id);
+      halteFest(req, m, id, "papierkorb");
+      return eintrag;
     });
 
     scope.post("/api/konnektoren/:id/wiederherstellen", (req) => {
       const m = mandant(ctx, req);
       const { id } = req.params as { id: string };
-      return nachAussen(req, ctx, stelleWiederHer(ctx, m, id));
+      const k = stelleWiederHer(ctx, m, id);
+      halteFest(req, m, id, "wiederhergestellt");
+      return nachAussen(req, ctx, k);
     });
 
     scope.get("/api/konnektoren/:id/dateien", (req) => {
@@ -286,6 +320,7 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       if (teil === undefined) throw badRequest("datei-fehlt", "A file is required.");
       const daten = await teil.toBuffer();
       const eintrag: DateiEintrag = await nimmDatei(ctx, m, id, teil.filename, daten);
+      halteFest(req, m, id, "datei-hochgeladen", { name: eintrag.name });
       void reply.code(201);
       return eintrag;
     });
@@ -316,7 +351,9 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       const m = mandant(ctx, req);
       const { id, dateiId } = req.params as { id: string; dateiId: string };
       holeKonnektor(ctx, m, id);
+      const name = holeDateien(ctx, m, id).find((d) => d.id === dateiId)?.name ?? "";
       await entferneDatei(ctx, m, id, dateiId);
+      halteFest(req, m, id, "datei-entfernt", { name });
       return { entfernt: true };
     });
 
@@ -330,7 +367,9 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       const m = mandant(ctx, req);
       const { id } = req.params as { id: string };
       const k = holeKonnektor(ctx, m, id);
-      return saeAus(ctx, m, id, k.schluessel, (req.body ?? {}) as Aussaat);
+      const bericht = saeAus(ctx, m, id, k.schluessel, (req.body ?? {}) as Aussaat);
+      halteFest(req, m, id, "aussaat", { items: bericht.items, eigenschaften: bericht.eigenschaften });
+      return bericht;
     });
 
     /**
@@ -391,7 +430,11 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       const { id } = req.params as { id: string };
       const k = holeKonnektor(ctx, m, id);
       const body = (req.body ?? {}) as { aenderungen?: unknown };
-      return wendeAn(ctx, m, id, k.schluessel, (body.aenderungen ?? []) as Aenderung[]);
+      const ergebnis = wendeAn(ctx, m, id, k.schluessel, (body.aenderungen ?? []) as Aenderung[]);
+      if (ergebnis.angewendet > 0) {
+        halteFest(req, m, id, "aenderungen", { anzahl: ergebnis.angewendet });
+      }
+      return ergebnis;
     });
 
     /**
@@ -430,6 +473,11 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       }
       const bericht = saeAus(ctx, m, id, k.schluessel, zerlegung.aussaat);
       ergaenzeSprachen(ctx, m, id, zerlegung.ueberblick.sprachen);
+      halteFest(req, m, id, "excel", {
+        datei: teil.filename,
+        items: bericht.items,
+        eigenschaften: bericht.eigenschaften,
+      });
       return { ...bericht, beanstandungen: zerlegung.beanstandungen };
     });
 
@@ -468,12 +516,15 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       const teil = await req.file();
       if (teil === undefined) throw badRequest("datei-fehlt", "A file is required.");
       const ueber = (req.query as { ueber?: string }).ueber;
-      return await lisP(
+      const neu = ueber === undefined || ueber === "";
+      const bericht = await lisP(
         ctx,
         m,
         await teil.toBuffer(),
-        ueber === undefined || ueber === "" ? { art: "neu" } : { art: "ueber", konnektorId: ueber },
+        neu ? { art: "neu" } : { art: "ueber", konnektorId: ueber },
       );
+      halteFest(req, m, bericht.konnektorId, "paket", { datei: teil.filename, neu });
+      return bericht;
     });
 
     scope.get("/api/konnektoren/:id/einstellungen", (req) => {
@@ -485,7 +536,17 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
     scope.put("/api/konnektoren/:id/einstellungen", (req) => {
       const m = mandant(ctx, req);
       const { id } = req.params as { id: string };
-      return setzeEinstellungen(ctx, m, id, (req.body ?? {}) as Record<string, unknown>);
+      const aenderung = (req.body ?? {}) as Record<string, unknown>;
+      const ergebnis = setzeEinstellungen(ctx, m, id, aenderung);
+      halteFest(req, m, id, "einstellungen", { felder: Object.keys(aenderung) });
+      return ergebnis;
+    });
+
+    scope.get("/api/konnektoren/:id/verlauf", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      holeKonnektor(ctx, m, id);
+      return { eintraege: leseVerlauf(ctx, m, id) };
     });
 
     fertig();

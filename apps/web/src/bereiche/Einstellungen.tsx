@@ -325,11 +325,11 @@ export function Einstellungen() {
           </div>
         </Karte>
 
+        <Verlaufskarte konnektorId={konnektor.id} konnektor={konnektor} schalter={schalter} />
+
         {/*
           Ganz unten und als letzte Karte: was den ganzen Konnektor betrifft, gehört nicht
-          zwischen Schalter, die einzelne Felder umstellen. Bis zum 12.08.2026 ließ sich ein
-          Konnektor nur aus der Übersicht entfernen; wer in den Einstellungen stand und ihn
-          loswerden wollte, musste erst wieder hinaus.
+          zwischen Schalter, die einzelne Felder umstellen.
         */}
         <Karte titel={t("einstellungen.entfernenTitel")} hinweis={t("einstellungen.entfernenHinweis")}>
           <div style={{ padding: "16px 20px 18px", display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
@@ -459,6 +459,96 @@ function Namenskarte({ name, speichern }: { name: string; speichern: (neu: strin
           </span>
         )}
       </form>
+    </Karte>
+  );
+}
+
+interface Verlaufseintrag {
+  readonly zeitpunkt: number;
+  readonly wer: string;
+  readonly art: string;
+  readonly angaben: Record<string, unknown>;
+}
+
+/**
+ * Wer wann was geändert hat, jüngstes zuerst.
+ *
+ * `konnektor` und `schalter` sind nur Auslöser: ändert sich einer, wird nachgeladen, damit die
+ * eben gemachte Änderung oben im Verlauf steht.
+ */
+function Verlaufskarte({
+  konnektorId,
+  konnektor,
+  schalter,
+}: {
+  konnektorId: string;
+  konnektor: unknown;
+  schalter: unknown;
+}) {
+  const { t, i18n } = useTranslation();
+  const [eintraege, setEintraege] = useState<Verlaufseintrag[] | null>(null);
+  const [alle, setAlle] = useState(false);
+
+  useEffect(() => {
+    let aktuell = true;
+    api<{ eintraege: Verlaufseintrag[] }>(`/api/konnektoren/${konnektorId}/verlauf`)
+      .then((a) => {
+        if (aktuell) setEintraege(a.eintraege);
+      })
+      .catch(() => {
+        if (aktuell) setEintraege([]);
+      });
+    return () => {
+      aktuell = false;
+    };
+  }, [konnektorId, konnektor, schalter]);
+
+  const sichtbar = eintraege === null ? [] : alle ? eintraege : eintraege.slice(0, 8);
+
+  return (
+    <Karte titel={t("verlauf.titel")} satz={t("verlauf.satz")}>
+      {eintraege !== null && eintraege.length === 0 && (
+        <div style={{ padding: "14px 20px", fontSize: "var(--t-ui)", color: "var(--c-schrift-still)" }}>
+          {t("verlauf.leer")}
+        </div>
+      )}
+      {sichtbar.map((e, i) => (
+        <div
+          key={`${String(e.zeitpunkt)}-${String(i)}`}
+          className="daten-zeile"
+          style={{ display: "flex", alignItems: "baseline", gap: 16 }}
+        >
+          <span style={{ flex: 1, minWidth: 0 }}>
+            {t(`verlauf.${e.art}`, { ...e.angaben, count: Number(e.angaben["anzahl"] ?? 0) })}
+          </span>
+          <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-still)", whiteSpace: "nowrap" }}>
+            {e.wer === "" ? t("verlauf.unbekannt") : e.wer}
+          </span>
+          <span
+            style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-stiller)", whiteSpace: "nowrap", minWidth: 132, textAlign: "right" }}
+          >
+            {new Date(e.zeitpunkt).toLocaleString(i18n.language, {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </span>
+        </div>
+      ))}
+      {eintraege !== null && eintraege.length > 8 && !alle && (
+        <div style={{ padding: "10px 20px 14px" }}>
+          <Knopf
+            art="still"
+            onClick={() => {
+              setAlle(true);
+            }}
+          >
+            {t("verlauf.mehr", { anzahl: eintraege.length })}
+          </Knopf>
+        </div>
+      )}
     </Karte>
   );
 }

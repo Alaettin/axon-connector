@@ -459,5 +459,26 @@
     "mandant-stillgelegt": "Dieser Arbeitsbereich ist stillgelegt.",
     "route-unbekannt": "Diese Adresse gibt es nicht.",
     "serverfehler": "Unerwarteter Fehler im Dienst. Bitte erneut versuchen."
+  },
+  "verlauf": {
+    "titel": "Verlauf",
+    "satz": "Wer wann was an diesem Konnektor geändert hat.",
+    "leer": "Noch keine Änderung festgehalten.",
+    "mehr": "Alle {{anzahl}} anzeigen",
+    "unbekannt": "Unbekannt",
+    "angelegt": "Angelegt als „{{name}}“",
+    "beispiel": "Als Beispiel angelegt",
+    "umbenannt": "Umbenannt von „{{von}}“ in „{{nach}}“",
+    "schluessel": "Neuen Schlüssel erzeugt",
+    "papierkorb": "In den Papierkorb gelegt",
+    "wiederhergestellt": "Aus dem Papierkorb zurückgeholt",
+    "datei-hochgeladen": "Datei {{name}} hochgeladen",
+    "datei-entfernt": "Datei {{name}} entfernt",
+    "aussaat": "Bestand eingespielt",
+    "aenderungen_one": "Eine Änderung gespeichert",
+    "aenderungen_other": "{{count}} Änderungen gespeichert",
+    "excel": "Excel-Datei {{datei}} eingelesen",
+    "paket": "ZIP-Paket {{datei}} eingelesen",
+    "einstellungen": "Einstellungen geändert"
   }
 }

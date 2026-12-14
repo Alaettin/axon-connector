@@ -22,6 +22,13 @@
       "when": 1796992479514,
       "tag": "0002_ohne_doppelte_indizes",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1797239651509,
+      "tag": "0003_verlauf",
+      "breakpoints": true
     }
   ]
 }

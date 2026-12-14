@@ -43,6 +43,8 @@ test("Liste: ein Name mit Leerzeichen wird angelegt, umbenannt und entfernt", as
   await feld.fill(`${name} neu`);
   await page.getByRole("button", { name: "Speichern" }).first().click();
   await expect(page).toHaveTitle(new RegExp(`${name} neu`));
+  // Der Verlauf hält fest, wer umbenannt hat.
+  await expect(page.getByText(`Umbenannt von „${name}“ in „${name} neu“`)).toBeVisible();
   await expect(page.getByText(`/abnahme-pumpen-sued-${stempel}`).first()).toHaveText(adresse ?? "");
 
   // Entfernen aus der Liste.

@@ -214,3 +214,23 @@ export const abrufeTage = sqliteTable(
   },
   (t) => [primaryKey({ columns: [t.konnektorId, t.tag] })],
 );
+
+/**
+ * Wer wann was an einem Konnektor geändert hat. In Organisationen dürfen alle alles; ohne
+ * diese Liste ließe sich eine unerwartete Änderung niemandem zuordnen.
+ */
+export const verlauf = sqliteTable(
+  "verlauf",
+  {
+    id: text("id").primaryKey(),
+    konnektorId: text("konnektor_id").notNull(),
+    zeitpunkt: integer("zeitpunkt").notNull(),
+    /** Der Anzeigename des Benutzers zum Zeitpunkt der Änderung. */
+    wer: text("wer").notNull(),
+    /** Was geschah, als stabile Kennung; die Oberfläche übersetzt sie. */
+    art: text("art").notNull(),
+    /** Einzelheiten als JSON, je nach Art (Anzahl, Dateiname, alter und neuer Name). */
+    angaben: text("angaben").notNull().default("{}"),
+  },
+  (t) => [index("verlauf_zeit").on(t.konnektorId, t.zeitpunkt)],
+);
