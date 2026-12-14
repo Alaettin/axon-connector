@@ -29,6 +29,7 @@ import { ergaenzeSprachen, holeEinstellungen, setzeEinstellungen } from "../serv
 import {
   entferneKonnektor,
   erneuereSchluessel,
+  ersterAbruf,
   leerePapierkorb,
   legeInPapierkorb,
   listePapierkorb,
@@ -249,7 +250,11 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
     scope.get("/api/konnektoren/:id", (req) => {
       const m = mandant(ctx, req);
       const { id } = req.params as { id: string };
-      return nachAussen(req, ctx, holeKonnektor(ctx, m, id));
+      return {
+        ...nachAussen(req, ctx, holeKonnektor(ctx, m, id)),
+        // Für die Startleiste: ist die Adresse schon einmal gerufen worden?
+        ersterAbrufAm: ersterAbruf(ctx, m, id),
+      };
     });
 
     /** Umbenennen. Nur der Anzeigename; die Adresse bleibt, damit die DTI nichts merkt. */

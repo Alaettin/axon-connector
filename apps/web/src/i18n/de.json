@@ -480,5 +480,14 @@
     "excel": "Excel-Datei {{datei}} eingelesen",
     "paket": "ZIP-Paket {{datei}} eingelesen",
     "einstellungen": "Einstellungen geändert"
+  },
+  "start": {
+    "titel": "Erste Schritte",
+    "stand": "{{erledigt}} von {{gesamt}}",
+    "modell": "Datenmodell anlegen",
+    "assets": "Assets und Werte erfassen",
+    "abruf": "Erster Abruf über die Basis-Adresse",
+    "erledigt": "erledigt",
+    "ausblenden": "Erste Schritte ausblenden"
   }
 }

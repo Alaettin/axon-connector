@@ -110,7 +110,7 @@ test("Ein Bereichswechsel mit offenen Aenderungen fragt nach, statt still zu ver
   await expect(page.getByText(/Änderung(en)? offen/)).toBeVisible();
 
   // Erst der Weg, der bis zum 24.08.2026 alles kommentarlos wegwarf.
-  await page.getByRole("link", { name: "Dokumente" }).click();
+  await page.getByRole("link", { name: "Dokumente", exact: true }).click();
 
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByText("Nicht gespeicherte Änderungen")).toBeVisible();
@@ -122,7 +122,7 @@ test("Ein Bereichswechsel mit offenen Aenderungen fragt nach, statt still zu ver
   await expect(page.getByText(/Änderung(en)? offen/)).toBeVisible();
 
   // Und verwerfen wechselt wirklich.
-  await page.getByRole("link", { name: "Dokumente" }).click();
+  await page.getByRole("link", { name: "Dokumente", exact: true }).click();
   await page.getByRole("button", { name: "Verwerfen und wechseln" }).click();
   await page.waitForURL(`**/k/${voll.id}/dokumente`, { timeout: 15_000 });
 });
@@ -185,7 +185,7 @@ test("Eine hochgeladene Datei steht sofort da, im Dateiblatt und im Raster", asy
    * Datei existiert. Vor der Korrektur war die Liste dort trotzdem leer, weil sie an einem
    * eigenen Ladeweg hing, der schon gelaufen war.
    */
-  await page.getByRole("link", { name: "Assets und Werte" }).click();
+  await page.getByRole("link", { name: "Assets und Werte", exact: true }).click();
   await page.waitForURL(`**/k/${voll.id}/assets`, { timeout: 15_000 });
   /*
    * Auf die Dokumentzeilen filtern: eine Zelle davon oeffnet die Dateiwahl statt eines

@@ -33,4 +33,21 @@ describe("Monitoring: Endpunkt eines Abrufs", () => {
     expect(endpunkte).toContain("/c/:schluessel/:name/model");
     expect(endpunkte.join(" ")).not.toContain(probe.schluessel);
   });
+
+  it("nennt am Konnektor den ersten Abruf, vorher null", async () => {
+    const holen = async () =>
+      (
+        (
+          await stand.app.inject({
+            method: "GET",
+            url: `/api/konnektoren/${probe.konnektorId}`,
+            headers: { cookie: kekse },
+          })
+        ).json() as { ersterAbrufAm: number | null }
+      ).ersterAbrufAm;
+    expect(await holen()).toBeNull();
+    const vorher = Date.now();
+    await stand.app.inject({ method: "GET", url: `${probe.wurzel}/health` });
+    expect(await holen()).toBeGreaterThanOrEqual(vorher);
+  });
 });

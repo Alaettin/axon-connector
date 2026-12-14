@@ -65,7 +65,7 @@ test("die Datei laeuft durch Vorschau und Uebernahme in den Bestand", async ({ p
   // Erfolgsmeldung.
   await expect(vorschau).toBeHidden({ timeout: 20_000 });
   // Der Bestand steht danach im Raster; der Import selbst läuft in den Einstellungen.
-  await page.getByRole("link", { name: "Assets und Werte" }).click();
+  await page.getByRole("link", { name: "Assets und Werte", exact: true }).click();
   await expect(page.getByText("VNDP77EV202504291", { exact: true }).first()).toBeVisible({
     timeout: 20_000,
   });

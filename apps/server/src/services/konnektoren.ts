@@ -254,6 +254,27 @@ export function erneuereSchluessel(ctx: Kontext, mandantId: string, id: string):
   return holeKonnektor(ctx, mandantId, id);
 }
 
+/**
+ * Wann die öffentliche Adresse zum ersten Mal gerufen wurde, `null` bei nie. Nach 30 Tagen
+ * stehen nur noch Tageswerte da; dann zählt der Beginn des ältesten Tages.
+ */
+export function ersterAbruf(ctx: Kontext, mandantId: string, konnektorId: string): number | null {
+  const db = ctx.mandanten.hole(mandantId);
+  const einzeln = db
+    .all<{ erster: number | null }>(
+      sql`select min(zeitpunkt) as erster from abrufe where konnektor_id = ${konnektorId}`,
+    )
+    .at(0)?.erster;
+  const tag = db
+    .all<{ erster: string | null }>(
+      sql`select min(tag) as erster from abrufe_tage where konnektor_id = ${konnektorId}`,
+    )
+    .at(0)?.erster;
+  const ausTagen = tag === null || tag === undefined ? null : Date.parse(`${tag}T00:00:00Z`);
+  if (ausTagen !== null) return einzeln == null ? ausTagen : Math.min(ausTagen, einzeln);
+  return einzeln ?? null;
+}
+
 /** Wie lange ein entfernter Konnektor im Papierkorb bleibt. */
 export const PAPIERKORB_TAGE = 30;
 const PAPIERKORB_MS = PAPIERKORB_TAGE * 24 * 60 * 60 * 1000;

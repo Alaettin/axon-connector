@@ -84,4 +84,9 @@ test("Liste: das Beispiel führt in einen fertigen Konnektor", async ({ page }) 
   await page.waitForURL("**/k/*/assets", { timeout: 15_000 });
   angelegt.push(/\/k\/([^/]+)\/assets/.exec(page.url())?.[1] ?? "");
   await expect(page.getByText("SM-1000-001", { exact: true }).first()).toBeVisible();
+  // Datenmodell und Assets stehen, der erste Abruf fehlt noch.
+  const start = page.getByRole("navigation", { name: "Erste Schritte" });
+  await expect(start.getByText("2 von 3")).toBeVisible();
+  await start.getByRole("button", { name: "Erste Schritte ausblenden" }).click();
+  await expect(start).toHaveCount(0);
 });

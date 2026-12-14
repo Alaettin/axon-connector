@@ -480,5 +480,14 @@
     "excel": "Excel file {{datei}} imported",
     "paket": "ZIP package {{datei}} imported",
     "einstellungen": "Settings changed"
+  },
+  "start": {
+    "titel": "Getting started",
+    "stand": "{{erledigt}} of {{gesamt}}",
+    "modell": "Create the data model",
+    "assets": "Add assets and values",
+    "abruf": "First call via the base URL",
+    "erledigt": "done",
+    "ausblenden": "Hide getting started"
   }
 }

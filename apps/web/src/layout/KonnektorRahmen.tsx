@@ -4,6 +4,7 @@ import { Outlet, useBlocker, useParams, type Location } from "react-router";
 import { api, ApiError } from "@/api/client";
 import { Dialog, Knopf } from "@/bausteine/Bausteine";
 import { Rahmen } from "@/layout/Rahmen";
+import { Startleiste } from "@/layout/Startleiste";
 import { useEntwuerfe } from "@/store/entwuerfe";
 import type { Aenderung, Bestand, BestandWert, DateiEintrag, Konnektor } from "@/daten/typen";
 import type { BereichKontext } from "@/daten/kontext";
@@ -245,7 +246,12 @@ export function KonnektorRahmen() {
           {fehler}
         </div>
       ) : (
-        <Outlet context={kontext} />
+        <>
+          {konnektorId !== undefined && (
+            <Startleiste key={konnektorId} konnektorId={konnektorId} bestand={bestand} />
+          )}
+          <Outlet context={kontext} />
+        </>
       )}
     </Rahmen>
   );
