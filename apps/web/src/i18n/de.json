@@ -489,5 +489,16 @@
     "abruf": "Erster Abruf über die Basis-Adresse",
     "erledigt": "erledigt",
     "ausblenden": "Erste Schritte ausblenden"
+  },
+  "hinweise": {
+    "knopf_one": "1 Hinweis",
+    "knopf_other": "{{count}} Hinweise",
+    "dokument-fehlt_one": "1 Dokument fehlt",
+    "dokument-fehlt_other": "{{count}} Dokumente fehlen",
+    "ohne-sprache_one": "1 mehrsprachiger Wert ohne Sprache",
+    "ohne-sprache_other": "{{count}} mehrsprachige Werte ohne Sprache",
+    "asset-ohne-werte_one": "1 Asset ohne Werte",
+    "asset-ohne-werte_other": "{{count}} Assets ohne Werte",
+    "nichtSichtbar": "Die Stelle ist durch Suche oder Filter ausgeblendet."
   }
 }

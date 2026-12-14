@@ -489,5 +489,16 @@
     "abruf": "First call via the base URL",
     "erledigt": "done",
     "ausblenden": "Hide getting started"
+  },
+  "hinweise": {
+    "knopf_one": "1 notice",
+    "knopf_other": "{{count}} notices",
+    "dokument-fehlt_one": "1 document missing",
+    "dokument-fehlt_other": "{{count}} documents missing",
+    "ohne-sprache_one": "1 multi-language value without language",
+    "ohne-sprache_other": "{{count}} multi-language values without language",
+    "asset-ohne-werte_one": "1 asset without values",
+    "asset-ohne-werte_other": "{{count}} assets without values",
+    "nichtSichtbar": "This spot is hidden by search or filter."
   }
 }

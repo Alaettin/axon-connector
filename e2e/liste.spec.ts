@@ -90,3 +90,26 @@ test("Liste: das Beispiel führt in einen fertigen Konnektor", async ({ page }) 
   await start.getByRole("button", { name: "Erste Schritte ausblenden" }).click();
   await expect(start).toHaveCount(0);
 });
+
+test("Raster: ein Hinweis springt zur betroffenen Spalte", async ({ page, playwright }, testInfo) => {
+  const anfrage = await playwright.request.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    storageState: testInfo.project.use.storageState,
+  });
+  const antwort = await anfrage.post("/api/konnektoren/beispiel", {
+    data: { name: `Abnahme Hinweise ${String(Date.now())}` },
+  });
+  const k = (await antwort.json()) as { id: string };
+  angelegt.push(k.id);
+  await anfrage.post(`/api/konnektoren/${k.id}/aenderungen`, {
+    data: { aenderungen: [{ art: "item-neu", itemId: "LEER-001" }] },
+  });
+  await anfrage.dispose();
+
+  await page.goto(`/k/${k.id}/assets`);
+  await page.getByRole("button", { name: "1 Hinweis" }).click();
+  await expect(page.getByText("1 Asset ohne Werte")).toBeVisible();
+  await page.locator(".hinweis-zeile", { hasText: "LEER-001" }).click();
+  await expect(page.getByText("1 Asset ohne Werte")).toHaveCount(0);
+  await expect(page.getByText("LEER-001", { exact: true }).first()).toBeInViewport();
+});

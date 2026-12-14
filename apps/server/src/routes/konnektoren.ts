@@ -25,6 +25,7 @@ import {
 import { baueP, lisP } from "../services/paket.js";
 import { legeBeispielAn } from "../services/beispiel.js";
 import { leseVerlauf, vermerke, type Verlaufsart } from "../services/verlauf.js";
+import { pruefeDaten } from "../services/hinweise.js";
 import { ergaenzeSprachen, holeEinstellungen, setzeEinstellungen } from "../services/konnektorEinstellungen.js";
 import {
   entferneKonnektor,
@@ -545,6 +546,13 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
       const ergebnis = setzeEinstellungen(ctx, m, id, aenderung);
       halteFest(req, m, id, "einstellungen", { felder: Object.keys(aenderung) });
       return ergebnis;
+    });
+
+    scope.get("/api/konnektoren/:id/hinweise", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      holeKonnektor(ctx, m, id);
+      return pruefeDaten(ctx, m, id);
     });
 
     scope.get("/api/konnektoren/:id/verlauf", (req) => {

@@ -30,6 +30,7 @@ import {
 } from "@/bausteine/Bausteine";
 import { Griff, Menue, randRollen, stelleAusLuecke } from "@/bausteine/Ziehen";
 import { Excelvorschau, useExcelweg } from "@/components/Excelweg";
+import { Hinweise, type Hinweis } from "./raster/Hinweise";
 import {
   bereichVon,
   fuellPaare,
@@ -617,6 +618,20 @@ export function AssetsUndWerte() {
     sichtbarMachen(p.z, p.s);
   }
 
+  /** Springt zur Zelle eines Hinweises; ist die Zeile weggefiltert, sagt das Raster es. */
+  function springeZuHinweis(h: Hinweis) {
+    const z = zeilen.findIndex(
+      (r) => r.art === "punkt" && (h.propertyId === null || r.e.propertyId === h.propertyId),
+    );
+    const k = spalten.indexOf(h.itemId);
+    if (z < 0 || k < 0) {
+      setMeldung(t("hinweise.nichtSichtbar"));
+      return;
+    }
+    waehle({ z, s: k * jeAsset });
+    springeZuSpalte(h.itemId);
+  }
+
   /**
    * Ein Schritt wie mit den Pfeiltasten. Senkrecht werden Plus-Zeilen übersprungen; waagerecht
    * springt eine ungeteilte Zeile um ein ganzes Asset und behält die Sprache.
@@ -1167,6 +1182,7 @@ export function AssetsUndWerte() {
           assets: bestand.items.length.toLocaleString(),
           punkte: bestand.eigenschaften.length.toLocaleString(),
         })}
+        rechts={<Hinweise konnektorId={konnektor.id} stand={bestand} springen={springeZuHinweis} />}
       />
 
       {leer ? (

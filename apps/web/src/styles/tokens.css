@@ -1124,3 +1124,25 @@ a:focus-visible,
   background: var(--c-akzent);
   color: #fff;
 }
+
+/* Hinweise zur Datenqualität im Raster. */
+.hinweis-gruppe {
+  margin: 0;
+  padding: 10px 14px 6px;
+  font-size: var(--t-ui);
+  font-weight: 600;
+}
+.hinweis-zeile {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  padding: 6px 14px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-size: var(--t-mono);
+  cursor: pointer;
+}
+.hinweis-zeile:hover {
+  background: var(--c-akzent-flaeche);
+}
