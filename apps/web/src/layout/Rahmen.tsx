@@ -125,6 +125,7 @@ export function Rahmen({
             flexDirection: "column",
             gap: 16,
             maxWidth: maxBreite,
+            margin: "0 auto",
           }}
         >
           {children}
