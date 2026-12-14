@@ -134,7 +134,7 @@ export function Einstellungen() {
               >
                 {t("einstellungen.neuerSchluessel")}
               </button>
-              <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-stiller)" }}>
+              <span className="satz-stiller">
                 {t("einstellungen.geaendertAm", {
               datum: new Date(konnektor.geaendertAm).toLocaleDateString(
                 sprache === "en" ? "en-GB" : "de-DE",
@@ -273,7 +273,7 @@ export function Einstellungen() {
                   <span className="font-mono" style={{ fontSize: "var(--t-mono)", overflow: "hidden", textOverflow: "ellipsis" }}>
                     {paketDatei.name} · {groesseLesbar(paketDatei.size)}
                   </span>
-                  <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-still)" }}>
+                  <span className="satz-still">
                     {t("einstellungen.neuerKonnektorHinweis")}
                   </span>
                 </span>
@@ -616,7 +616,7 @@ function Sprachliste({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       {sprachen.length === 0 ? (
-        <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-still)" }}>
+        <span className="satz-still">
           {t("einstellungen.sprachenLeer")}
         </span>
       ) : (
@@ -679,7 +679,7 @@ function Sprachliste({
         {/* `type="button"`: in einem Formular wäre ein Knopf ohne Typ ein Absendeknopf. */}
         <Knopf onClick={hinzufuegen}>{t("einstellungen.sprachenHinzu")}</Knopf>
         {hinweis !== null && (
-          <span role="alert" style={{ fontSize: "var(--t-ui)", color: "var(--c-fehler-text)" }}>
+          <span role="alert" className="satz-fehler">
             {hinweis}
           </span>
         )}

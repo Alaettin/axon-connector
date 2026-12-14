@@ -997,6 +997,22 @@
   background: rgb(255 255 255 / 0.12);
 }
 
+/* Kurze Sätze unter Feldern und Karten: Meldung, Hinweis, Nebensache. */
+.satz-fehler,
+.satz-still,
+.satz-stiller {
+  font-size: var(--t-ui);
+}
+.satz-fehler {
+  color: var(--c-fehler-text);
+}
+.satz-still {
+  color: var(--c-schrift-still);
+}
+.satz-stiller {
+  color: var(--c-schrift-stiller);
+}
+
 /* Raster wie Excel: Auswahl und aktive Zelle. */
 [data-raster]:focus {
   outline: none;

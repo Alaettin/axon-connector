@@ -66,7 +66,7 @@ export function Excelvorschau({ weg }: { weg: ReturnType<typeof useTabellenweg<E
       }
     >
       {weg.fehler !== null && (
-        <span role="alert" style={{ color: "var(--c-fehler-text)", fontSize: "var(--t-ui)" }}>
+        <span role="alert" className="satz-fehler">
           {weg.fehler}
         </span>
       )}

@@ -1239,7 +1239,7 @@ export function AssetsUndWerte() {
           </Werkzeugleiste>
 
           {fehler !== null && (
-            <span role="alert" style={{ color: "var(--c-fehler-text)", fontSize: "var(--t-ui)" }}>
+            <span role="alert" className="satz-fehler">
               {fehler} {offeneAenderungen > 0 ? t("assets.fehlerNachsatz") : ""}
             </span>
           )}

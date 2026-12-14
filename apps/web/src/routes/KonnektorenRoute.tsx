@@ -359,7 +359,7 @@ function PapierkorbDialog({
       fuss={<Knopf onClick={schliessen}>{t("allgemein.schliessen")}</Knopf>}
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-still)" }}>
+        <span className="satz-still">
           {t("liste.papierkorbSatz")}
         </span>
         <div style={{ display: "flex", flexDirection: "column" }}>
@@ -378,7 +378,7 @@ function PapierkorbDialog({
                 style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1, minWidth: 0 }}
               >
                 <span style={{ fontWeight: 500 }}>{e.anzeigename}</span>
-                <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-stiller)" }}>
+                <span className="satz-stiller">
                   {t("liste.papierkorbBis", {
                     datum: new Date(e.endgueltigAm).toLocaleDateString(i18n.language, {
                       day: "numeric",
@@ -404,7 +404,7 @@ function PapierkorbDialog({
           ))}
         </div>
         {fehler !== null && (
-          <span role="alert" style={{ fontSize: "var(--t-ui)", color: "var(--c-fehler-text)" }}>
+          <span role="alert" className="satz-fehler">
             {fehler}
           </span>
         )}
@@ -490,7 +490,7 @@ function NeuDialog({
             }}
             className="feld"
           />
-          <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-stiller)" }}>
+          <span className="satz-stiller">
             {name.trim() === "" ? (
               t("liste.kuerzelLeer")
             ) : (
@@ -526,7 +526,7 @@ function NeuDialog({
           <span style={{ fontSize: "var(--t-ui)", color: "var(--c-warn)" }}>{t("liste.voll")}</span>
         )}
         {fehler !== null && (
-          <span role="alert" style={{ fontSize: "var(--t-ui)", color: "var(--c-fehler-text)" }}>
+          <span role="alert" className="satz-fehler">
             {fehler}
           </span>
         )}

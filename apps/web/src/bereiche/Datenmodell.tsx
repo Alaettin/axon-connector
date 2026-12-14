@@ -328,7 +328,7 @@ export function Datenmodell() {
           </Werkzeugleiste>
 
           {fehler !== null && (
-            <span role="alert" style={{ color: "var(--c-fehler-text)", fontSize: "var(--t-ui)" }}>
+            <span role="alert" className="satz-fehler">
               {fehler} Die Änderungen stehen noch offen.
             </span>
           )}
