@@ -1,12 +1,6 @@
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
-import { Api } from "@/bereiche/Api";
-import { AssetsUndWerte } from "@/bereiche/AssetsUndWerte";
-import { Datenmodell } from "@/bereiche/Datenmodell";
-import { Dokumente } from "@/bereiche/Dokumente";
-import { Einstellungen } from "@/bereiche/Einstellungen";
-import { Monitoring } from "@/bereiche/Monitoring";
 import { KonnektorRahmen } from "@/layout/KonnektorRahmen";
 import { AnmeldungRoute } from "@/routes/AnmeldungRoute";
 import { KonnektorenRoute } from "@/routes/KonnektorenRoute";
@@ -45,6 +39,10 @@ function Sprache({ kinder }: { kinder: React.ReactNode }) {
   return kinder;
 }
 
+/*
+ * Die sechs Bereiche kommen als eigene Bündel nach, erst wenn sie gebraucht werden. Die
+ * Anmeldung und die Konnektorliste bleiben im Startbündel: sie sind der erste Bildschirm.
+ */
 const router = createBrowserRouter([
   { path: "/anmeldung", element: <AnmeldungRoute /> },
   {
@@ -57,12 +55,34 @@ const router = createBrowserRouter([
         element: <KonnektorRahmen />,
         children: [
           { index: true, element: <Navigate to="assets" replace /> },
-          { path: "assets", element: <AssetsUndWerte /> },
-          { path: "datenmodell", element: <Datenmodell /> },
-          { path: "dokumente", element: <Dokumente /> },
-          { path: "api", element: <Api /> },
-          { path: "monitoring", element: <Monitoring /> },
-          { path: "einstellungen", element: <Einstellungen /> },
+          {
+            path: "assets",
+            lazy: async () => ({
+              Component: (await import("@/bereiche/AssetsUndWerte")).AssetsUndWerte,
+            }),
+          },
+          {
+            path: "datenmodell",
+            lazy: async () => ({ Component: (await import("@/bereiche/Datenmodell")).Datenmodell }),
+          },
+          {
+            path: "dokumente",
+            lazy: async () => ({ Component: (await import("@/bereiche/Dokumente")).Dokumente }),
+          },
+          {
+            path: "api",
+            lazy: async () => ({ Component: (await import("@/bereiche/Api")).Api }),
+          },
+          {
+            path: "monitoring",
+            lazy: async () => ({ Component: (await import("@/bereiche/Monitoring")).Monitoring }),
+          },
+          {
+            path: "einstellungen",
+            lazy: async () => ({
+              Component: (await import("@/bereiche/Einstellungen")).Einstellungen,
+            }),
+          },
         ],
       },
     ],

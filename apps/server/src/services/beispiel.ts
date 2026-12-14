@@ -1,7 +1,7 @@
 import type { Kontext } from "../kontext.js";
 import { saeAus, type Aussaat } from "./aussaat.js";
 import { ergaenzeSprachen } from "./konnektorEinstellungen.js";
-import { legeKonnektorAn, listeKonnektoren, type Konnektor } from "./konnektoren.js";
+import { freierAnzeigename, legeKonnektorAn, type Konnektor } from "./konnektoren.js";
 
 /**
  * Ein kleiner, vollstaendig erfundener Bestand zum Ausprobieren: drei Antriebe in einer
@@ -56,12 +56,9 @@ const BEISPIEL: Aussaat = {
   ],
 };
 
-/** Legt den Beispielkonnektor an; heisst „Beispiel“ schon einer, dann „Beispiel 2“ und so weiter. */
+/** Legt den Beispielkonnektor an; heisst „Beispiel“ schon einer, dann „Beispiel (2)“ und so weiter. */
 export function legeBeispielAn(ctx: Kontext, mandantId: string, anzeigename: string): Konnektor {
-  const belegt = new Set(listeKonnektoren(ctx, mandantId).map((k) => k.anzeigename.toLowerCase()));
-  let name = anzeigename;
-  for (let n = 2; belegt.has(name.toLowerCase()); n += 1) name = `${anzeigename} ${String(n)}`;
-  const k = legeKonnektorAn(ctx, mandantId, name);
+  const k = legeKonnektorAn(ctx, mandantId, freierAnzeigename(ctx, mandantId, anzeigename));
   saeAus(ctx, mandantId, k.id, k.schluessel, BEISPIEL);
   ergaenzeSprachen(ctx, mandantId, k.id, ["de", "en"]);
   return k;

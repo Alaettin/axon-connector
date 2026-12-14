@@ -358,7 +358,6 @@ export function Datenmodell() {
                       className="mikro"
                       style={{
                         padding: "8px 14px",
-                        opacity: 0.82,
                         borderRight: "1px solid rgb(27 29 38 / 0.05)",
                       }}
                     >

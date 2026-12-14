@@ -31,7 +31,8 @@ export function Sprachknopf() {
         setUeber(false);
       }}
       title={t(ziel === "en" ? "sprache.nachEn" : "sprache.nachDe")}
-      aria-label={t(ziel === "en" ? "sprache.nachEn" : "sprache.nachDe")}
+      // Der Name beginnt mit dem sichtbaren Kürzel: wer per Sprache steuert, sagt, was er sieht.
+      aria-label={`${sprache.toUpperCase()}: ${t(ziel === "en" ? "sprache.nachEn" : "sprache.nachDe")}`}
       style={{
         display: "flex",
         alignItems: "center",

@@ -86,6 +86,8 @@ describe("Rundlauf", () => {
     const namen = listeKonnektoren(stand.ctx, probe.mandantId).map((k) => k.name);
     expect(namen).toContain("vn-produktdaten-01");
     expect(namen).toContain("vn-produktdaten-01-2");
+    const anzeige = listeKonnektoren(stand.ctx, probe.mandantId).map((k) => k.anzeigename);
+    expect(anzeige).toContain("vn-produktdaten-01 (2)");
     expect(erst.konnektorId).not.toBe(zweit.konnektorId);
   });
 

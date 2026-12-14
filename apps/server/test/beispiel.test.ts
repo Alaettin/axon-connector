@@ -61,7 +61,7 @@ describe("Beispielkonnektor", () => {
         })
       ).json() as { anzeigename: string };
     expect((await zweimal()).anzeigename).toBe("Beispiel");
-    expect((await zweimal()).anzeigename).toBe("Beispiel 2");
+    expect((await zweimal()).anzeigename).toBe("Beispiel (2)");
   });
 });
 

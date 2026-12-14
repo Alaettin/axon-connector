@@ -316,6 +316,7 @@ export function Api() {
                   </Knopf>
                 </div>
                 <textarea
+                  aria-label={t("api.anfragerumpf")}
                   value={rumpf}
                   onChange={(ev) => {
                     setRuempfe((r) => ({ ...r, [aktiv]: ev.target.value }));

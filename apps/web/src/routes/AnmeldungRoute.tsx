@@ -105,7 +105,7 @@ export function AnmeldungRoute() {
                   }}
                   className="flex w-full items-center justify-center gap-2 font-medium transition-colors"
                   style={{
-                    background: laeuft ? "rgb(0 165 135 / 0.55)" : "var(--c-akzent)",
+                    background: laeuft ? "rgb(0 131 108 / 0.55)" : "var(--c-akzent-knopf)",
                     color: "#fff",
                     borderRadius: "var(--radius-knopf)",
                     padding: "10px 16px",
@@ -139,7 +139,7 @@ export function AnmeldungRoute() {
                   disabled={laeuft}
                   className="mt-1 font-medium transition-colors"
                   style={{
-                    background: laeuft ? "rgb(0 165 135 / 0.55)" : "var(--c-akzent)",
+                    background: laeuft ? "rgb(0 131 108 / 0.55)" : "var(--c-akzent-knopf)",
                     color: "#fff",
                     borderRadius: "var(--radius-knopf)",
                     padding: "10px 16px",

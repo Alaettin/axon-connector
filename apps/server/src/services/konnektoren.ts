@@ -275,6 +275,20 @@ export function ersterAbruf(ctx: Kontext, mandantId: string, konnektorId: string
   return einzeln ?? null;
 }
 
+/**
+ * Der Wunschname, oder bei Gleichstand „Name (2)“, „Name (3)“: eine Schreibweise für alle
+ * Wege, auf denen ein Name doppelt ankommen kann (Beispiel, ZIP, Wiederherstellen).
+ */
+export function freierAnzeigename(ctx: Kontext, mandantId: string, wunsch: string): string {
+  const belegt = new Set(listeKonnektoren(ctx, mandantId).map((k) => k.anzeigename.toLowerCase()));
+  let name = wunsch;
+  for (let n = 2; belegt.has(name.toLowerCase()); n += 1) {
+    const zusatz = ` (${String(n)})`;
+    name = `${wunsch.slice(0, ANZEIGENAME_HOECHSTENS - zusatz.length)}${zusatz}`;
+  }
+  return name;
+}
+
 /** Wie lange ein entfernter Konnektor im Papierkorb bleibt. */
 export const PAPIERKORB_TAGE = 30;
 const PAPIERKORB_MS = PAPIERKORB_TAGE * 24 * 60 * 60 * 1000;
@@ -346,11 +360,7 @@ export function stelleWiederHer(ctx: Kontext, mandantId: string, id: string): Ko
     );
   }
 
-  const vergeben = new Set(listeKonnektoren(ctx, mandantId).map((x) => x.anzeigename.toLowerCase()));
-  let anzeigename = k.anzeigename;
-  for (let n = 2; vergeben.has(anzeigename.toLowerCase()); n += 1) {
-    anzeigename = `${k.anzeigename} (${String(n)})`.slice(0, ANZEIGENAME_HOECHSTENS);
-  }
+  const anzeigename = freierAnzeigename(ctx, mandantId, k.anzeigename);
 
   ctx.steuer.transaction((tx) => {
     tx.update(konnektoren)

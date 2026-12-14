@@ -7,7 +7,7 @@ import { holeBestand, holeDateien } from "./bestand.js";
 import { knotenAusPfaden } from "./knoten.js";
 import { entferneDatei, lisDateiInhalt, nimmDatei } from "./dateien.js";
 import { holeEinstellungen, setzeEinstellungen } from "./konnektorEinstellungen.js";
-import { entferneKonnektor, holeKonnektor, legeKonnektorAn, listeKonnektoren } from "./konnektoren.js";
+import { entferneKonnektor, holeKonnektor, legeKonnektorAn, freierAnzeigename } from "./konnektoren.js";
 
 /**
  * Export und Import eines Konnektors als **eine** ZIP-Datei.
@@ -331,12 +331,6 @@ function wirdVerwendet(ctx: Kontext, mandantId: string, konnektorId: string, dat
  * Fall ist genau der, ein Paket noch einmal einzulesen, um einen alten Stand danebenzulegen.
  */
 function naechsterName(ctx: Kontext, mandantId: string, vorschlag: string): string {
-  const belegt = new Set(listeKonnektoren(ctx, mandantId).map((k) => k.anzeigename.toLowerCase()));
-  if (!belegt.has(vorschlag.toLowerCase())) return vorschlag;
-  for (let n = 2; n < 1000; n += 1) {
-    const kandidat = `${vorschlag}-${String(n)}`;
-    if (!belegt.has(kandidat.toLowerCase())) return kandidat;
-  }
-  throw badRequest("name-belegt", "No free name found for the imported connector.");
+  return freierAnzeigename(ctx, mandantId, vorschlag);
 }
 

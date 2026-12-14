@@ -503,7 +503,7 @@ export function Knopf({
 }) {
   const stile: Record<string, CSSProperties> = {
     haupt: {
-      background: disabled === true ? "var(--c-rand-feld)" : "var(--c-akzent)",
+      background: disabled === true ? "var(--c-rand-feld)" : "var(--c-akzent-knopf)",
       border: "1px solid transparent",
       color: "#fff",
       fontWeight: 600,
@@ -1078,35 +1078,21 @@ export function KopierKnopf({ text, titel }: { text: string; titel?: string }) {
  * dasteht. Wer das einmal liest, glaubt beim zweiten Mal auch dem richtigen Leerzustand
  * nicht mehr.
  *
- * `prefers-reduced-motion` schaltet die Drehung ab, das steht in `tokens.css` global.
+ * `prefers-reduced-motion` hält den Schimmer an, das steht in `tokens.css` global.
  */
-export function Ladeanzeige({ text }: { text?: string }) {
+export function Ladeanzeige({ text, zeilen = 5 }: { text?: string; zeilen?: number }) {
+  // Ein Skelett in der Form einer Liste: der Bildschirm springt beim Eintreffen der Daten
+  // nicht von einem Kreisel in der Mitte auf Zeilen oben. Der Text bleibt für Vorleser.
+  const breiten = [62, 48, 71, 39, 56, 66, 44];
   return (
-    <div
-      role="status"
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 14,
-        padding: "64px 24px",
-      }}
-    >
-      <span
-        aria-hidden
-        style={{
-          width: 26,
-          height: 26,
-          borderRadius: "50%",
-          border: "2px solid rgb(27 29 38 / 0.088)",
-          borderTopColor: "var(--c-akzent)",
-          animation: "axon-dreh 780ms linear infinite",
-        }}
-      />
-      {text !== undefined && (
-        <span style={{ fontSize: "var(--t-body)", color: "var(--c-schrift-still)" }}>{text}</span>
-      )}
+    <div role="status" style={{ display: "flex", flexDirection: "column", padding: "8px 0" }}>
+      {Array.from({ length: zeilen }, (_, i) => (
+        <div key={i} aria-hidden className="skelett-zeile">
+          <span className="skelett" style={{ width: `${String(breiten[i % breiten.length])}%` }} />
+          <span className="skelett" style={{ width: 90, marginLeft: "auto" }} />
+        </div>
+      ))}
+      {text !== undefined && <span className="sr-only">{text}</span>}
     </div>
   );
 }

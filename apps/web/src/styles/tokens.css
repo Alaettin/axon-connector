@@ -36,6 +36,8 @@
   /* Zustaende */
   --c-akzent: #00a587;
   --c-akzent-hover: #00846d;
+  /* Fläche unter weißer Schrift: das Markengrün erreicht dort nur 3,1:1, dieses 4,7:1 (WCAG AA). */
+  --c-akzent-knopf: #00836c;
   /* Gruen als Schrift auf Weiss: PF Green selbst hat nur 3,1:1, das hier 5,3:1. */
   --c-akzent-hell: #00745f;
   --c-akzent-flaeche: #e5f6f2;
@@ -236,16 +238,6 @@
   *::after {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
-  }
-}
-
-/*
-  Die Drehung des Ladehinweises. Eine einzige Bewegung im ganzen Bestand; der Block weiter
-  oben schaltet sie bei `prefers-reduced-motion` mit ab.
-*/
-@keyframes axon-dreh {
-  to {
-    transform: rotate(360deg);
   }
 }
 
@@ -1145,4 +1137,34 @@ a:focus-visible,
 }
 .hinweis-zeile:hover {
   background: var(--c-akzent-flaeche);
+}
+
+/* Ladeskelett: graue Balken in der Form der kommenden Zeilen, mit sanftem Schimmer. */
+.skelett-zeile {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 16px;
+  border-bottom: 1px solid rgb(27 29 38 / 0.045);
+}
+.skelett {
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: linear-gradient(
+    90deg,
+    rgb(27 29 38 / 0.06) 0%,
+    rgb(27 29 38 / 0.11) 50%,
+    rgb(27 29 38 / 0.06) 100%
+  );
+  background-size: 200% 100%;
+  animation: axon-schimmer 1400ms ease-in-out infinite;
+}
+@keyframes axon-schimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
 }

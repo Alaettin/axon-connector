@@ -113,3 +113,35 @@ test("Raster: ein Hinweis springt zur betroffenen Spalte", async ({ page, playwr
   await expect(page.getByText("1 Asset ohne Werte")).toHaveCount(0);
   await expect(page.getByText("LEER-001", { exact: true }).first()).toBeInViewport();
 });
+
+test("ZIP: herunterladen und als neuen Konnektor wieder einlesen", async ({
+  page,
+  playwright,
+}, testInfo) => {
+  const anfrage = await playwright.request.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    storageState: testInfo.project.use.storageState,
+  });
+  const name = `Abnahme ZIP ${String(Date.now())}`;
+  const k = (await (await anfrage.post("/api/konnektoren/beispiel", { data: { name } })).json()) as {
+    id: string;
+  };
+  angelegt.push(k.id);
+  await anfrage.dispose();
+
+  await page.goto(`/k/${k.id}/einstellungen`);
+  const laden = page.waitForEvent("download");
+  await page.getByRole("button", { name: "ZIP herunterladen" }).click();
+  const datei = testInfo.outputPath("paket.zip");
+  await (await laden).saveAs(datei);
+
+  await page.goto("/konnektoren");
+  await page.locator('input[type="file"][accept=".zip"]').setInputFiles(datei);
+  await page.waitForURL((url) => url.pathname.endsWith("/assets") && !url.pathname.includes(k.id), {
+    timeout: 15_000,
+  });
+  angelegt.push(/\/k\/([^/]+)\/assets/.exec(page.url())?.[1] ?? "");
+  // Derselbe Name ist vergeben, also kommt die Kopie mit Nummer, und mit allen Daten.
+  await expect(page.getByRole("button", { name: `${name} (2)` })).toBeVisible();
+  await expect(page.getByText("SM-1000-001", { exact: true }).first()).toBeVisible();
+});
