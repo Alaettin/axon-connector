@@ -61,15 +61,60 @@ describe("Konnektoren ueber die Schnittstelle", () => {
     expect(k.basisAdresse).toContain(`/c/${k.schluessel}/vn-produktdaten-01`);
   });
 
-  it("weist unzulaessige Zeichen im Namen zurueck", async () => {
+  it("nimmt einen freien Namen und leitet das Adresskuerzel daraus ab", async () => {
     const antwort = await stand.app.inject({
       method: "POST",
       url: "/api/konnektoren",
       headers: { cookie: kekse },
-      payload: { name: "mit leerzeichen" },
+      payload: { name: "Pumpen Übersicht Süd" },
+    });
+    expect(antwort.statusCode).toBe(201);
+    const k = antwort.json() as { name: string; anzeigename: string; basisAdresse: string; schluessel: string };
+    expect(k.anzeigename).toBe("Pumpen Übersicht Süd");
+    expect(k.name).toBe("pumpen-uebersicht-sued");
+    expect(k.basisAdresse).toContain(`/c/${k.schluessel}/pumpen-uebersicht-sued`);
+  });
+
+  it("macht ein abgeleitetes Kuerzel eindeutig, statt abzulehnen", async () => {
+    const anlegen = (name: string) =>
+      stand.app.inject({
+        method: "POST",
+        url: "/api/konnektoren",
+        headers: { cookie: kekse },
+        payload: { name },
+      });
+    expect((await anlegen("Pumpe A")).json()).toMatchObject({ name: "pumpe-a" });
+    expect((await anlegen("pumpe-a")).json()).toMatchObject({ name: "pumpe-a-2" });
+  });
+
+  it("weist unzulaessige Zeichen in einem ausdruecklichen Kuerzel zurueck", async () => {
+    const antwort = await stand.app.inject({
+      method: "POST",
+      url: "/api/konnektoren",
+      headers: { cookie: kekse },
+      payload: { name: "Mit Kuerzel", kuerzel: "mit leerzeichen" },
     });
     expect(antwort.statusCode).toBe(400);
     expect(antwort.json()).toMatchObject({ code: "name-unzulaessig" });
+  });
+
+  it("benennt um, ohne dass sich die Basis-Adresse aendert", async () => {
+    const erst = (
+      await stand.app.inject({
+        method: "POST",
+        url: "/api/konnektoren",
+        headers: { cookie: kekse },
+        payload: { name: "Alt" },
+      })
+    ).json() as { id: string; basisAdresse: string };
+    const neu = await stand.app.inject({
+      method: "PUT",
+      url: `/api/konnektoren/${erst.id}`,
+      headers: { cookie: kekse },
+      payload: { name: "Neu und schöner" },
+    });
+    expect(neu.statusCode).toBe(200);
+    expect(neu.json()).toMatchObject({ anzeigename: "Neu und schöner", basisAdresse: erst.basisAdresse });
   });
 
   it("laesst denselben Namen nicht zweimal zu", async () => {

@@ -1,0 +1,67 @@
+import { expect, test } from "@playwright/test";
+import { loescheKonnektor } from "./hilfen";
+
+/**
+ * Die Konnektorliste als Einstieg: anlegen per Dialog, umbenennen, Beispiel, entfernen.
+ *
+ * Angelegt wird hier bewusst über die Oberfläche, denn das Anlegen ist der Gegenstand.
+ * Aufgeräumt wird über die Schnittstelle, auch wenn ein Schritt scheitert.
+ */
+
+const angelegt: string[] = [];
+
+test.afterAll(async ({ playwright }, testInfo) => {
+  const anfrage = await playwright.request.newContext({
+    baseURL: testInfo.project.use.baseURL,
+    storageState: testInfo.project.use.storageState,
+  });
+  for (const id of angelegt) await loescheKonnektor(anfrage, id);
+  await anfrage.dispose();
+});
+
+test("Liste: ein Name mit Leerzeichen wird angelegt, umbenannt und entfernt", async ({ page }) => {
+  const stempel = String(Date.now());
+  const name = `Abnahme Pumpen Süd ${stempel}`;
+
+  await page.goto("/konnektoren");
+  await page.getByRole("button", { name: "Neuer Konnektor" }).click();
+  const dialog = page.getByRole("dialog", { name: "Neuer Konnektor" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill(name);
+  // Die Vorschau zeigt das Kürzel, das der Server ableitet.
+  await expect(dialog.getByText(`…/abnahme-pumpen-sued-${stempel}/`)).toBeVisible();
+  await dialog.getByRole("button", { name: "Anlegen", exact: true }).click();
+
+  await page.waitForURL("**/k/*/assets", { timeout: 15_000 });
+  const id = /\/k\/([^/]+)\/assets/.exec(page.url())?.[1] ?? "";
+  angelegt.push(id);
+  await expect(page.getByText(name).first()).toBeVisible();
+
+  // Umbenennen ändert den Namen, nicht die Adresse.
+  await page.goto(`/k/${id}/einstellungen`);
+  const adresse = await page.getByText(`/abnahme-pumpen-sued-${stempel}`).first().textContent();
+  const feld = page.getByRole("textbox", { name: "Name" });
+  await feld.fill(`${name} neu`);
+  await page.getByRole("button", { name: "Speichern" }).first().click();
+  await expect(page).toHaveTitle(new RegExp(`${name} neu`));
+  await expect(page.getByText(`/abnahme-pumpen-sued-${stempel}`).first()).toHaveText(adresse ?? "");
+
+  // Entfernen aus der Liste.
+  await page.goto("/konnektoren");
+  await page.getByRole("button", { name: `Aktionen für „${name} neu"` }).click();
+  await page.getByRole("menuitem", { name: "Entfernen" }).click();
+  await page.getByRole("button", { name: "Entfernen", exact: true }).last().click();
+  await expect(page.getByText(`${name} neu`, { exact: true })).toHaveCount(0);
+});
+
+test("Liste: das Beispiel führt in einen fertigen Konnektor", async ({ page }) => {
+  await page.goto("/konnektoren");
+  await page.getByRole("button", { name: "Neuer Konnektor" }).click();
+  await page
+    .getByRole("dialog", { name: "Neuer Konnektor" })
+    .getByRole("button", { name: "Beispiel anlegen" })
+    .click();
+
+  await page.waitForURL("**/k/*/assets", { timeout: 15_000 });
+  angelegt.push(/\/k\/([^/]+)\/assets/.exec(page.url())?.[1] ?? "");
+  await expect(page.getByText("SM-1000-001", { exact: true }).first()).toBeVisible();
+});

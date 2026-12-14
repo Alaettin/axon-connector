@@ -55,3 +55,19 @@ export function setzeEinstellungen(
   neueFassung(ctx, mandantId, konnektorId, k.schluessel);
   return neu;
 }
+
+/**
+ * Nimmt Sprachen in die gepflegte Liste auf, ohne vorhandene zu entfernen. Nach einem Import
+ * soll die Liste zeigen, was in den Daten steht, statt „Noch keine Sprache“.
+ */
+export function ergaenzeSprachen(
+  ctx: Kontext,
+  mandantId: string,
+  konnektorId: string,
+  sprachen: readonly string[],
+): void {
+  const bisher = holeEinstellungen(ctx, mandantId, konnektorId).sprachen;
+  const fehlend = sprachen.filter((s) => s !== "" && !bisher.includes(s));
+  if (fehlend.length === 0) return;
+  setzeEinstellungen(ctx, mandantId, konnektorId, { sprachen: [...bisher, ...fehlend] });
+}

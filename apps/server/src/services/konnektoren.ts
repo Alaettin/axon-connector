@@ -24,10 +24,54 @@ import { fuehreAssetsNach, kontingentstand } from "./mandanten.js";
  */
 const NAME_ERLAUBT = /^[A-Za-z0-9_-]+$/;
 
+/** Hoechstlaenge des Anzeigenamens. */
+const ANZEIGENAME_HOECHSTENS = 80;
+
+/**
+ * Leitet aus einem Anzeigenamen ein Adresskuerzel ab: "Pumpen Demo Ö" wird "pumpen-demo-oe".
+ * Leer bleibt nichts uebrig, dann heisst es "konnektor".
+ */
+export function kuerzelAus(anzeigename: string): string {
+  const k = anzeigename
+    .toLowerCase()
+    .replaceAll("ä", "ae")
+    .replaceAll("ö", "oe")
+    .replaceAll("ü", "ue")
+    .replaceAll("ß", "ss")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9_]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/, "");
+  return k === "" ? "konnektor" : k;
+}
+
+function pruefeAnzeigename(anzeigename: string): string {
+  const n = anzeigename.trim();
+  if (n === "") throw badRequest("name-fehlt", "A connector name is required.");
+  if (n.length > ANZEIGENAME_HOECHSTENS) {
+    throw badRequest("name-zu-lang", `A connector name has at most ${String(ANZEIGENAME_HOECHSTENS)} characters.`);
+  }
+  return n;
+}
+
+/** Wirft 409, wenn ein anderer Konnektor des Bereichs schon so heisst (ohne Gross/klein). */
+function pruefeNameFrei(ctx: Kontext, mandantId: string, anzeigename: string, ausser?: string) {
+  const klein = anzeigename.toLowerCase();
+  const belegt = listeKonnektoren(ctx, mandantId).some(
+    (k) => k.id !== ausser && k.anzeigename.toLowerCase() === klein,
+  );
+  if (belegt) throw conflict("name-belegt", "A connector with this name already exists.");
+}
+
 export interface Konnektor {
   readonly id: string;
   readonly schluessel: string;
+  /** Das Adresskuerzel, zweites Segment der Basis-Adresse. */
   readonly name: string;
+  /** Der Name in der Oberflaeche; bei alten Konnektoren gleich dem Kuerzel. */
+  readonly anzeigename: string;
   readonly status: string;
   readonly angelegtAm: number;
   readonly geaendertAm: number;
@@ -39,6 +83,7 @@ export function listeKonnektoren(ctx: Kontext, mandantId: string): Konnektor[] {
       id: konnektoren.id,
       schluessel: konnektoren.schluessel,
       name: konnektoren.name,
+      anzeigename: sql<string>`coalesce(${konnektoren.anzeigename}, ${konnektoren.name})`,
       status: konnektoren.status,
       angelegtAm: konnektoren.angelegtAm,
       geaendertAm: konnektoren.geaendertAm,
@@ -68,6 +113,7 @@ export function holeKonnektor(ctx: Kontext, mandantId: string, id: string): Konn
       id: konnektoren.id,
       schluessel: konnektoren.schluessel,
       name: konnektoren.name,
+      anzeigename: sql<string>`coalesce(${konnektoren.anzeigename}, ${konnektoren.name})`,
       status: konnektoren.status,
       angelegtAm: konnektoren.angelegtAm,
       geaendertAm: konnektoren.geaendertAm,
@@ -79,13 +125,24 @@ export function holeKonnektor(ctx: Kontext, mandantId: string, id: string): Konn
   return treffer;
 }
 
-export function legeKonnektorAn(ctx: Kontext, mandantId: string, name: string): Konnektor {
-  if (!NAME_ERLAUBT.test(name)) {
+/**
+ * Legt einen Konnektor an. Der Anzeigename ist frei; das Adresskuerzel kommt aus `kuerzel`
+ * oder wird aus dem Anzeigenamen abgeleitet und bei Bedarf mit -2, -3 eindeutig gemacht.
+ */
+export function legeKonnektorAn(
+  ctx: Kontext,
+  mandantId: string,
+  anzeigenameRoh: string,
+  kuerzel?: string,
+): Konnektor {
+  const anzeigename = pruefeAnzeigename(anzeigenameRoh);
+  if (kuerzel !== undefined && !NAME_ERLAUBT.test(kuerzel)) {
     throw badRequest(
       "name-unzulaessig",
-      "Only letters, digits, hyphen and underscore are allowed in a connector name.",
+      "Only letters, digits, hyphen and underscore are allowed in a connector address name.",
     );
   }
+  pruefeNameFrei(ctx, mandantId, anzeigename);
 
   const stand = kontingentstand(ctx, mandantId);
   if (stand.konnektoren.belegt >= stand.konnektoren.grenze) {
@@ -95,13 +152,17 @@ export function legeKonnektorAn(ctx: Kontext, mandantId: string, name: string): 
     );
   }
 
-  const vorhanden = ctx.steuer
-    .select({ id: konnektoren.id })
-    .from(konnektoren)
-    .where(and(eq(konnektoren.mandantId, mandantId), eq(konnektoren.name, name)))
-    .get();
-  if (vorhanden !== undefined) {
-    throw conflict("name-belegt", "A connector with this name already exists.");
+  const kuerzelBelegt = new Set(listeKonnektoren(ctx, mandantId).map((k) => k.name));
+  let name: string;
+  if (kuerzel !== undefined) {
+    if (kuerzelBelegt.has(kuerzel)) {
+      throw conflict("kuerzel-belegt", "A connector with this address name already exists.");
+    }
+    name = kuerzel;
+  } else {
+    const basis = kuerzelAus(anzeigename);
+    name = basis;
+    for (let n = 2; kuerzelBelegt.has(name); n += 1) name = `${basis}-${String(n)}`;
   }
 
   const id = randomUUID();
@@ -113,13 +174,31 @@ export function legeKonnektorAn(ctx: Kontext, mandantId: string, name: string): 
   const schluessel = randomUUID();
 
   ctx.steuer.transaction((tx) => {
-    tx.insert(konnektoren).values({ id, schluessel, mandantId, name }).run();
+    tx.insert(konnektoren).values({ id, schluessel, mandantId, name, anzeigename }).run();
     tx.update(zaehler)
       .set({ konnektoren: sql`${zaehler.konnektoren} + 1` })
       .where(eq(zaehler.mandantId, mandantId))
       .run();
   });
 
+  return holeKonnektor(ctx, mandantId, id);
+}
+
+/** Aendert den Anzeigenamen. Das Adresskuerzel bleibt, die Basis-Adresse also auch. */
+export function benenneKonnektorUm(
+  ctx: Kontext,
+  mandantId: string,
+  id: string,
+  anzeigenameRoh: string,
+): Konnektor {
+  holeKonnektor(ctx, mandantId, id);
+  const anzeigename = pruefeAnzeigename(anzeigenameRoh);
+  pruefeNameFrei(ctx, mandantId, anzeigename, id);
+  ctx.steuer
+    .update(konnektoren)
+    .set({ anzeigename, geaendertAm: Date.now() })
+    .where(and(eq(konnektoren.mandantId, mandantId), eq(konnektoren.id, id)))
+    .run();
   return holeKonnektor(ctx, mandantId, id);
 }
 

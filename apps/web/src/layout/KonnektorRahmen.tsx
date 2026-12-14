@@ -224,6 +224,7 @@ export function KonnektorRahmen() {
       id: konnektorId ?? "",
       schluessel: "",
       name: "",
+      anzeigename: "",
       angelegtAm: 0,
       geaendertAm: 0,
       basisAdresse: "",
@@ -237,7 +238,7 @@ export function KonnektorRahmen() {
   };
 
   return (
-    <Rahmen laeuft={laeuft}>
+    <Rahmen laeuft={laeuft} name={konnektor?.anzeigename}>
       <Wechselwaechter />
       {fehler !== null ? (
         <div role="alert" style={{ padding: 22, color: "var(--c-fehler-text)" }}>

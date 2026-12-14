@@ -6,6 +6,8 @@
  * Browser.
  */
 
+import i18n from "@/i18n";
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -18,36 +20,18 @@ export class ApiError extends Error {
   }
 
   /**
-   * Der Satz auf Deutsch.
+   * Der Satz in der Sprache der Oberfläche.
    *
-   * Der Server liefert einen stabilen `code` und eine englische Meldung fuer Protokolle,
-   * uebersetzt wird hier. Kennt die Tabelle den Code nicht, bleibt die Rohmeldung stehen:
-   * eine erfundene Uebersetzung waere schlechter als eine englische, die stimmt.
-   *
-   * Eine echte Sprachschicht kommt mit dem Umschalter DE und EN in Auftrag 3. Bis dahin
-   * ist diese Tabelle der Ort, an dem Fehlermeldungen deutsch werden.
+   * Der Server liefert einen stabilen `code` und eine englische Meldung für Protokolle,
+   * übersetzt wird hier über `serverfehler.<code>`. Kennt das Wörterbuch den Code nicht,
+   * bleibt die Rohmeldung stehen: eine erfundene Übersetzung wäre schlechter als eine
+   * englische, die stimmt.
    */
   get text(): string {
-    return SAETZE[this.code] ?? this.message;
+    const schluessel = `serverfehler.${this.code}`;
+    return i18n.exists(schluessel) ? i18n.t(schluessel) : this.message;
   }
 }
-
-const SAETZE: Readonly<Record<string, string>> = {
-  "nicht-angemeldet": "Nicht angemeldet.",
-  "anmeldung-falsch": "Benutzername oder Passwort stimmt nicht.",
-  "benutzerdaten-fehlen": "Benutzername und Passwort werden gebraucht.",
-  "anmeldung-ueber-hub": "Dieser Dienst meldet über AXON Studio an.",
-  "kein-hub": "Dieser Dienst meldet mit einem Passwort an.",
-  "name-fehlt": "Ein Name wird gebraucht.",
-  "name-belegt": "Diesen Namen gibt es schon.",
-  "name-unzulaessig": "Erlaubt sind Buchstaben, Ziffern, Bindestrich und Unterstrich.",
-  "konnektor-unbekannt": "Diesen Konnektor gibt es nicht.",
-  "datei-unbekannt": "Diese Datei gibt es nicht.",
-  "kontingent-erschoepft": "Die Grenze dieses Arbeitsbereichs ist erreicht.",
-  "mandant-stillgelegt": "Dieser Arbeitsbereich ist stillgelegt.",
-  "route-unbekannt": "Diese Adresse gibt es nicht.",
-  serverfehler: "Unerwarteter Fehler im Dienst.",
-};
 
 interface Optionen {
   readonly method?: "GET" | "POST" | "PUT" | "DELETE";

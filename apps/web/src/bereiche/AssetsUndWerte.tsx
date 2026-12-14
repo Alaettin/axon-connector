@@ -29,6 +29,7 @@ import {
   ankerVon,
 } from "@/bausteine/Bausteine";
 import { Griff, Menue, randRollen, stelleAusLuecke } from "@/bausteine/Ziehen";
+import { Excelvorschau, useExcelweg } from "@/components/Excelweg";
 import {
   bereichVon,
   fuellPaare,
@@ -136,12 +137,14 @@ function istHierarchieSchluessel(schluessel: string): boolean {
 export function AssetsUndWerte() {
   const { t } = useTranslation();
   const {
+    konnektor,
     bestand,
     dateien: geladeneDateien,
     neuLaden,
     senden,
     setAssetauswahl,
   } = useOutletContext<BereichKontext>();
+  const excel = useExcelweg(konnektor.id, () => neuLaden(true));
   /*
    * Die Dateien kommen aus dem Rahmen, nicht aus einem eigenen Ladeweg. Der eigene lud nur
    * beim Betreten des Bereichs: eine gerade hochgeladene Datei war in der Dokumentwahl nicht
@@ -1172,18 +1175,20 @@ export function AssetsUndWerte() {
             titel={t("assets.leerTitel")}
             text={t("assets.leerText")}
             aktion={
-              /*
-                Eine Excel-Tabelle liest man seit dem 11.12.2026 in den Einstellungen ein; der
-                Leerzustand sagt das im Text und bietet hier den Weg ohne Tabelle.
-              */
-              <Knopf
-                art="haupt"
-                onClick={() => {
-                  setNeuesAsset("");
-                }}
-              >
-                {t("assets.assetAnlegen")}
-              </Knopf>
+              <span style={{ display: "flex", gap: 8 }}>
+                <Knopf art="haupt" onClick={excel.waehlen}>
+                  {t("assets.excelImport")}
+                </Knopf>
+                <Knopf
+                  onClick={() => {
+                    setNeuesAsset("");
+                  }}
+                >
+                  {t("assets.assetAnlegen")}
+                </Knopf>
+                {/* Das Dateifeld des Excel-Wegs; sichtbar sind nur die beiden Knöpfe. */}
+                <span hidden>{excel.knoepfe}</span>
+              </span>
             }
           />
         </Glaskarte>
@@ -1877,6 +1882,7 @@ export function AssetsUndWerte() {
         />
       )}
 
+      {(excel.gelesen !== null || excel.fehler !== null) && <Excelvorschau weg={excel} />}
     </div>
   );
 }

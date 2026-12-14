@@ -77,12 +77,21 @@ export function Einstellungen() {
 
       {fehler !== null && <span role="alert" style={{ color: "var(--c-fehler-text)" }}>{fehler}</span>}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 14, maxWidth: 820, paddingBottom: 8 }}>
-        <Karte titel={t("einstellungen.zugangTitel")} hinweis={t("einstellungen.zugangHinweis")}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 14, paddingBottom: 8 }}>
+        <Namenskarte
+          name={konnektor.anzeigename}
+          speichern={async (neu) => {
+            await api(`/api/konnektoren/${konnektor.id}`, { method: "PUT", body: { name: neu } });
+            await neuLaden(true);
+          }}
+        />
+
+        <Karte
+          titel={t("einstellungen.zugangTitel")}
+          satz={t("einstellungen.zugangSatz")}
+          hinweis={t("einstellungen.zugangHinweis")}
+        >
           <div style={{ padding: "16px 20px 18px", display: "flex", flexDirection: "column", gap: 12 }}>
-            <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.5, color: "var(--c-schrift-still)", textWrap: "pretty" }}>
-              {t("einstellungen.zugangSatz")}
-            </span>
             <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               <span
                 className="font-mono"
@@ -357,7 +366,7 @@ export function Einstellungen() {
           dunkeln
           art="gefahr"
           knopf={t("einstellungen.entfernenEndgueltig")}
-          titel={t("einstellungen.entfernenFrageTitel", { name: konnektor.name })}
+          titel={t("einstellungen.entfernenFrageTitel", { name: konnektor.anzeigename })}
           text={t("einstellungen.entfernenFrageText")}
           ja={() => {
             void (async () => {
@@ -403,6 +412,57 @@ export function Einstellungen() {
   );
 }
 
+/** Der Anzeigename, umbenennbar. Die Adresse hängt am Kürzel und ändert sich nicht. */
+function Namenskarte({ name, speichern }: { name: string; speichern: (neu: string) => Promise<void> }) {
+  const { t } = useTranslation();
+  const [wert, setWert] = useState(name);
+  const [fehler, setFehler] = useState<string | null>(null);
+  const [laeuft, setLaeuft] = useState(false);
+  useEffect(() => {
+    setWert(name);
+  }, [name]);
+  const geaendert = wert.trim() !== "" && wert.trim() !== name;
+
+  async function absenden(e: React.FormEvent) {
+    e.preventDefault();
+    if (!geaendert) return;
+    setFehler(null);
+    setLaeuft(true);
+    try {
+      await speichern(wert.trim());
+    } catch (ursache) {
+      setFehler(ursache instanceof ApiError ? ursache.text : t("fehler.speichern"));
+    } finally {
+      setLaeuft(false);
+    }
+  }
+
+  return (
+    <Karte titel={t("einstellungen.nameTitel")} satz={t("einstellungen.nameSatz")}>
+      <form onSubmit={(e) => void absenden(e)} style={{ padding: "16px 20px 18px", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <input
+          value={wert}
+          maxLength={80}
+          aria-label={t("einstellungen.nameTitel")}
+          onChange={(e) => {
+            setWert(e.target.value);
+          }}
+          className="feld"
+          style={{ flex: 1, minWidth: 240 }}
+        />
+        <Knopf art="haupt" typ="submit" disabled={!geaendert || laeuft}>
+          {t("allgemein.speichern")}
+        </Knopf>
+        {fehler !== null && (
+          <span role="alert" style={{ flexBasis: "100%", color: "var(--c-fehler-text)", fontSize: "var(--t-ui)" }}>
+            {fehler}
+          </span>
+        )}
+      </form>
+    </Karte>
+  );
+}
+
 function Karte({
   titel,
   satz,
@@ -416,13 +476,13 @@ function Karte({
 }) {
   return (
     <Glaskarte style={{ overflow: "hidden" }}>
-      <div style={{ padding: "15px 20px 14px", borderBottom: "1px solid rgb(27 29 38 / 0.066)", display: "flex", alignItems: "baseline", gap: 14, flexWrap: "wrap" }}>
+      <div style={{ padding: "16px 20px 14px", borderBottom: "1px solid var(--glas-rand)", display: "flex", flexDirection: "column", gap: 4 }}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
-          <span className="mikro" style={{ color: "var(--c-schrift)", fontWeight: 700 }}>{titel}</span>
+          <h2 style={{ margin: 0, fontSize: "var(--t-body)", fontWeight: 600, color: "var(--c-schrift)" }}>{titel}</h2>
           {hinweis !== undefined && <Hinweiszeichen text={hinweis} />}
         </span>
         {satz !== undefined && (
-          <span style={{ fontSize: "var(--t-ui)", opacity: 0.68, lineHeight: 1.5, textWrap: "pretty", flex: 1, minWidth: 240 }}>
+          <span style={{ fontSize: "var(--t-ui)", color: "var(--c-schrift-still)", lineHeight: 1.5, textWrap: "pretty" }}>
             {satz}
           </span>
         )}

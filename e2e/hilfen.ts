@@ -30,13 +30,7 @@ export async function legeKonnektorAn(anfrage: APIRequestContext, name: string):
   return (await antwort.json()) as Angelegt;
 }
 
-/**
- * Ein Name, den der Dienst annimmt und der zwei Laeufe nicht kollidieren laesst.
- *
- * Der Name steht in der oeffentlichen Adresse (`/c/{schluessel}/{name}`), deshalb laesst der
- * Dienst nur Buchstaben, Ziffern, Bindestrich und Unterstrich zu. Ein Leerzeichen kostet
- * einen 400er, und der sieht in der Abnahme wie ein Fehler im Programm aus.
- */
+/** Ein Name, der zwei Läufe nicht kollidieren lässt. */
 export function abnahmeName(zweck: string): string {
   return `abnahme-${zweck}-${String(Date.now())}`;
 }

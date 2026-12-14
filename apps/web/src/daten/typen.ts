@@ -3,7 +3,10 @@
 export interface Konnektor {
   id: string;
   schluessel: string;
+  /** Das Adresskürzel in der Basis-Adresse. */
   name: string;
+  /** Der Name, den die Oberfläche zeigt. */
+  anzeigename: string;
   angelegtAm: number;
   geaendertAm: number;
   basisAdresse: string;

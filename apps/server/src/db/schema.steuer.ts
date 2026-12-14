@@ -96,6 +96,8 @@ export const konnektoren = sqliteTable(
       .references(() => mandanten.id, { onDelete: "cascade" }),
     /** Das zweite Pfadsegment der Basis-Adresse. Nur `A-Za-z0-9_-`. */
     name: text("name").notNull(),
+    /** Der Name, wie ihn die Oberflaeche zeigt; frei waehlbar. Leer bei Konnektoren von vor dem 14.12.2026, dann gilt `name`. */
+    anzeigename: text("anzeigename"),
     /** `entwurf` oder `aktiv`. */
     status: text("status").notNull().default("entwurf"),
     /** Die Fassung der Konnektor-Spezifikation, die dieser Konnektor bedient. */

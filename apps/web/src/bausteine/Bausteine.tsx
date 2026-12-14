@@ -335,6 +335,8 @@ export function Segmentgruppe<T extends string>({
       {werte.map((w) => (
         <button
           key={w.schluessel}
+          type="button"
+          aria-pressed={gewaehlt === w.schluessel}
           onClick={() => {
             setzen(w.schluessel);
           }}
@@ -346,8 +348,8 @@ export function Segmentgruppe<T extends string>({
             fontWeight: 600,
             fontSize: klein ? "12px" : "var(--t-ui)",
             cursor: "pointer",
-            background: gewaehlt === w.schluessel ? "var(--c-schrift)" : "transparent",
-            color: gewaehlt === w.schluessel ? "#fff" : "var(--c-schrift)",
+            background: gewaehlt === w.schluessel ? "var(--c-akzent-flaeche)" : "transparent",
+            color: gewaehlt === w.schluessel ? "var(--c-akzent-hell)" : "var(--c-schrift-still)",
             transition: "color var(--dauer) var(--kurve), background var(--dauer) var(--kurve)",
           }}
         >
@@ -436,6 +438,7 @@ export function Suchfeld({
 }) {
   return (
     <div
+      className="suchfeld"
       style={{
         display: "flex",
         alignItems: "center",
@@ -676,6 +679,7 @@ export function Dialog({
       <div
         role="dialog"
         aria-modal
+        aria-label={titel}
         onClick={(e) => {
           e.stopPropagation();
         }}

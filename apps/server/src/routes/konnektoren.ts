@@ -23,12 +23,14 @@ import {
   zerlegeBlatt,
 } from "../services/excel.js";
 import { baueP, lisP } from "../services/paket.js";
-import { holeEinstellungen, setzeEinstellungen } from "../services/konnektorEinstellungen.js";
+import { legeBeispielAn } from "../services/beispiel.js";
+import { ergaenzeSprachen, holeEinstellungen, setzeEinstellungen } from "../services/konnektorEinstellungen.js";
 import {
   entferneKonnektor,
   erneuereSchluessel,
   holeKonnektor,
   legeKonnektorAn,
+  benenneKonnektorUm,
   assetsJeKonnektor,
   listeKonnektoren,
   type Konnektor,
@@ -189,19 +191,41 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
      */
     scope.post("/api/konnektoren", (req, reply) => {
       const m = mandant(ctx, req);
-      const body = (req.body ?? {}) as { name?: unknown };
-      if (typeof body.name !== "string" || body.name.trim() === "") {
+      const body = (req.body ?? {}) as { name?: unknown; kuerzel?: unknown };
+      if (typeof body.name !== "string") {
         throw badRequest("name-fehlt", "A connector name is required.");
       }
-      const k = legeKonnektorAn(ctx, m, body.name.trim());
+      const kuerzel =
+        typeof body.kuerzel === "string" && body.kuerzel.trim() !== "" ? body.kuerzel.trim() : undefined;
+      const k = legeKonnektorAn(ctx, m, body.name, kuerzel);
       void reply.code(201);
       return nachAussen(req, ctx, k);
+    });
+
+    /** Ein Beispielkonnektor mit erfundenen Daten, zum Ausprobieren ohne eigene Tabelle. */
+    scope.post("/api/konnektoren/beispiel", (req, reply) => {
+      const m = mandant(ctx, req);
+      const body = (req.body ?? {}) as { name?: unknown };
+      const name = typeof body.name === "string" && body.name.trim() !== "" ? body.name.trim() : "Beispiel";
+      void reply.code(201);
+      return nachAussen(req, ctx, legeBeispielAn(ctx, m, name));
     });
 
     scope.get("/api/konnektoren/:id", (req) => {
       const m = mandant(ctx, req);
       const { id } = req.params as { id: string };
       return nachAussen(req, ctx, holeKonnektor(ctx, m, id));
+    });
+
+    /** Umbenennen. Nur der Anzeigename; die Adresse bleibt, damit die DTI nichts merkt. */
+    scope.put("/api/konnektoren/:id", (req) => {
+      const m = mandant(ctx, req);
+      const { id } = req.params as { id: string };
+      const body = (req.body ?? {}) as { name?: unknown };
+      if (typeof body.name !== "string") {
+        throw badRequest("name-fehlt", "A connector name is required.");
+      }
+      return nachAussen(req, ctx, benenneKonnektorUm(ctx, m, id, body.name));
     });
 
     scope.post("/api/konnektoren/:id/schluessel", (req) => {
@@ -383,6 +407,7 @@ export function konnektorRoutes(app: FastifyInstance, ctx: Kontext): void {
         });
       }
       const bericht = saeAus(ctx, m, id, k.schluessel, zerlegung.aussaat);
+      ergaenzeSprachen(ctx, m, id, zerlegung.ueberblick.sprachen);
       return { ...bericht, beanstandungen: zerlegung.beanstandungen };
     });
 

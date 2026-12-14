@@ -22,13 +22,22 @@ const BEREICHE = [
   { pfad: "dokumente", schluessel: "bereich.dokumente", breite: 1280 },
   { pfad: "api", schluessel: "bereich.api", breite: 1040 },
   { pfad: "monitoring", schluessel: "bereich.monitoring", breite: 1040 },
-  { pfad: "einstellungen", schluessel: "bereich.einstellungen", breite: 1040 },
+  { pfad: "einstellungen", schluessel: "bereich.einstellungen", breite: 880 },
 ] as const;
 
 /** Ab so vielen Konnektoren bekommt der Umschalter ein Suchfeld. */
 const SUCHE_AB = 8;
 
-export function Rahmen({ children, laeuft = false }: { children: ReactNode; laeuft?: boolean }) {
+export function Rahmen({
+  children,
+  laeuft = false,
+  name,
+}: {
+  children: ReactNode;
+  laeuft?: boolean;
+  /** Der Name des geöffneten Konnektors, frisch aus dem Bereich; schlägt die Liste nach einem Umbenennen. */
+  name?: string;
+}) {
   const { t, i18n } = useTranslation();
   const { konnektorId } = useParams();
   const { pathname } = useLocation();
@@ -50,11 +59,12 @@ export function Rahmen({ children, laeuft = false }: { children: ReactNode; laeu
   }, [konnektorId]);
 
   const aktiv = liste.find((k) => k.id === konnektorId);
+  const anzeigename = name !== undefined && name !== "" ? name : aktiv?.anzeigename;
   const bereich = BEREICHE.find((b) => pathname.split("/")[3] === b.pfad);
   const maxBreite = bereich === undefined || "breit" in bereich ? undefined : bereich.breite;
-  useSeitentitel(bereich === undefined ? undefined : t(bereich.schluessel), aktiv?.name);
+  useSeitentitel(bereich === undefined ? undefined : t(bereich.schluessel), anzeigename);
   const s = suche.trim().toLowerCase();
-  const gefiltert = s === "" ? liste : liste.filter((k) => k.name.toLowerCase().includes(s));
+  const gefiltert = s === "" ? liste : liste.filter((k) => k.anzeigename.toLowerCase().includes(s));
 
   return (
     <div style={{ height: "100vh", display: "flex", flexDirection: "column" }}>
@@ -84,7 +94,7 @@ export function Rahmen({ children, laeuft = false }: { children: ReactNode; laeu
                 }}
               >
                 <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                  {aktiv?.name ?? t("rahmen.keinerGewaehlt")}
+                  {anzeigename ?? t("rahmen.keinerGewaehlt")}
                 </span>
                 <svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ flex: "none" }}>
                   <path d="M1 1l4 4 4-4" />
@@ -116,7 +126,6 @@ export function Rahmen({ children, laeuft = false }: { children: ReactNode; laeu
             flexDirection: "column",
             gap: 16,
             maxWidth: maxBreite,
-            margin: "0 auto",
           }}
         >
           {children}
@@ -149,7 +158,7 @@ export function Rahmen({ children, laeuft = false }: { children: ReactNode; laeu
                   void navigate(`/k/${k.id}/${bereich?.pfad ?? "assets"}`);
                 }}
               >
-                <span className="umschalter-name">{k.name}</span>
+                <span className="umschalter-name">{k.id === konnektorId && anzeigename !== undefined ? anzeigename : k.anzeigename}</span>
                 <span className="umschalter-zahl">
                   {t("rahmen.assets", { count: k.assets ?? 0, anzahl: (k.assets ?? 0).toLocaleString(i18n.language) })}
                 </span>

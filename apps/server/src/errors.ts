@@ -69,7 +69,11 @@ export function registerErrorHandler(app: FastifyInstance, spaFallback = false):
     if (statusCode < 500) {
       void reply
         .code(statusCode)
-        .send({ code: error.code ?? "ungueltige-anfrage", message: error.message });
+        .send({
+          // Die Anmeldegrenze bekommt einen eigenen Code, damit die Oberfläche sie übersetzt.
+          code: statusCode === 429 ? "zu-viele-anfragen" : (error.code ?? "ungueltige-anfrage"),
+          message: error.message,
+        });
       return;
     }
 

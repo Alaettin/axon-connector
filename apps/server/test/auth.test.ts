@@ -52,6 +52,19 @@ describe("Anmeldung im Passwortbetrieb", () => {
     expect(antwort.json()).toMatchObject({ code: "anmeldung-falsch" });
   });
 
+  it("meldet die Anmeldegrenze mit eigenem Code, damit die Oberflaeche sie uebersetzt", async () => {
+    let antwort = await stand.app.inject({ method: "GET", url: "/api/health" });
+    for (let i = 0; i < 11; i += 1) {
+      antwort = await stand.app.inject({
+        method: "POST",
+        url: "/api/auth/login",
+        payload: { benutzer: BENUTZER, passwort: "falsch" },
+      });
+    }
+    expect(antwort.statusCode).toBe(429);
+    expect(antwort.json()).toMatchObject({ code: "zu-viele-anfragen" });
+  });
+
   it("verlangt beide Felder", async () => {
     const antwort = await stand.app.inject({
       method: "POST",

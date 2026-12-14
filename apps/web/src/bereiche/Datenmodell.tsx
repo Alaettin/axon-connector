@@ -35,7 +35,12 @@ import type {
  */
 
 const RASTER =
-  "240px 176px minmax(200px,1fr) 112px 92px minmax(250px,1.1fr) minmax(230px,1fr)";
+  "280px 176px minmax(200px,1fr) 112px 92px minmax(250px,1.1fr) minmax(230px,1fr)";
+/**
+ * Die Summe der Mindestbreiten aus RASTER. Eine Mindestbreite aus dem Inhalt (max-content)
+ * ließe alle Spalten springen, sobald ein langer Wert hinzukommt.
+ */
+const RASTER_MIN = 280 + 176 + 200 + 112 + 92 + 250 + 230;
 const KENNUNG_REIN = /[^A-Za-z0-9_-]/g;
 
 type Typfilter = "alle" | "prop" | "dok";
@@ -335,7 +340,7 @@ export function Datenmodell() {
               onDrop={ablegen}
               style={{ flex: 1, minHeight: 0, overflow: "auto" }}
             >
-              <div style={{ minWidth: "max-content" }}>
+              <div style={{ minWidth: RASTER_MIN }}>
                 <div
                   style={{
                     display: "grid",
@@ -391,6 +396,7 @@ export function Datenmodell() {
                     <div
                       key={e.propertyId}
                       data-zeile
+                      className="dm-zeile"
                       style={{
                         position: "relative",
                         opacity: zug?.propertyId === e.propertyId ? 0.45 : 1,
@@ -505,7 +511,7 @@ export function Datenmodell() {
                                 setKennungEdit(e.propertyId);
                               }}
                               className="font-mono"
-                              style={{ fontSize: "var(--t-mono)", wordBreak: "break-all", cursor: "text", flex: 1 }}
+                              style={{ fontSize: "var(--t-mono)", overflowWrap: "anywhere", cursor: "text", flex: 1 }}
                             >
                               {kennung}
                             </span>
@@ -635,12 +641,14 @@ export function Datenmodell() {
                             aendere(e.propertyId, { mlp: !mlp });
                           }}
                           title={t(mlp ? "datenmodell.mlpJa" : "datenmodell.mlpNein")}
+                          role="switch"
+                          aria-checked={mlp}
+                          aria-label={t("datenmodell.spalte.mlp")}
                           style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 6px", border: 0, borderRadius: 4, background: "transparent", color: mlp ? "var(--c-schrift)" : "var(--c-schrift-still)" }}
                         >
                           <span aria-hidden style={{ position: "relative", width: 26, height: 15, borderRadius: 8, background: mlp ? "var(--c-akzent)" : "rgb(27 29 38 / 0.11)", transition: "background 180ms" }}>
                             <span style={{ position: "absolute", top: 2, left: mlp ? 13 : 2, width: 11, height: 11, borderRadius: "50%", background: "#fff", boxShadow: "0 1px 2px rgb(27 29 38 / 0.2)", transition: "left 180ms cubic-bezier(.2,.7,.3,1)" }} />
                           </span>
-                          <span className="font-mono" style={{ fontSize: 11 }}>{t(mlp ? "datenmodell.ja" : "datenmodell.nein")}</span>
                         </button>
                       </div>
 
@@ -700,13 +708,13 @@ export function Datenmodell() {
         >
           <span className="mikro" style={{ color: "var(--c-warn)", display: "flex", alignItems: "center", gap: 6 }}>
             <span aria-hidden style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--c-warn)" }} />
-            Zeichen nicht erlaubt
+            {t("datenmodell.zeichenVerboten")}
             <span className="font-mono" style={{ color: "var(--c-schrift)", letterSpacing: 0, textTransform: "none" }}>
               {warnung.zeichen.join(" ")}
             </span>
           </span>
           <span style={{ fontSize: "var(--t-ui)", lineHeight: 1.45, color: "var(--c-schrift-still)" }}>
-            Erlaubt sind Buchstaben, Ziffern, Unterstrich und Minus.
+            {t("assets.itemIdRegel")}
           </span>
         </div>
       )}
@@ -756,7 +764,7 @@ function Feld({
           setzen(e.target.value);
         }}
         placeholder={platzhalter}
-        className="outline-none"
+        className="outline-none dm-leise"
         style={{
           width: "100%",
           padding: "4px 6px",
@@ -784,6 +792,7 @@ function Marken({
   setzen: (w: string[]) => void;
   platzhalter: string;
 }) {
+  const { t } = useTranslation();
   const [neu, setNeu] = useState("");
   /*
    * Übernommen wird bei Enter **und** beim Verlassen des Feldes. Bis zum 07.12.2026 nur bei
@@ -814,7 +823,7 @@ function Marken({
           <span className="font-mono" style={{ fontSize: 11, wordBreak: "break-all" }}>{w}</span>
           <Kreuz
             gross={false}
-            titel={`${w} entfernen`}
+            titel={t("datenmodell.markeEntfernen", { wert: w })}
             onClick={() => {
               setzen(werte.filter((x) => x !== w));
             }}
@@ -832,7 +841,7 @@ function Marken({
         }}
         onBlur={uebernehmen}
         placeholder={platzhalter}
-        className="font-mono outline-none"
+        className="font-mono outline-none dm-leise dm-leise-rahmen"
         style={{
           width: "100%",
           padding: "4px 8px",
@@ -903,7 +912,7 @@ function Filter({
                 <span className="font-mono" style={{ fontSize: 11 }}>{w}</span>
                 <Kreuz
                   gross={false}
-                  titel={`${w} entfernen`}
+                  titel={t("datenmodell.markeEntfernen", { wert: w })}
                   onClick={() => {
                     setzen({ ...filter, [schluessel]: werte.filter((x) => x !== w) });
                   }}
@@ -953,8 +962,8 @@ function Filter({
             erledigt.current = false;
             setNeuerSchluessel("");
           }}
-          className="mikro"
-          style={{ alignSelf: "flex-start", padding: "4px 8px", borderRadius: 3, border: "1px solid rgb(0 165 135 / 0.5)", background: "transparent", color: "var(--c-akzent-hell)" }}
+          className="dm-nur-ueber"
+          style={{ alignSelf: "flex-start", padding: "3px 6px", margin: "-3px -6px", borderRadius: 4, border: 0, background: "transparent", color: "var(--c-akzent-hell)", fontSize: "var(--t-ui)", fontWeight: 500, cursor: "pointer" }}
         >
           {t("datenmodell.schluesselHinzu")}
         </button>

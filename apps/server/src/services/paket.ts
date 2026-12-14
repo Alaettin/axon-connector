@@ -30,6 +30,8 @@ const ORDNER = "dateien/";
 interface Manifest {
   fassung: number;
   konnektor: string;
+  /** Seit 14.12.2026; aeltere Pakete tragen nur das Kuerzel. */
+  anzeigename?: string;
   specVersion: string;
   appVersion: string;
   erzeugtAm: string;
@@ -68,6 +70,7 @@ export async function baueP(
   const manifest: Manifest = {
     fassung: PAKETFASSUNG,
     konnektor: k.name,
+    anzeigename: k.anzeigename,
     specVersion: "1.0.0",
     appVersion: __APP_VERSION__,
     erzeugtAm: new Date().toISOString(),
@@ -186,7 +189,11 @@ export async function lisP(
 
   const konnektorId =
     ziel.art === "neu"
-      ? legeKonnektorAn(ctx, mandantId, ziel.name ?? naechsterName(ctx, mandantId, manifest.konnektor))
+      ? legeKonnektorAn(
+          ctx,
+          mandantId,
+          ziel.name ?? naechsterName(ctx, mandantId, manifest.anzeigename ?? manifest.konnektor),
+        )
           .id
       : holeKonnektor(ctx, mandantId, ziel.konnektorId).id;
   const k = holeKonnektor(ctx, mandantId, konnektorId);
@@ -318,16 +325,17 @@ function wirdVerwendet(ctx: Kontext, mandantId: string, konnektorId: string, dat
 
 /**
  * `vn-produktdaten-01` wird zu `vn-produktdaten-01-2`, wenn der Name schon vergeben ist.
+ * Verglichen wird der Anzeigename ohne Gross/klein, wie beim Anlegen.
  *
  * Ein Import darf nicht daran scheitern, dass es den Konnektor schon gibt: der häufigste
  * Fall ist genau der, ein Paket noch einmal einzulesen, um einen alten Stand danebenzulegen.
  */
 function naechsterName(ctx: Kontext, mandantId: string, vorschlag: string): string {
-  const belegt = new Set(listeKonnektoren(ctx, mandantId).map((k) => k.name));
-  if (!belegt.has(vorschlag)) return vorschlag;
+  const belegt = new Set(listeKonnektoren(ctx, mandantId).map((k) => k.anzeigename.toLowerCase()));
+  if (!belegt.has(vorschlag.toLowerCase())) return vorschlag;
   for (let n = 2; n < 1000; n += 1) {
     const kandidat = `${vorschlag}-${String(n)}`;
-    if (!belegt.has(kandidat)) return kandidat;
+    if (!belegt.has(kandidat.toLowerCase())) return kandidat;
   }
   throw badRequest("name-belegt", "No free name found for the imported connector.");
 }
