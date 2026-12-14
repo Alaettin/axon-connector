@@ -307,6 +307,19 @@ function unveraendert(req: FastifyRequest, reply: FastifyReply, k: Aufloesung): 
     .some((t) => t.trim() === "*" || ohneW(t) === ohneW(etag));
 }
 
+/**
+ * Der Endpunkt, wie ihn das Monitoring zeigt: die Routenvorlage, damit sich Aufrufe mit
+ * verschiedenen Item IDs zusammenzählen lassen. Für unbekannte Pfade fängt die Vorlage mit
+ * `*` alles; dort steht der tatsächlich gerufene Rest, denn genau den will wissen, wer einen
+ * Tippfehler in der DTI sucht. Der Schlüssel bleibt draußen, er ist Teil der Vorlage.
+ */
+function endpunktVon(req: FastifyRequest): string {
+  const vorlage = req.routeOptions.url ?? req.url;
+  if (!vorlage.endsWith("/*")) return vorlage;
+  const rest = (req.params as { "*"?: string })["*"] ?? "";
+  return `${vorlage.slice(0, -1)}${rest}`.slice(0, 300);
+}
+
 /** Schreibt eine Zeile ins Abrufprotokoll. Fehler hier duerfen die Antwort nie stoeren. */
 function protokolliere(ctx: Kontext, req: FastifyRequest, reply: FastifyReply): void {
   const k = req.konnektor;
@@ -316,7 +329,7 @@ function protokolliere(ctx: Kontext, req: FastifyRequest, reply: FastifyReply): 
     db.run(sql`
       insert into abrufe (id, konnektor_id, zeitpunkt, endpunkt, item_id, status, dauer_ms, grund)
       values (${crypto.randomUUID()}, ${k.konnektorId}, ${Date.now()},
-              ${req.routeOptions.url ?? req.url}, ${(req.params as Pfadteile).itemId ?? null},
+              ${endpunktVon(req)}, ${(req.params as Pfadteile).itemId ?? null},
               ${reply.statusCode}, ${Math.round(reply.elapsedTime)}, ${null})
     `);
   } catch (ursache) {

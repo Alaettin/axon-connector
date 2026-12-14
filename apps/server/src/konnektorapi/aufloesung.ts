@@ -33,7 +33,26 @@ export interface Aufloesung {
  * Das Erneuern und das Loeschen raeumen zusaetzlich gezielt auf, siehe `vergiss`.
  */
 const FRIST_MS = 5_000;
+/**
+ * Obergrenze des Vorrats. Auch unbekannte Schlüssel werden gemerkt, und wer Zufallsschlüssel
+ * schickt, ließe die Map sonst ohne Ende wachsen.
+ */
+export const VORRAT_HOECHSTENS = 10_000;
 const vorrat = new Map<string, { wert: Aufloesung | null; bis: number }>();
+
+/** Nur für Tests: wie viele Einträge der Vorrat gerade hält. */
+export function vorratsgroesse(): number {
+  return vorrat.size;
+}
+
+function merke(schluessel: string, wert: Aufloesung | null, jetzt: number): void {
+  if (vorrat.size >= VORRAT_HOECHSTENS) {
+    for (const [s, eintrag] of vorrat) if (eintrag.bis <= jetzt) vorrat.delete(s);
+    // Alle noch frisch: dann ist es ein Sturm, und ein leerer Vorrat kostet nur Abfragen.
+    if (vorrat.size >= VORRAT_HOECHSTENS) vorrat.clear();
+  }
+  vorrat.set(schluessel, { wert, bis: jetzt + FRIST_MS });
+}
 
 /** Nach dem Erneuern oder Loeschen eines Schluessels. Nicht auf die Frist warten. */
 export function vergiss(schluessel: string): void {
@@ -62,7 +81,7 @@ export function loeseAuf(ctx: Kontext, schluessel: string, name: string): Aufloe
     gemerkt !== undefined && gemerkt.bis > jetzt ? gemerkt.wert : hole(ctx, schluessel);
 
   if (gemerkt === undefined || gemerkt.bis <= jetzt) {
-    vorrat.set(schluessel, { wert: treffer, bis: jetzt + FRIST_MS });
+    merke(schluessel, treffer, jetzt);
   }
 
   if (treffer === null) throw schluesselUnbekannt();
