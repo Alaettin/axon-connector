@@ -1,8 +1,8 @@
 # AXON Connector
 
 Aus einer gepflegten Tabelle und hochgeladenen Dokumenten entsteht eine HTTP-Schnittstelle,
-die eine DTI-Instanz ohne Nacharbeit abfragen kann. Neun Endpunkte nach
-`Connector Guide/connector-1.0.0.json`, ohne dass jemand dafür etwas programmiert.
+die eine DTI-Instanz ohne Nacharbeit abfragen kann. Neun Endpunkte nach dem Connector Guide
+der DTI (`connector-1.0.0.json`), ohne dass jemand dafür etwas programmiert.
 
 Teil der AXON-Familie neben AXON Studio (Anmeldung und Kachelwand) und AXON Editor.
 
@@ -29,15 +29,21 @@ laufen können.
 ```
 pnpm lint
 pnpm typecheck
-pnpm test                 # Vitest, Server und Oberfläche
+pnpm test                 # Vitest: Dienst und Logik der Oberfläche, keine Bildschirme
 pnpm build
-pnpm e2e                  # Playwright, gegen den gebauten Dienst auf 3210
+pnpm e2e                  # Playwright gegen den gebauten Dienst auf 3210, mit axe (WCAG 2.1 AA)
 ```
 
 `pnpm e2e` setzt einen laufenden gebauten Dienst voraus (`pnpm build`, dann
 `node apps/server/dist/index.js`), **nicht** den Vite-Betrieb: der CSP-Fehler in der
 Aufrufkonsole war nur im gebauten Stand zu sehen. Beim ersten Mal einmal
-`pnpm exec playwright install chromium`.
+`pnpm exec playwright install chromium`. Die Abnahme meldet sich an; die Anmeldegrenze
+(10 Versuche je 15 Minuten) setzt erst ein Neustart des Dienstes zurück.
+
+Die Vertragstests (`apps/server/test/vertrag.test.ts`) messen gegen
+`Connector Guide/connector-1.0.0.json`. Der Ordner ist ein fremdes Dokument und liegt
+**nicht** im Repo: fehlt er, überspringen sich die Tests mit Grund. In einem frischen Klon
+also erst den Guide daneben legen, sonst prüft niemand gegen die Spec.
 
 Die Grenze, ab der eine Excel-Datei zu groß für den Hauptfaden wird, misst
 `pnpm --filter @axon-connector/server messung`. Der Lauf dauert Minuten und gehört deshalb
@@ -50,11 +56,28 @@ nicht in `pnpm test`.
 | `apps/server` | Fastify 5, better-sqlite3 mit Drizzle, die neun öffentlichen Endpunkte unter `/c/{schlüssel}/{name}` |
 | `apps/web` | React 19, Vite, Tailwind 4, sechs Bereiche je Konnektor |
 | `e2e` | Browserabnahme |
-| `Connector Guide` | die OpenAPI, gegen die die Vertragstests messen. Sie liegt im Repo, weil die Tests die Datei lesen |
 | `scripts` | Werkzeuge und Rundläufe, etwa `organisationen-rundlauf.mjs` gegen den echten Hub |
 
 Drei Schichten Daten: eine Steuer-DB, je Mandant eine eigene SQLite-Datei, und die Ablage
 für Dateien über 64 KB im Dateisystem, inhaltsadressiert über SHA-256.
+
+## Was die Oberfläche bietet
+
+- **Konnektorliste**: Name frei wählbar (Anzeigename), daraus ein Kürzel für die Adresse;
+  Beispielkonnektor mit einem Klick; ZIP eines ganzen Konnektors einlesen.
+- **Papierkorb**: Entfernte Konnektoren bleiben 30 Tage wiederherstellbar, ihr Kürzel bleibt
+  so lange reserviert.
+- **Erste Schritte**: Leiste mit drei Schritten (Datenmodell, Assets, erster Abruf), die
+  Häkchen kommen aus dem echten Zustand.
+- **Hinweise im Raster**: Assets ohne Werte, fehlende Dokumente, Werte ohne Sprache, mit
+  Sprung zur Zelle.
+- **Verlauf** je Konnektor (wer, wann, was) in den Einstellungen.
+- **Import und Export** in den Einstellungen: Excel im Format des Excel Connectors und ZIP
+  des ganzen Konnektors.
+- Deutsch und Englisch, Anrede unpersönlich.
+
+**Keine automatische Sicherung.** Die Daten liegen in SQLite-Dateien und der Ablage auf dem
+Volume; gesichert wird über den ZIP-Export je Konnektor oder eine Sicherung des Volumes.
 
 ## Arbeitsbereiche
 
